@@ -1,0 +1,69 @@
+# Sunshine
+
+Espacio de trabajo de la agencia de Jenni y Sergio: calendario, tareas, clientes, feeds, rodajes, proyectos e ideas. Es una app web instalable (PWA) que funciona en iPhone, Mac y Windows con los datos sincronizados en tiempo real.
+
+- **App:** React + TypeScript + Vite
+- **Datos, acceso y archivos:** Supabase (Postgres con seguridad por filas, Auth, Realtime y Storage)
+- **Alojamiento:** Cloudflare Pages, que publica solo cada vez que se sube código a GitHub
+- **Copias:** GitHub Actions, cada lunes
+
+## Estructura
+
+```
+src/domain/      Lógica pura: tipos, fechas, motor de reglas (engine.ts), selectores y datos iniciales (seed.ts)
+src/store/       Estado de la app (api.ts), sincronización con Supabase (cloud.ts y sync.ts)
+src/pages/       Pantallas: Inicio, Calendario, Tareas, Clientes, Rodajes, Proyectos, Ideas Flash, Ajustes, Login
+src/components/  Piezas reutilizables (filas de tarea, hojas, botones)
+src/lib/         Cliente de Supabase y archivos (media.tsx)
+supabase/        Script de la base de datos y alta de miembros
+scripts/         Copia de seguridad
+```
+
+Con `npm run build:demo`, la app se compila en **modo demo**: los datos se guardan solo en ese navegador. Así funciona la vista previa.
+
+## Puesta en marcha (una sola vez)
+
+### 1. Base de datos (Supabase)
+1. En el proyecto `sunshine`, abrid **SQL Editor**, pegad `supabase/migrations/0001_sunshine.sql` y pulsad **Run**. Después, haced lo mismo con `0002_permisos.sql`. Los dos se pueden volver a ejecutar sin romper nada.
+2. En **Authentication → Sign In / Providers**, desactivad *Allow new users to sign up*.
+3. En **Authentication → Users → Add user**, cread a Jenni y a Sergio con *Auto Confirm User* marcado.
+4. Ejecutad `supabase/members.sql` con los dos emails reales. Solo los usuarios de esa lista pueden ver o tocar datos.
+5. En **Authentication → URL Configuration**, poned como *Site URL* la dirección de la app. Sirve para que funcione el enlace de recuperar contraseña.
+
+### 2. Publicación (Cloudflare Pages)
+1. **Workers & Pages → Create → Pages → Connect to Git** y elegid el repositorio `sunshine`.
+2. Build command: `npm run build`. Output directory: `dist`.
+3. No hace falta configurar variables: la dirección del proyecto y la clave *publishable* ya están en `src/lib/supabase.ts`. Son públicas por diseño; la seguridad la ponen las reglas RLS.
+4. Cada cambio que se sube a GitHub se publica solo en un par de minutos.
+
+### 3. Copias de seguridad (GitHub)
+1. En el repositorio: **Settings → Secrets and variables → Actions → New repository secret**.
+2. Cread `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`, esta última la clave *secret/service_role*. Esa clave solo va aquí: nunca en la app ni en un chat.
+3. **Actions → Copia de seguridad semanal → Run workflow** para probarla. A partir de ahí se ejecuta sola cada lunes y deja la copia en `backups/`.
+
+Las imágenes y PDFs están en Supabase Storage (bucket privado `media`). Sus originales siguen en Canva o en vuestros discos.
+
+## Instalar la app
+- **iPhone:** abrir la dirección en Safari → Compartir → *Añadir a pantalla de inicio*.
+- **Mac:** Safari → Archivo → *Añadir al Dock*.
+- **Windows:** Edge o Chrome → icono *Instalar* de la barra de direcciones.
+
+## Añadir un cliente nuevo
+Clientes → **Añadir cliente**. Indicad nombre, color, responsable, días de posts, días de stories (con hora límite opcional), días de cierre y día de producción. Al guardarlo se crea su espacio (ficha, feed, ideas, rodajes, automatizaciones e histórico) y sus tareas recurrentes. Las reglas se pueden cambiar después en su pestaña *Automatizaciones* o en *Ajustes*. Para archivar un cliente: Ficha → *Archivar cliente*. Se conserva su histórico.
+
+## Cómo funcionan las automatizaciones
+- Cada regla genera tareas con un identificador fijo (regla + fecha). Por eso **nunca se duplican**, aunque las genere a la vez el iPhone de uno y el ordenador del otro.
+- Se generan desde hoy hasta el final del mes siguiente, y se completan solas cada día.
+- Lo que se edita a mano, se completa o se quita con ✕ ya no lo toca la regla. Si se cambian los días de una regla, solo se recalculan las tareas futuras sin tocar.
+- Los posts y las tareas de producción atrasadas se arrastran con su fecha original. Las stories no: pasan a "No subida" si no tienen ni ✓ ni ✕.
+- Las tareas de crear van en las semanas 1 y 2, de lunes a jueves, en el día de producción de cada cliente y con al menos 2 días de margen. Los viernes son de Patri y los festivos no tienen producción.
+
+## Mantenimiento
+- **Desarrollo local:** `npm install`, copiar `.env.example` a `.env.local` y ejecutar `npm run dev`.
+- **Comprobar antes de subir:** `npm run build`, que también comprueba los tipos.
+- **Cambios en la base de datos:** añadir un archivo nuevo en `supabase/migrations/` y ejecutarlo en el SQL Editor.
+- **Pausa de Supabase:** el plan gratuito pausa el proyecto tras una semana sin actividad. Con el uso diario y la copia de los lunes no debería pasar. Si pasa, se reactiva desde el panel de Supabase.
+- **Restaurar una copia:** los archivos de `backups/` contienen todas las tablas en JSON y se pueden reimportar fila a fila.
+
+## Costes
+Supabase (Free), Cloudflare Pages (Free) y GitHub (Free): **0 €/mes**. El dominio propio es opcional. Supabase Pro (25 $/mes) solo sería necesario si se quisieran copias gestionadas por Supabase o más espacio.

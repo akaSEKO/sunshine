@@ -1,0 +1,247 @@
+import type {
+  AppState, Assignee, Attachment, Client, ContentIdea, FlashNote, Holiday, Meeting, PostCard, PostState,
+  Prep, Project, Rule, Shoot, Task, TaskStatus, ThemePref, UserId,
+} from '../domain/types';
+import { seedState } from '../domain/seed';
+import { syncTasks } from '../domain/engine';
+import type { ISODate } from '../domain/dates';
+import { isPiece, itemsOf } from '../domain/selectors';
+import { sorted } from './sync';
+
+export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+function stateForPrep(prep: Prep, status: TaskStatus, current?: PostState): PostState {
+  if (status === 'hecha') return 'Publicado';
+  if (prep === 'programada') return 'Programado';
+  if (prep === 'hecha') return 'Aprobado';
+  if (current && ['Aprobado', 'Programado', 'Publicado'].includes(current)) return 'Planificado';
+  return current ?? 'Idea';
+}
+
+export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () => AppState) {
+  const me = () => get().currentUser;
+  const now = () => new Date().toISOString();
+
+  const patchTask = (s: AppState, id: string, patch: Partial<Task>): AppState => {
+    const t = s.tasks[id];
+    if (!t) return s;
+    return { ...s, tasks: { ...s.tasks, [id]: { ...t, ...patch } } };
+  };
+
+  const syncPost = (s: AppState, id: string): AppState => {
+    const t = s.tasks[id];
+    if (!t || t.kind !== 'post' || t.action !== 'subir') return s;
+    const card = s.posts[id] ?? { id, state: 'Idea' as PostState };
+    const state = stateForPrep(t.prep ?? 'pendiente', t.status, card.state);
+    if (s.posts[id] && card.state === state) return s;
+    return { ...s, posts: { ...s.posts, [id]: { ...card, state } } };
+  };
+
+  const resync = (s: AppState): AppState => ({ ...s, tasks: syncTasks(s) });
+
+  return {
+    setUser: (u: UserId) => set((s) => ({ ...s, currentUser: u })),
+    setTheme: (t: ThemePref) => set((s) => ({ ...s, theme: t })),
+
+    /** Estado de preparación de una pieza: pendiente → hecha → programada */
+    setPrep: (id: string, prep: Prep) =>
+      set((s) => {
+        const t = s.tasks[id];
+        if (!t) return s;
+        let n = patchTask(s, id, {
+          prep,
+          status: t.status === 'omitida' ? 'pendiente' : t.status,
+          completedBy: prep === 'pendiente' ? undefined : me(),
+          completedAt: prep === 'pendiente' ? undefined : now(),
+        });
+        return syncPost(n, id);
+      }),
+
+    setStatus: (id: string, status: TaskStatus) =>
+      set((s) => {
+        const done = status !== 'pendiente';
+        const n = patchTask(s, id, { status, completedBy: done ? me() : undefined, completedAt: done ? now() : undefined });
+        return syncPost(n, id);
+      }),
+
+    /** Marca todas las piezas de un lote */
+    setBatch: (batchId: string, prep: Prep) =>
+      set((s) => {
+        const b = s.tasks[batchId];
+        if (!b) return s;
+        let n = s;
+        for (const it of itemsOf(s, b)) {
+          if (it.status === 'omitida' || it.status === 'hecha') continue;
+          n = patchTask(n, it.id, { prep, completedBy: prep === 'pendiente' ? undefined : me(), completedAt: now() });
+          n = syncPost(n, it.id);
+        }
+        return n;
+      }),
+
+    updateTask: (id: string, patch: Partial<Task>) =>
+      set((s) => syncPost(patchTask(s, id, { ...patch, modified: true }), id)),
+
+    moveTask: (id: string, date: ISODate) => set((s) => patchTask(s, id, { date, modified: true })),
+
+    addTask: (t: Omit<Task, 'id' | 'status'> & { id?: string }) =>
+      set((s) => {
+        const id = t.id ?? uid();
+        const task: Task = { status: 'pendiente', ...t, id, modified: true } as Task;
+        return { ...s, tasks: { ...s.tasks, [id]: task } };
+      }),
+
+    deleteTask: (id: string) =>
+      set((s) => {
+        const t = s.tasks[id];
+        if (!t) return s;
+        const tasks = { ...s.tasks };
+        const deleted = [...s.deleted];
+        const drop = (x: Task) => {
+          delete tasks[x.id];
+          if (x.ruleId) deleted.push(x.id);
+        };
+        drop(t);
+        if (isPiece(t) && t.kind === 'post' && tasks[`crear:${id}`]) drop(tasks[`crear:${id}`]);
+        const posts = { ...s.posts };
+        delete posts[id];
+        return { ...s, tasks, deleted, posts };
+      }),
+
+    // Clientes y reglas
+    addClient: (c: Client, rules: Rule[]) => set((s) => resync({ ...s, clients: sorted('clients', [...s.clients, c]), rules: sorted('rules', [...s.rules, ...rules]) })),
+    updateClient: (id: string, patch: Partial<Client>) =>
+      set((s) => {
+        const n = { ...s, clients: s.clients.map((c) => (c.id === id ? { ...c, ...patch } : c)) };
+        return 'closedDays' in patch || 'archived' in patch || 'owner' in patch || 'productionDay' in patch ? resync(n) : n;
+      }),
+    updateRule: (id: string, patch: Partial<Rule>) =>
+      set((s) => resync({ ...s, rules: s.rules.map((r) => (r.id === id ? { ...r, ...patch } : r)) })),
+    addRule: (r: Rule) => set((s) => resync({ ...s, rules: sorted('rules', [...s.rules, r]) })),
+    removeRule: (id: string) => set((s) => resync({ ...s, rules: s.rules.filter((r) => r.id !== id) })),
+
+    // Feed
+    upsertPost: (card: PostCard) =>
+      set((s) => {
+        let n: AppState = { ...s, posts: { ...s.posts, [card.id]: card } };
+        const t = s.tasks[card.id];
+        if (t) {
+          const prep: Prep = card.state === 'Programado' || card.state === 'Publicado' ? 'programada' : card.state === 'Aprobado' ? 'hecha' : 'pendiente';
+          n = patchTask(n, card.id, {
+            prep,
+            status: card.state === 'Publicado' ? 'hecha' : t.status === 'hecha' ? 'pendiente' : t.status,
+            assignee: card.responsible ?? t.assignee,
+          });
+          const crear = n.tasks[`crear:${card.id}`];
+          if (crear && card.responsible) n = patchTask(n, crear.id, { assignee: card.responsible });
+        }
+        return n;
+      }),
+    swapPosts: (a: string, b: string) =>
+      set((s) => {
+        const A = s.posts[a] ?? { id: a, state: 'Idea' as PostState };
+        const B = s.posts[b] ?? { id: b, state: 'Idea' as PostState };
+        let n: AppState = { ...s, posts: { ...s.posts, [a]: { ...B, id: a }, [b]: { ...A, id: b } } };
+        const ta = s.tasks[a], tb = s.tasks[b];
+        if (ta && tb) {
+          n = patchTask(n, a, { prep: tb.prep, status: tb.status });
+          n = patchTask(n, b, { prep: ta.prep, status: ta.status });
+        }
+        return n;
+      }),
+
+    // Ideas de contenido
+    addIdea: (clientId: string, text: string) =>
+      set((s) => ({ ...s, ideas: [{ id: uid(), clientId, text, createdAt: now() }, ...s.ideas] })),
+    removeIdea: (id: string) => set((s) => ({ ...s, ideas: s.ideas.filter((i) => i.id !== id) })),
+    ideaToPost: (ideaId: string, postId: string) =>
+      set((s) => {
+        const idea = s.ideas.find((i) => i.id === ideaId);
+        if (!idea) return s;
+        const card = s.posts[postId] ?? { id: postId, state: 'Idea' as PostState };
+        return {
+          ...s,
+          posts: { ...s.posts, [postId]: { ...card, idea: [card.idea, idea.text].filter(Boolean).join('\n'), state: card.state === 'Idea' ? 'Planificado' : card.state } },
+          ideas: s.ideas.map((i) => (i.id === ideaId ? { ...i, usedIn: postId } : i)),
+        };
+      }),
+
+    // Ideas Flash
+    addFlash: (text: string, attachments: Attachment[]) =>
+      set((s) => ({ ...s, flash: [{ id: uid(), text, attachments, createdAt: now(), createdBy: s.currentUser }, ...s.flash] })),
+    updateFlash: (id: string, patch: Partial<FlashNote>) =>
+      set((s) => ({ ...s, flash: s.flash.map((f) => (f.id === id ? { ...f, ...patch } : f)) })),
+    removeFlash: (id: string) => set((s) => ({ ...s, flash: s.flash.filter((f) => f.id !== id) })),
+    flashToTask: (id: string, date: ISODate, assignee: Assignee) =>
+      set((s) => {
+        const f = s.flash.find((x) => x.id === id);
+        if (!f) return s;
+        const tid = uid();
+        const task: Task = {
+          id: tid, kind: 'otra', action: null, title: f.text.split('\n')[0].slice(0, 90), note: f.text,
+          clientId: f.clientId, date, assignee, status: 'pendiente', modified: true,
+        };
+        return { ...s, tasks: { ...s.tasks, [tid]: task }, flash: s.flash.map((x) => (x.id === id ? { ...x, archived: true, convertedTo: 'tarea' } : x)) };
+      }),
+    flashToIdea: (id: string, clientId: string) =>
+      set((s) => {
+        const f = s.flash.find((x) => x.id === id);
+        if (!f) return s;
+        const idea: ContentIdea = { id: uid(), clientId, text: f.text, createdAt: now() };
+        return { ...s, ideas: [idea, ...s.ideas], flash: s.flash.map((x) => (x.id === id ? { ...x, clientId, archived: true, convertedTo: 'idea' } : x)) };
+      }),
+
+    // Rodajes y reuniones (crean su tarea en el calendario)
+    upsertShoot: (sh: Shoot) =>
+      set((s) => {
+        const tid = `rodaje:${sh.id}`;
+        const prev = s.tasks[tid];
+        const task: Task = {
+          ...(prev ?? { status: 'pendiente' as TaskStatus }),
+          id: tid, kind: 'rodaje', action: null, title: sh.title || 'Rodaje', clientId: sh.clientId, shootId: sh.id,
+          date: sh.date, time: sh.time, timeMode: sh.time ? 'a las' : undefined, assignee: sh.responsible, note: sh.location, modified: true,
+        };
+        const exists = s.shoots.some((x) => x.id === sh.id);
+        return { ...s, shoots: sorted('shoots', exists ? s.shoots.map((x) => (x.id === sh.id ? sh : x)) : [...s.shoots, sh]), tasks: { ...s.tasks, [tid]: task } };
+      }),
+    deleteShoot: (id: string) =>
+      set((s) => {
+        const tasks = { ...s.tasks };
+        delete tasks[`rodaje:${id}`];
+        return { ...s, shoots: s.shoots.filter((x) => x.id !== id), tasks };
+      }),
+    upsertMeeting: (m: Meeting) =>
+      set((s) => {
+        const tid = `reunion:${m.id}`;
+        const prev = s.tasks[tid];
+        const task: Task = {
+          ...(prev ?? { status: 'pendiente' as TaskStatus }),
+          id: tid, kind: 'reunion', action: null, title: m.title || 'Reunión', clientId: m.clientId, meetingId: m.id,
+          date: m.date, time: m.time, timeMode: m.time ? 'a las' : undefined, assignee: m.responsible, note: m.place, modified: true,
+        };
+        const exists = s.meetings.some((x) => x.id === m.id);
+        return { ...s, meetings: sorted('meetings', exists ? s.meetings.map((x) => (x.id === m.id ? m : x)) : [...s.meetings, m]), tasks: { ...s.tasks, [tid]: task } };
+      }),
+    deleteMeeting: (id: string) =>
+      set((s) => {
+        const tasks = { ...s.tasks };
+        delete tasks[`reunion:${id}`];
+        return { ...s, meetings: s.meetings.filter((x) => x.id !== id), tasks };
+      }),
+
+    // Proyectos
+    upsertProject: (p: Project) =>
+      set((s) => {
+        const exists = s.projects.some((x) => x.id === p.id);
+        const n = { ...s, projects: exists ? s.projects.map((x) => (x.id === p.id ? p : x)) : sorted('projects', [...s.projects, p]) };
+        return resync(n);
+      }),
+
+    // Festivos
+    addHoliday: (h: Holiday) => set((s) => resync({ ...s, holidays: [...s.holidays, h].sort((a, b) => a.from.localeCompare(b.from)) })),
+    removeHoliday: (id: string) => set((s) => resync({ ...s, holidays: s.holidays.filter((h) => h.id !== id) })),
+
+    resetDemo: () => set(() => resync(seedState())),
+    exportJSON: () => JSON.stringify(get(), null, 2),
+  };
+}
+

@@ -1,0 +1,247 @@
+import { useEffect, useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import type { Assignee, Rule, Task, TaskKind } from '../domain/types';
+import { uid, useStore } from '../store/store';
+import { isBatch, isPiece, kindLabel, pieceState } from '../domain/selectors';
+import { fmtLong, capitalize, todayISO, weekday, type ISODate } from '../domain/dates';
+import { AssigneeSeg, DaysPicker, Field, Modal, Seg, toast } from './ui';
+import { BatchRow, PieceActions, PiecePill, registerTaskOpener } from './tasks';
+import { go } from '../router';
+
+export const KIND_OPTIONS: { v: TaskKind; l: string }[] = [
+  { v: 'post', l: 'Post' },
+  { v: 'story', l: 'Story' },
+  { v: 'meta_ad', l: 'Meta Ads' },
+  { v: 'rodaje', l: 'Rodaje' },
+  { v: 'reunion', l: 'Reunión' },
+  { v: 'planificar', l: 'Planificar contenido' },
+  { v: 'proyecto', l: 'Proyecto' },
+  { v: 'otra', l: 'Otra tarea' },
+];
+
+/** Hoja de detalle de una tarea existente. Se abre desde cualquier fila con openTask(id). */
+export function TaskSheetHost() {
+  const [id, setId] = useState<string | null>(null);
+  useEffect(() => {
+    registerTaskOpener(setId);
+    return () => registerTaskOpener(null);
+  }, []);
+  if (!id) return null;
+  return <TaskDetail id={id} onClose={() => setId(null)} />;
+}
+
+function TaskDetail({ id, onClose }: { id: string; onClose: () => void }) {
+  const { state, api, today } = useStore();
+  const t = state.tasks[id];
+  const [draft, setDraft] = useState<Task | null>(t ?? null);
+  const [confirm, setConfirm] = useState(false);
+  if (!t || !draft) return null;
+  const client = state.clients.find((c) => c.id === t.clientId);
+  const set = (p: Partial<Task>) => setDraft({ ...draft, ...p });
+  const dirty = ['title', 'date', 'time', 'assignee', 'note', 'priority', 'clientId'].some((k) => (draft as any)[k] !== (t as any)[k]);
+  const save = () => {
+    if (dirty) api.updateTask(id, { title: draft.title, date: draft.date, time: draft.time || undefined, assignee: draft.assignee, note: draft.note, priority: draft.priority, clientId: draft.clientId, timeMode: draft.time ? draft.timeMode ?? 'a las' : undefined });
+    onClose();
+  };
+  const del = () => {
+    const snapshot = t;
+    api.deleteTask(id);
+    toast('Tarea eliminada', () => api.addTask({ ...snapshot }));
+    onClose();
+  };
+
+  return (
+    <Modal
+      title={t.title}
+      sub={`${kindLabel(t)}${client ? ' · ' + client.name : ''} · ${capitalize(fmtLong(t.date))}`}
+      onClose={onClose}
+      footer={
+        <>
+          {confirm ? (
+            <div className="left" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <span style={{ fontSize: 13 }}>¿Eliminar esta tarea?</span>
+              <button className="btn sm danger" onClick={del}>Sí, eliminar</button>
+              <button className="btn sm ghost" onClick={() => setConfirm(false)}>No</button>
+            </div>
+          ) : (
+            <button className="btn ghost danger left" onClick={() => setConfirm(true)}><Trash2 />Eliminar</button>
+          )}
+          <button className="btn" onClick={onClose}>Cancelar</button>
+          <button className="btn primary" onClick={save}>Guardar</button>
+        </>
+      }
+    >
+      <div className="form">
+        {isPiece(t) && (
+          <div className="card" style={{ padding: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <PiecePill t={t} today={today} />
+              <PieceActions t={t} today={today} />
+            </div>
+            {t.kind === 'post' && (
+              <button className="btn sm ghost" style={{ marginTop: 10 }} onClick={() => { onClose(); go({ name: 'cliente', id: t.clientId! }); }}>
+                Abrir la ficha en el feed de {client?.name}
+              </button>
+            )}
+            {pieceState(t) === 'omitida' && <p className="note" style={{ margin: '10px 0 0' }}>Quitada con la ✕: no cuenta como fallo.</p>}
+          </div>
+        )}
+        {isBatch(t) && t.scope && (
+          <div className="card" style={{ padding: '6px 14px' }}>
+            <BatchRow t={t} showClient={false} defaultOpen />
+          </div>
+        )}
+        {t.shootId && <button className="btn sm" onClick={() => { onClose(); go({ name: 'rodajes' }); }}>Ver ficha del rodaje</button>}
+
+        <Field label="Título">
+          <input className="input" value={draft.title} onChange={(e) => set({ title: e.target.value })} />
+        </Field>
+        <div className="row2">
+          <Field label="Fecha">
+            <input className="input" type="date" value={draft.date} onChange={(e) => e.target.value && set({ date: e.target.value })} />
+          </Field>
+          <Field label="Hora (opcional)">
+            <input className="input" type="time" value={draft.time ?? ''} onChange={(e) => set({ time: e.target.value })} />
+          </Field>
+        </div>
+        <Field label="Responsable">
+          <AssigneeSeg value={draft.assignee} onChange={(a) => set({ assignee: a })} />
+        </Field>
+        <Field label="Notas">
+          <textarea className="textarea" value={draft.note ?? ''} onChange={(e) => set({ note: e.target.value })} />
+        </Field>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 14 }}>
+          <input type="checkbox" checked={!!draft.priority} onChange={(e) => set({ priority: e.target.checked })} /> Marcar como prioridad
+        </label>
+        {t.ruleId && (
+          <p className="note">Esta tarea la genera una automatización. Lo que cambies aquí solo afecta a este día; la regla no se modifica.</p>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/** Formulario de nueva tarea (con opción de repetir cada semana). */
+export function NewTaskSheet({ onClose, date, clientId }: { onClose: () => void; date?: ISODate; clientId?: string }) {
+  const { state, api } = useStore();
+  const [title, setTitle] = useState('');
+  const [kind, setKind] = useState<TaskKind>('otra');
+  const [action, setAction] = useState<'crear' | 'subir'>('subir');
+  const [client, setClient] = useState(clientId ?? '');
+  const [d, setD] = useState(date ?? todayISO());
+  const [time, setTime] = useState('');
+  const [assignee, setAssignee] = useState<Assignee>(state.currentUser);
+  const [note, setNote] = useState('');
+  const [repeat, setRepeat] = useState<'no' | 'semanal'>('no');
+  const [days, setDays] = useState<number[]>([weekday(date ?? todayISO())]);
+  const piece = kind === 'story' || kind === 'post';
+  const valid = title.trim() || piece;
+
+  const save = () => {
+    const finalTitle = title.trim() || (kind === 'story' ? 'Story' : kind === 'post' ? 'Post' : 'Tarea');
+    if (repeat === 'semanal' && days.length) {
+      const r: Rule = {
+        id: `custom-${uid()}`,
+        type: piece ? (kind as 'story' | 'post') : 'custom',
+        taskKind: piece ? undefined : kind,
+        clientId: client || undefined,
+        title: finalTitle,
+        days,
+        time: time || undefined,
+        timeMode: time ? 'a las' : undefined,
+        note: note || undefined,
+        assignee,
+        active: true,
+      };
+      if (piece && !client) return toast('Elige un cliente para repetir stories o posts');
+      api.addRule(r);
+      toast('Tarea recurrente creada');
+    } else {
+      const id = uid();
+      api.addTask({
+        id,
+        kind,
+        action: piece ? action : null,
+        title: finalTitle,
+        clientId: client || undefined,
+        date: d,
+        time: time || undefined,
+        timeMode: time ? 'a las' : undefined,
+        assignee,
+        note: note || undefined,
+        prep: piece && action === 'subir' ? 'pendiente' : undefined,
+        items: piece && action === 'crear' ? [] : undefined,
+      });
+      toast('Tarea creada');
+    }
+    onClose();
+  };
+
+  return (
+    <Modal
+      title="Nueva tarea"
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>Cancelar</button>
+          <button className="btn primary" disabled={!valid} onClick={save}>Crear</button>
+        </>
+      }
+    >
+      <div className="form">
+        <Field label="Tipo">
+          <select className="select" value={kind} onChange={(e) => setKind(e.target.value as TaskKind)}>
+            {KIND_OPTIONS.map((o) => (
+              <option key={o.v} value={o.v}>{o.l}</option>
+            ))}
+          </select>
+        </Field>
+        {piece && (
+          <Field label="Acción">
+            <Seg value={action} onChange={setAction} options={[{ v: 'crear', l: 'Crear' }, { v: 'subir', l: 'Subir' }]} />
+          </Field>
+        )}
+        <Field label={piece ? 'Título (opcional)' : 'Título'}>
+          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={piece ? (kind === 'story' ? 'Story' : 'Post') : '¿Qué hay que hacer?'} autoFocus />
+        </Field>
+        <Field label="Cliente">
+          <select className="select" value={client} onChange={(e) => setClient(e.target.value)}>
+            <option value="">Sin cliente (interno)</option>
+            {state.clients.filter((c) => !c.archived).map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Responsable">
+          <AssigneeSeg value={assignee} onChange={setAssignee} />
+        </Field>
+        <Field label="Repetir">
+          <Seg value={repeat} onChange={setRepeat} options={[{ v: 'no', l: 'Una vez' }, { v: 'semanal', l: 'Cada semana' }]} />
+        </Field>
+        {repeat === 'no' ? (
+          <div className="row2">
+            <Field label="Fecha">
+              <input className="input" type="date" value={d} onChange={(e) => e.target.value && setD(e.target.value)} />
+            </Field>
+            <Field label="Hora (opcional)">
+              <input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+            </Field>
+          </div>
+        ) : (
+          <>
+            <Field label="Días">
+              <DaysPicker value={days} onChange={setDays} />
+            </Field>
+            <Field label="Hora (opcional)">
+              <input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+            </Field>
+            <p className="note">Se crea una automatización en Ajustes. Podrás cambiar un día suelto sin alterar el resto.</p>
+          </>
+        )}
+        <Field label="Notas">
+          <textarea className="textarea" value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
