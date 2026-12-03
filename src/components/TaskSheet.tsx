@@ -7,6 +7,9 @@ import { fmtLong, capitalize, todayISO, weekday, type ISODate } from '../domain/
 import { AssigneeSeg, DaysPicker, Field, Modal, Seg, toast } from './ui';
 import { BatchRow, PieceActions, PiecePill, registerTaskOpener } from './tasks';
 import { go } from '../router';
+import { NotesPanel } from './Notes';
+import { notifyPartner } from '../lib/notify';
+import { taskLabel } from '../domain/selectors';
 
 export const KIND_OPTIONS: { v: TaskKind; l: string }[] = [
   { v: 'post', l: 'Post' },
@@ -40,6 +43,8 @@ function TaskDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const set = (p: Partial<Task>) => setDraft({ ...draft, ...p });
   const dirty = ['title', 'date', 'time', 'assignee', 'note', 'priority', 'clientId'].some((k) => (draft as any)[k] !== (t as any)[k]);
   const save = () => {
+    if (draft.assignee !== t.assignee && draft.assignee !== state.currentUser)
+      notifyPartner({ type: 'asignada', taskId: id, taskTitle: taskLabel(state, { ...t, ...draft }), to: draft.assignee });
     if (dirty) api.updateTask(id, { title: draft.title, date: draft.date, time: draft.time || undefined, assignee: draft.assignee, note: draft.note, priority: draft.priority, clientId: draft.clientId, timeMode: draft.time ? draft.timeMode ?? 'a las' : undefined });
     onClose();
   };
@@ -93,6 +98,8 @@ function TaskDetail({ id, onClose }: { id: string; onClose: () => void }) {
         )}
         {t.shootId && <button className="btn sm" onClick={() => { onClose(); go({ name: 'rodajes' }); }}>Ver ficha del rodaje</button>}
 
+        <NotesPanel task={t} />
+
         <Field label="Título">
           <input className="input" value={draft.title} onChange={(e) => set({ title: e.target.value })} />
         </Field>
@@ -107,7 +114,7 @@ function TaskDetail({ id, onClose }: { id: string; onClose: () => void }) {
         <Field label="Responsable">
           <AssigneeSeg value={draft.assignee} onChange={(a) => set({ assignee: a })} />
         </Field>
-        <Field label="Notas">
+        <Field label="Descripción">
           <textarea className="textarea" value={draft.note ?? ''} onChange={(e) => set({ note: e.target.value })} />
         </Field>
         <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 14 }}>
@@ -172,6 +179,8 @@ export function NewTaskSheet({ onClose, date, clientId }: { onClose: () => void;
         prep: piece && action === 'subir' ? 'pendiente' : undefined,
         items: piece && action === 'crear' ? [] : undefined,
       });
+      if (assignee !== state.currentUser)
+        notifyPartner({ type: 'asignada', taskId: id, taskTitle: finalTitle, to: assignee });
       toast('Tarea creada');
     }
     onClose();
@@ -238,7 +247,7 @@ export function NewTaskSheet({ onClose, date, clientId }: { onClose: () => void;
             <p className="note">Se crea una automatización en Ajustes. Podrás cambiar un día suelto sin alterar el resto.</p>
           </>
         )}
-        <Field label="Notas">
+        <Field label="Descripción (opcional)">
           <textarea className="textarea" value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
       </div>

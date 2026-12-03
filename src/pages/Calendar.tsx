@@ -5,7 +5,7 @@ import type { AppState, Task } from '../domain/types';
 import {
   ISODate, addDays, addMonths, capitalize, endOfMonth, fmtLong, fmtMonthYear, fmtDayMonth, fromISO, rangeDays, startOfMonth, startOfWeek, weekday, WD_LETTER,
 } from '../domain/dates';
-import { batchProgress, byKind, forUser, isBatch, isDone, isPiece, kindLabel, pieceState } from '../domain/selectors';
+import { batchProgress, byKind, forUser, isBatch, isDone, isPiece, kindLabel, notesOf, pieceState } from '../domain/selectors';
 import { isHoliday } from '../domain/engine';
 import { Seg } from '../components/ui';
 import { TaskRow, PieceRow, openTask } from '../components/tasks';
@@ -218,6 +218,8 @@ export default function Calendar() {
               </h4>
               {list.map((t) => {
                 const l = evLabel(state, t);
+                const pin = notesOf(state, t).permanent?.text;
+                if (pin) l.s = l.s ? `${pin} · ${l.s}` : pin;
                 return (
                   <button key={t.id} className={evClass(state, t)} {...drag(t)} onClick={() => openTask(t.id)} style={dragId === t.id ? { opacity: 0.4 } : undefined}>
                     <b>{l.b}</b>

@@ -4,6 +4,7 @@ import type { Attachment } from '../domain/types';
 import { uid, useStore } from '../store/store';
 import { Modal, toast } from './ui';
 import { Media, openMedia, uploadMedia } from '../lib/media';
+import { notifyPartner } from '../lib/notify';
 
 export function AttachmentChips({ items, onRemove }: { items: Attachment[]; onRemove?: (id: string) => void }) {
   if (!items.length) return null;
@@ -89,6 +90,7 @@ export function FlashComposer({ onDone, autoFocus }: { onDone?: () => void; auto
   const save = () => {
     if (!text.trim() && !atts.length) return;
     api.addFlash(text.trim(), atts);
+    if (text.trim()) notifyPartner({ type: 'idea', text: text.trim() });
     setText('');
     setAtts([]);
     toast('Idea guardada');

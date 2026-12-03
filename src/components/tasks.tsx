@@ -5,6 +5,7 @@ import { useStore } from '../store/store';
 import { batchProgress, isBatch, isDone, isPiece, itemsOf, kindLabel, pieceState } from '../domain/selectors';
 import { fmtRelative, fmtShort, type ISODate } from '../domain/dates';
 import { Avatar, ClientChip, toast } from './ui';
+import { NoteBadges } from './Notes';
 
 let openFn: ((id: string) => void) | null = null;
 export const openTask = (id: string) => openFn?.(id);
@@ -82,6 +83,7 @@ function Meta({ t, today, showClient = true, showDate }: { t: Task; today: ISODa
       {t.priority && <span className="pill prio"><Star />Prioridad</span>}
       {late && !isPiece(t) && <span className="pill bad">Atrasada · {fmtShort(t.date)}</span>}
       {showDate && !late && <span className="tag">{fmtRelative(t.date, today)}</span>}
+      <NoteBadges t={t} />
     </div>
   );
 }
@@ -101,6 +103,7 @@ export function PieceRow({ t, showClient = true, showDate }: { t: Task; showClie
           {!showClient && timeLabel(t) && <span className="tag"><Clock />{timeLabel(t)}</span>}
           {!showClient && t.priority && <span className="pill prio"><Star />Prioridad</span>}
           <PiecePill t={t} today={today} />
+          {!showClient && <NoteBadges t={t} />}
         </div>
       </div>
       <PieceActions t={t} today={today} />
@@ -197,6 +200,7 @@ function BatchItem({ t }: { t: Task }) {
         <div className="meta">
           {t.priority && <span className="pill prio"><Star />Prioridad</span>}
           {timeLabel(t) && <span className="tag"><Clock />{timeLabel(t)}</span>}
+          <NoteBadges t={t} />
         </div>
       </div>
       <div className="pact">

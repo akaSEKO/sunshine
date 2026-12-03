@@ -17,7 +17,9 @@ import Projects from './pages/Projects';
 import Flash from './pages/Flash';
 import Settings from './pages/Settings';
 import Login from './pages/Login';
-import { isDone, overdue } from './domain/selectors';
+import { forUser, isDone, isPiece, overdue, pieceState } from './domain/selectors';
+import { openTask } from './components/tasks';
+import { setBadge } from './lib/push';
 
 const NAV: { r: Route; label: string; icon: typeof HomeIcon }[] = [
   { r: { name: 'inicio' }, label: 'Inicio', icon: HomeIcon },
@@ -56,6 +58,22 @@ export default function App() {
   const [flash, setFlash] = useState(false);
   const [more, setMore] = useState(false);
   useTheme();
+
+  // Al tocar una notificación: #tarea-<id> abre esa tarea sobre el inicio
+  useEffect(() => {
+    if (route.name !== 'tarea' || !state.tasks[route.id]) return;
+    openTask(route.id);
+    history.replaceState(null, '', '#inicio');
+  }, [route, state.tasks]);
+
+  // Número en el icono de la app: lo que queda de hoy
+  useEffect(() => {
+    if (mode !== 'nube') return;
+    const n = Object.values(state.tasks).filter(
+      (t) => t.date === today && forUser(t, state.currentUser) && !t.block && (isPiece(t) ? ['sin-crear', 'sin-programar'].includes(pieceState(t)) : !isDone(state, t)),
+    ).length;
+    setBadge(n);
+  }, [state, today, mode]);
 
   const mineToday = (u: 'jenni' | 'sergio') =>
     Object.values(state.tasks).filter((t) => t.date === today && (t.assignee === u || t.assignee === 'ambos') && !isDone(state, t)).length;

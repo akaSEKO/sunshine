@@ -1,0 +1,18 @@
+{
+  // Cloudflare Worker de Sunshine: sirve la app y envía las notificaciones push.
+  "name": "sunshine",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  // Cada 15 minutos: resumen de la mañana, recordatorios, felicitaciones, poema del lunes…
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "vars": {
+    "SUPABASE_URL": "https://pkeupxcoiacirfneiftw.supabase.co",
+    "SITE_URL": "https://sunshine.serlordyt.workers.dev"
+  },
+  "observability": { "enabled": true }
+}

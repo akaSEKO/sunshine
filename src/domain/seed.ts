@@ -139,5 +139,6 @@ export function seedState(): AppState {
     meetings: [],
     projects: SEED_PROJECTS,
     holidays: [{ id: 'navidad-2026', from: '2026-12-30', to: '2027-01-03', label: 'Vacaciones de Navidad' }],
+    notes: [],
   };
 }

@@ -4,6 +4,7 @@ import { uid, useStore } from '../store/store';
 import type { Rule } from '../domain/types';
 import { fmtDayMonth } from '../domain/dates';
 import { DaysPicker, Field, Seg, toast } from '../components/ui';
+import NotificationsCard from '../components/NotificationsCard';
 
 export default function Settings() {
   const { state, api, mode, email, sync, signOut } = useStore();
@@ -99,6 +100,7 @@ export default function Settings() {
         </div>
 
         <div>
+          <NotificationsCard />
           <section className="card">
             <div className="card-h"><h3>Apariencia</h3></div>
             <Seg value={state.theme} onChange={api.setTheme} options={[{ v: 'system', l: 'Automático' }, { v: 'light', l: 'Claro' }, { v: 'dark', l: 'Oscuro' }]} />

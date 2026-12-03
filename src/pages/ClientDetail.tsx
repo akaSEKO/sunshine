@@ -10,6 +10,8 @@ import { AssigneeSeg, DaysPicker, Field, Modal, Seg, SwatchPicker, toast } from 
 import { Media, uploadMedia } from '../lib/media';
 import { PiecePill } from '../components/tasks';
 import { ShootSheet } from './Shoots';
+import { NotesPanel } from '../components/Notes';
+import { notesOf } from '../domain/selectors';
 
 type Tab = 'resumen' | 'feed' | 'ideas' | 'rodajes' | 'reglas' | 'historico';
 
@@ -169,7 +171,7 @@ function Feed({ client }: { client: Client }) {
               ) : (
                 <div className="ph">
                   <span className="dd">{fromISO(t.date).getDate()}<small>{weekdayName(fromISO(t.date).getDay())}</small></span>
-                  <span className="fm">{[card?.format, card?.title].filter(Boolean).join(' · ')}</span>
+                  <span className="fm">{[notesOf(state, t).permanent?.text, card?.format, card?.title].filter(Boolean).join(' · ')}</span>
                 </div>
               )}
               <span className="st"><PiecePill t={t} today={today} /></span>
@@ -275,6 +277,7 @@ function PostSheet({ id, client, onClose }: { id: string; client: Client; onClos
             <Field label="Fecha de publicación"><input className="input" type="date" value={pub} onChange={(e) => e.target.value && setPub(e.target.value)} /></Field>
           </div>
           <Field label="Responsable"><AssigneeSeg value={c.responsible ?? t.assignee} onChange={(r) => set({ responsible: r })} /></Field>
+          <NotesPanel task={t} />
           {others.length > 0 && (
             <Field label="Intercambiar posición con…">
               <select className="select" value="" onChange={(e) => { if (e.target.value) { api.upsertPost(c); api.swapPosts(id, e.target.value); toast('Publicaciones intercambiadas'); onClose(); } }}>

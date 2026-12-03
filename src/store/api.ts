@@ -1,11 +1,11 @@
 import type {
-  AppState, Assignee, Attachment, Client, ContentIdea, FlashNote, Holiday, Meeting, PostCard, PostState,
+  AppState, Assignee, Attachment, Client, ContentIdea, FlashNote, Holiday, Meeting, Note, PostCard, PostState,
   Prep, Project, Rule, Shoot, Task, TaskStatus, ThemePref, UserId,
 } from '../domain/types';
 import { seedState } from '../domain/seed';
 import { syncTasks } from '../domain/engine';
 import type { ISODate } from '../domain/dates';
-import { isPiece, itemsOf } from '../domain/selectors';
+import { isPiece, isUnread, itemsOf, noteTarget, notesOf, slotOf } from '../domain/selectors';
 import { sorted } from './sync';
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -104,7 +104,7 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
         if (isPiece(t) && t.kind === 'post' && tasks[`crear:${id}`]) drop(tasks[`crear:${id}`]);
         const posts = { ...s.posts };
         delete posts[id];
-        return { ...s, tasks, deleted, posts };
+        return { ...s, tasks, deleted, posts, notes: s.notes.filter((n) => n.taskId !== id) };
       }),
 
     // Clientes y reglas
@@ -239,6 +239,33 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
     // Festivos
     addHoliday: (h: Holiday) => set((s) => resync({ ...s, holidays: [...s.holidays, h].sort((a, b) => a.from.localeCompare(b.from)) })),
     removeHoliday: (id: string) => set((s) => resync({ ...s, holidays: s.holidays.filter((h) => h.id !== id) })),
+
+    // Notas
+    addNote: (task: Task, text: string): Note | null => {
+      const t = noteTarget(get(), task);
+      const n: Note = { id: uid(), kind: 'temporal', taskId: t.id, text, author: me(), createdAt: now(), readBy: [me()] };
+      set((s) => ({ ...s, notes: [...s.notes, n] }));
+      return n;
+    },
+    setPermanent: (task: Task, text: string) =>
+      set((s) => {
+        const t = noteTarget(s, task);
+        const slot = slotOf(t);
+        const id = `perm:${slot}`;
+        const prev = s.notes.find((n) => n.id === id);
+        if (!text.trim()) return prev ? { ...s, notes: s.notes.filter((n) => n.id !== id) } : s;
+        const n: Note = { id, kind: 'permanente', slot, text: text.trim(), author: me(), createdAt: prev?.createdAt ?? now(), updatedAt: now(), readBy: [me()] };
+        return { ...s, notes: prev ? s.notes.map((x) => (x.id === id ? n : x)) : [...s.notes, n] };
+      }),
+    deleteNote: (id: string) => set((s) => ({ ...s, notes: s.notes.filter((n) => n.id !== id) })),
+    markNotesRead: (task: Task) =>
+      set((s) => {
+        const u = s.currentUser;
+        const { permanent, temporal } = notesOf(s, task);
+        const ids = new Set([...temporal, ...(permanent ? [permanent] : [])].filter((n) => isUnread(n, u)).map((n) => n.id));
+        if (!ids.size) return s;
+        return { ...s, notes: s.notes.map((n) => (ids.has(n.id) ? { ...n, readBy: [...n.readBy, u] } : n)) };
+      }),
 
     resetDemo: () => set(() => resync(seedState())),
     exportJSON: () => JSON.stringify(get(), null, 2),

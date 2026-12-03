@@ -8,6 +8,9 @@ import { addDays, capitalize, diffDays, fmtDayMonth, fmtLong, fmtRelative, fmtSh
 import type { Task, UserId } from '../domain/types';
 import { PieceRow, TaskRow, openTask } from '../components/tasks';
 import { NewTaskSheet } from '../components/TaskSheet';
+import { unreadNotes, taskLabel } from '../domain/selectors';
+import { Linkified } from '../components/Notes';
+import { Avatar } from '../components/ui';
 import { isHoliday } from '../domain/engine';
 
 function greeting() {
@@ -105,6 +108,7 @@ export default function Home() {
   const mo = progress(state, monthRange(today).from, monthRange(today).to);
   const upcoming = all.filter((t) => (t.kind === 'rodaje' || t.kind === 'reunion') && t.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
   const hol = isHoliday(today, state.holidays);
+  const unread = unreadNotes(state, me);
 
   return (
     <>
@@ -196,6 +200,26 @@ export default function Home() {
         </div>
 
         <div>
+          {unread.length > 0 && (
+            <section className="card sw-pink" style={{ boxShadow: 'none' }}>
+              <div className="card-h"><h3>Notas nuevas</h3><span className="sub">{unread.length}</span></div>
+              <div className="list">
+                {unread.slice(0, 6).map((n) => {
+                  const tid = n.taskId ?? Object.values(state.tasks).find((t) => n.slot && `${t.ruleId}|${new Date(t.date + 'T12:00').getDay()}` === n.slot && t.date >= today)?.id;
+                  const t = tid ? state.tasks[tid] : undefined;
+                  return (
+                    <div className="trow" key={n.id} style={{ cursor: t ? 'pointer' : undefined, alignItems: 'flex-start' }} onClick={() => t && openTask(t.id)}>
+                      <Avatar who={n.author} size="xs" />
+                      <div className="body">
+                        <div className="title" style={{ fontWeight: 500 }}><Linkified text={n.text} /></div>
+                        <div className="meta"><span className="tag">{n.kind === 'permanente' ? 'Nota permanente · ' : ''}{t ? taskLabel(state, t) : 'Tarea'}</span></div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
           <section className="card">
             <div className="card-h"><h3>Avisos</h3></div>
             {notices.length === 0 ? (

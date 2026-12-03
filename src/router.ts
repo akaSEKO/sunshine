@@ -10,7 +10,8 @@ export type Route =
   | { name: 'rodajes' }
   | { name: 'proyectos' }
   | { name: 'ideas' }
-  | { name: 'ajustes' };
+  | { name: 'ajustes' }
+  | { name: 'tarea'; id: string };
 
 export function parse(hash: string): Route {
   const h = hash.replace(/^#/, '');
@@ -23,6 +24,13 @@ export function parse(hash: string): Route {
   if (h === 'proyectos') return { name: 'proyectos' };
   if (h === 'ideas') return { name: 'ideas' };
   if (h === 'ajustes') return { name: 'ajustes' };
+  if (h.startsWith('tarea-')) {
+    try {
+      return { name: 'tarea', id: decodeURIComponent(h.slice(6)) };
+    } catch {
+      return { name: 'inicio' };
+    }
+  }
   return { name: 'inicio' };
 }
 
@@ -32,6 +40,8 @@ export function href(r: Route): string {
       return `#tareas-${r.user}`;
     case 'cliente':
       return `#cliente-${r.id}`;
+    case 'tarea':
+      return `#tarea-${encodeURIComponent(r.id)}`;
     default:
       return `#${r.name}`;
   }

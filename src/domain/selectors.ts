@@ -1,5 +1,5 @@
-import type { AppState, Assignee, Task, UserId } from './types';
-import { ISODate, addDays, endOfMonth, startOfMonth, startOfWeek } from './dates';
+import type { AppState, Assignee, Note, Task, UserId } from './types';
+import { ISODate, addDays, endOfMonth, fmtShort, startOfMonth, startOfWeek, weekday } from './dates';
 
 export const isPiece = (t: Task) => t.action === 'subir' && (t.kind === 'story' || t.kind === 'post');
 export const isBatch = (t: Task) => t.action === 'crear' && (t.kind === 'story' || t.kind === 'post');
@@ -113,4 +113,40 @@ export function kindLabel(t: Pick<Task, 'kind' | 'action'>): string {
   const act: Record<string, string> = { crear: 'Crear', subir: 'Subir', revisar: 'Revisar' };
   if (t.kind === 'story' || t.kind === 'post') return `${t.action ? act[t.action] + ' ' : ''}${base[t.kind].toLowerCase()}`.replace(/^./, (c) => c.toUpperCase());
   return base[t.kind];
+}
+
+// ---------- Notas ----------
+
+/** Tarea de referencia para las notas: el "crear post" usa las notas de su post. */
+export function noteTarget(state: AppState, t: Task): Task {
+  if (t.action === 'crear' && t.kind === 'post' && t.items?.length === 1) return state.tasks[t.items[0]] ?? t;
+  return t;
+}
+
+/** Hueco recurrente de una tarea: misma regla y mismo día de la semana. */
+export function slotOf(t: Task): string {
+  return t.ruleId ? `${t.ruleId}|${weekday(t.date)}` : `task:${t.id}`;
+}
+
+export function notesOf(state: AppState, task: Task): { permanent?: Note; temporal: Note[] } {
+  const t = noteTarget(state, task);
+  const slot = slotOf(t);
+  const permanent = state.notes.find((n) => n.kind === 'permanente' && n.slot === slot && n.text.trim());
+  const temporal = state.notes.filter((n) => n.kind === 'temporal' && n.taskId === t.id);
+  return { permanent, temporal };
+}
+
+export function isUnread(n: Note, me: UserId) {
+  return n.author !== me && !n.readBy.includes(me);
+}
+
+export function unreadNotes(state: AppState, me: UserId): Note[] {
+  return state.notes.filter((n) => isUnread(n, me));
+}
+
+/** Nombre legible de una tarea para avisos: "Subir post · BIG · lun 7 dic". */
+export function taskLabel(state: AppState, t: Task): string {
+  const c = state.clients.find((x) => x.id === t.clientId);
+  const base = t.kind === 'story' || t.kind === 'post' ? kindLabel(t) : t.title;
+  return [base, c?.name, fmtShort(t.date)].filter(Boolean).join(' · ');
 }

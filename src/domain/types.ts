@@ -203,6 +203,24 @@ export interface Project {
   attachments: Attachment[];
 }
 
+/**
+ * Nota de una tarea.
+ * - temporal: mensaje en el hilo de esa tarea concreta ("Sergio, hazlo en rosa", un enlace de Pinterest…)
+ * - permanente: etiqueta fija del hueco recurrente (misma regla y mismo día de la semana):
+ *   aparece en todas las semanas, p. ej. el post de BIG de los lunes = "Plato de pasta".
+ */
+export interface Note {
+  id: string;
+  kind: 'temporal' | 'permanente';
+  taskId?: string; // temporales
+  slot?: string; // permanentes
+  text: string;
+  author: UserId;
+  createdAt: string;
+  updatedAt?: string;
+  readBy: UserId[];
+}
+
 export interface Holiday {
   id: string;
   from: ISODate;
@@ -228,4 +246,5 @@ export interface AppState {
   meetings: Meeting[];
   projects: Project[];
   holidays: Holiday[];
+  notes: Note[];
 }

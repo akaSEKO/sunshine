@@ -24,7 +24,7 @@ Con `npm run build:demo`, la app se compila en **modo demo**: los datos se guard
 ## Puesta en marcha (una sola vez)
 
 ### 1. Base de datos (Supabase)
-1. En el proyecto `sunshine`, abrid **SQL Editor**, pegad `supabase/migrations/0001_sunshine.sql` y pulsad **Run**. Después, haced lo mismo con `0002_permisos.sql`. Los dos se pueden volver a ejecutar sin romper nada.
+1. En el proyecto `sunshine`, abrid **SQL Editor**, pegad `supabase/migrations/0001_sunshine.sql` y pulsad **Run**. Después, haced lo mismo con `0002_permisos.sql` y `0003_notas_y_avisos.sql`, en orden. Todos se pueden volver a ejecutar sin romper nada.
 2. En **Authentication → Sign In / Providers**, desactivad *Allow new users to sign up*.
 3. En **Authentication → Users → Add user**, cread a Jenni y a Sergio con *Auto Confirm User* marcado.
 4. Ejecutad `supabase/members.sql` con los dos emails reales. Solo los usuarios de esa lista pueden ver o tocar datos.
@@ -32,7 +32,7 @@ Con `npm run build:demo`, la app se compila en **modo demo**: los datos se guard
 
 ### 2. Publicación (Cloudflare Pages)
 1. **Workers & Pages → Create → Pages → Connect to Git** y elegid el repositorio `sunshine`.
-2. Build command: `npm run build`. Output directory: `dist`.
+2. Build command: `npm run build`. Deploy command: `npx wrangler deploy --assets=./dist --name=sunshine --compatibility-date=2026-11-01` (lee el resto de `wrangler.jsonc`).
 3. No hace falta configurar variables: la dirección del proyecto y la clave *publishable* ya están en `src/lib/supabase.ts`. Son públicas por diseño; la seguridad la ponen las reglas RLS.
 4. Cada cambio que se sube a GitHub se publica solo en un par de minutos.
 
@@ -42,6 +42,13 @@ Con `npm run build:demo`, la app se compila en **modo demo**: los datos se guard
 3. **Actions → Copia de seguridad semanal → Run workflow** para probarla. A partir de ahí se ejecuta sola cada lunes y deja la copia en `backups/`.
 
 Las imágenes y PDFs están en Supabase Storage (bucket privado `media`). Sus originales siguen en Canva o en vuestros discos.
+
+## Notas y notificaciones
+- **Notas temporales:** hilo de mensajes de una tarea concreta (con enlaces clicables). Al escribir una, el otro recibe un aviso al momento.
+- **Notas permanentes:** etiqueta fija del hueco recurrente (misma regla y mismo día de la semana). Por ejemplo, el post de BIG de los lunes = "Plato de pasta" aparece todas las semanas.
+- **Servidor de avisos:** `worker/` (Cloudflare Worker). Envía Web Push cifrado (VAPID + aes128gcm, sin dependencias) y cada 15 minutos revisa los avisos programados (`worker/jobs.ts`): resumen de las 8:00, recordatorios con hora, stories sin marcar a las 21:00, lo de mañana a las 19:00, pendientes del jueves, vacaciones, rodajes, tareas del compañero, felicitaciones del día, la semana y el mes, y el poema de los lunes (`worker/messages.ts`).
+- **Secreto necesario en Cloudflare:** `SUPABASE_SECRET_KEY` (Supabase → Project Settings → API Keys → Secret key). Se añade en Cloudflare → sunshine → Settings → Variables and Secrets, de tipo *Secret*. Nunca va en el código.
+- **Activar en cada dispositivo:** Ajustes → Notificaciones → *Activar en este dispositivo*. En el iPhone, solo desde la app añadida a la pantalla de inicio.
 
 ## Instalar la app
 - **iPhone:** abrir la dirección en Safari → Compartir → *Añadir a pantalla de inicio*.
