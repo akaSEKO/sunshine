@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useStore } from '../store/store';
 import type { AppState, Task } from '../domain/types';
 import {
-  ISODate, addDays, addMonths, capitalize, endOfMonth, fmtLong, fmtMonthYear, fmtDayMonth, fromISO, rangeDays, startOfMonth, startOfWeek, weekday, WD_LETTER,
+  ISODate, addDays, addMonths, capitalize, endOfMonth, fmtLong, fmtMonthYear, fmtDayMonth, fmtShort, fromISO, rangeDays, startOfMonth, startOfWeek, weekday, WD_LETTER,
 } from '../domain/dates';
 import { batchProgress, byKind, forUser, isBatch, isDone, isPiece, kindLabel, notesOf, pieceState } from '../domain/selectors';
 import { isHoliday } from '../domain/engine';
@@ -46,6 +46,11 @@ function evLabel(state: AppState, t: Task) {
   if (isPiece(t)) return { b: `${t.kind === 'story' ? 'Story' : 'Post'} · ${c?.name ?? ''}`, s: t.title !== 'Story' && t.title !== 'Post' ? t.title.replace(/^Story · /, '') : t.time ? `${t.timeMode === 'antes' ? 'antes' : ''} ${t.time}` : '' };
   if (isBatch(t)) {
     const p = batchProgress(state, t);
+    const who = t.assignee === 'jenni' ? 'Jenni' : t.assignee === 'sergio' ? 'Sergio' : 'Los dos';
+    if (!t.scope && t.items?.length === 1) {
+      const it = state.tasks[t.items[0]];
+      return { b: `${t.kind === 'story' ? 'Crear story' : 'Crear post'} · ${c?.name ?? ''}`, s: `${it ? 'para el ' + fmtShort(it.date) : ''} · ${who}${p.total && p.done === p.total ? ' · hecha' : ''}` };
+    }
     return { b: `${t.kind === 'story' ? 'Crear stories' : 'Crear post'} · ${c?.name ?? ''}`, s: `${p.done}/${p.total} hechas` };
   }
   return { b: t.title, s: [c?.name, kindLabel(t), t.time].filter(Boolean).join(' · ') };

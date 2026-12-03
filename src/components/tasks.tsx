@@ -144,7 +144,7 @@ export function BatchRow({ t, showClient = true, defaultOpen = false }: { t: Tas
           <Check />
         </button>
         <div className="body" onClick={() => openTask(t.id)}>
-          <div className="title">Crear post · se sube {fmtRelative(it.date, today)}</div>
+          <div className="title">{t.kind === 'story' ? `Crear ${it.title !== 'Story' ? it.title.toLowerCase() : 'story'}` : 'Crear post'} · se sube {fmtRelative(it.date, today)}</div>
           <Meta t={t} today={today} showClient={showClient} />
         </div>
         <div className="pact">

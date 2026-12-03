@@ -1,5 +1,6 @@
 import type { AppState, Client, Project, Rule } from './types';
 import { todayISO } from './dates';
+import { migrateRules } from './engine';
 
 // Solo información facilitada en el briefing y en vuestras respuestas. Nada inventado.
 
@@ -129,7 +130,7 @@ export function seedState(): AppState {
     currentUser: 'jenni',
     theme: 'system',
     clients: SEED_CLIENTS.map((c) => ({ ...c, createdAt: todayISO() })).sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true })),
-    rules: [...SEED_RULES].sort((a, b) => a.id.localeCompare(b.id)),
+    rules: migrateRules([...SEED_RULES]),
     tasks: {},
     deleted: [],
     posts: {},

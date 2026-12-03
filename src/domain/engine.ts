@@ -1,38 +1,24 @@
 // Motor de reglas: convierte las reglas de cada cliente en tareas concretas.
 // Cada tarea generada tiene un id determinista (regla + fecha), así nunca se duplica.
-// Lo editado a mano (modified) o ya trabajado no se toca al regenerar.
+// Lo editado a mano (modified), lo ya trabajado o lo que tiene notas no se toca al regenerar.
+//
+// Producción por ventanas, con la misma carga cada día (lunes a viernes):
+// - Transición: del 7 al 29 de diciembre de 2026 se crea lo que se publica del 7 de diciembre al 14 de enero.
+// - Después, cada mes: los 10 primeros días laborables crean lo que se publica del día 15 al 14 del mes siguiente.
+// Dentro de cada ventana las piezas se ordenan por fecha de publicación y se reparten a partes iguales:
+// posts (reel, carrusel o anuncio = 1 post) por un lado y stories por otro, mitad Jenni y mitad Sergio.
 
-import type { AppState, Client, Holiday, Rule, Task } from './types';
-import {
-  ISODate,
-  addDays,
-  addMonths,
-  endOfMonth,
-  fmtDayMonth,
-  monthKey,
-  monthName,
-  fromISO,
-  rangeDays,
-  startOfMonth,
-  startOfWeek,
-  todayISO,
-  weekday,
-} from './dates';
+import type { AppState, Assignee, Client, Holiday, Note, Rule, Task } from './types';
+import { ISODate, addDays, addMonths, fmtDayMonth, monthKey, rangeDays, startOfMonth, todayISO, weekday } from './dates';
 
 export function isHoliday(d: ISODate, holidays: Holiday[]): Holiday | undefined {
   return holidays.find((h) => d >= h.from && d <= h.to);
 }
 
-/** Días de producción: lunes a jueves no festivos (viernes = Patri). */
+/** Días de producción: lunes a viernes no festivos. */
 export function isWorkday(d: ISODate, holidays: Holiday[]): boolean {
   const wd = weekday(d);
-  return wd >= 1 && wd <= 4 && !isHoliday(d, holidays);
-}
-
-function workdayOnOrBefore(d: ISODate, holidays: Holiday[]): ISODate {
-  let x = d;
-  for (let i = 0; i < 60 && !isWorkday(x, holidays); i++) x = addDays(x, -1);
-  return x;
+  return wd >= 1 && wd <= 5 && !isHoliday(d, holidays);
 }
 
 function workdayOnOrAfter(d: ISODate, holidays: Holiday[]): ISODate {
@@ -41,29 +27,90 @@ function workdayOnOrAfter(d: ISODate, holidays: Holiday[]): ISODate {
   return x;
 }
 
-/**
- * Fecha de creación de una pieza que se sube en `pub`:
- * semanas 1-2 del mes de publicación (1ª mitad del mes → semana 1, 2ª mitad → semana 2),
- * en el día de producción del cliente, con al menos 2 días de margen y nunca antes de hoy.
- */
-export function creationDate(client: Client, pub: ISODate, holidays: Holiday[], today: ISODate): ISODate {
-  const m = startOfMonth(pub);
-  const second = fromISO(pub).getDate() > 15;
-  const winStart = addDays(m, second ? 7 : 0);
-  let slot = winStart;
-  for (let i = 0; i < 7; i++) {
-    const d = addDays(winStart, i);
-    if (weekday(d) === client.productionDay) {
-      slot = d;
-      break;
-    }
+function workdayOnOrBefore(d: ISODate, holidays: Holiday[]): ISODate {
+  let x = d;
+  for (let i = 0; i < 60 && !isWorkday(x, holidays); i++) x = addDays(x, -1);
+  return x;
+}
+
+// ---------- Ventanas de producción ----------
+
+export const TRANSITION = { id: '2026-12-07', prodFrom: '2026-12-07', prodTo: '2026-12-29', from: '2026-12-07', to: '2027-01-14', launch: '2026-12-15' };
+
+export interface Window {
+  id: string;
+  days: ISODate[]; // días de producción
+  from: ISODate; // publicaciones que cubre
+  to: ISODate;
+  launch: ISODate; // lanzamiento de los anuncios de Meta
+}
+
+const windowCache = new Map<string, Window>();
+const holKey = (h: Holiday[]) => h.map((x) => `${x.from}~${x.to}`).join(',');
+
+/** Ventana del mes M (YYYY-MM): 10 primeros laborables → publica del 15 de M al 14 de M+1. */
+function monthWindow(mk: string, holidays: Holiday[]): Window {
+  const key = `${mk}|${holKey(holidays)}`;
+  const hit = windowCache.get(key);
+  if (hit) return hit;
+  const days: ISODate[] = [];
+  let d = `${mk}-01`;
+  while (days.length < 10) {
+    if (isWorkday(d, holidays)) days.push(d);
+    d = addDays(d, 1);
   }
-  slot = workdayOnOrAfter(slot, holidays);
-  const deadline = workdayOnOrBefore(addDays(pub, -2), holidays);
-  let date = slot < deadline ? slot : deadline;
-  if (date < today) date = isWorkday(today, holidays) ? today : workdayOnOrAfter(today, holidays);
-  if (date > pub) date = today;
-  return date;
+  const w: Window = { id: mk, days, from: `${mk}-15`, to: `${monthKey(addMonths(`${mk}-01`, 1))}-14`, launch: `${mk}-15` };
+  windowCache.set(key, w);
+  return w;
+}
+
+function transitionWindow(holidays: Holiday[]): Window {
+  const key = `T|${holKey(holidays)}`;
+  const hit = windowCache.get(key);
+  if (hit) return hit;
+  const w: Window = {
+    id: TRANSITION.id,
+    days: rangeDays(TRANSITION.prodFrom, TRANSITION.prodTo).filter((d) => isWorkday(d, holidays)),
+    from: TRANSITION.from,
+    to: TRANSITION.to,
+    launch: TRANSITION.launch,
+  };
+  windowCache.set(key, w);
+  return w;
+}
+
+/** Ventana que produce una pieza publicada en `pub` (o null si es anterior al nuevo sistema). */
+export function windowFor(pub: ISODate, holidays: Holiday[]): Window | null {
+  if (pub < TRANSITION.from) return null;
+  if (pub <= TRANSITION.to) return transitionWindow(holidays);
+  const mk = Number(pub.slice(8, 10)) >= 15 ? pub.slice(0, 7) : monthKey(addMonths(pub.slice(0, 7) + '-01', -1));
+  return monthWindow(mk, holidays);
+}
+
+/** Ventanas cuyas publicaciones o producción tocan el rango [from, to]. */
+function windowsTouching(from: ISODate, to: ISODate, holidays: Holiday[]): Window[] {
+  const out = new Map<string, Window>();
+  const add = (w: Window | null) => w && out.set(w.id, w);
+  if (to >= TRANSITION.prodFrom && from <= TRANSITION.to) add(transitionWindow(holidays));
+  for (let m = startOfMonth(from < TRANSITION.to ? TRANSITION.to : from); m <= to; m = addMonths(m, 1)) {
+    const mk = m.slice(0, 7);
+    if (`${mk}-15` > TRANSITION.to) add(monthWindow(mk, holidays));
+    const prev = monthKey(addMonths(m, -1));
+    if (`${prev}-15` > TRANSITION.to) add(monthWindow(prev, holidays));
+  }
+  return [...out.values()].filter((w) => w.days[0] <= to && (w.to >= from || w.days[w.days.length - 1] >= from));
+}
+
+// ---------- Piezas ----------
+
+interface Piece {
+  id: string; // id de la tarea "subir"
+  kind: 'story' | 'post' | 'anuncio';
+  pub: ISODate;
+  clientId: string;
+  owner: Assignee;
+  rule?: Rule;
+  title?: string;
 }
 
 function pieceTask(rule: Rule, client: Client, d: ISODate): Task {
@@ -85,123 +132,206 @@ function pieceTask(rule: Rule, client: Client, d: ISODate): Task {
   };
 }
 
-export function generate(state: AppState, from: ISODate, to: ISODate, today = todayISO()): Task[] {
-  const out: Task[] = [];
+function rulePieces(state: AppState, from: ISODate, to: ISODate): Piece[] {
   const clients = new Map(state.clients.filter((c) => !c.archived).map((c) => [c.id, c]));
-  const days = rangeDays(from, to);
-  const H = state.holidays;
-
-  // 1) Piezas: stories y posts (tarea "subir")
-  const storyByClientWeek = new Map<string, ISODate[]>();
+  const out: Piece[] = [];
   for (const rule of state.rules) {
     if (!rule.active || (rule.type !== 'story' && rule.type !== 'post')) continue;
     const client = rule.clientId ? clients.get(rule.clientId) : undefined;
     if (!client) continue;
-    for (const d of days) {
+    for (const d of rangeDays(from, to)) {
       const wd = weekday(d);
       if (!rule.days.includes(wd) || client.closedDays.includes(wd)) continue;
-      const t = pieceTask(rule, client, d);
-      out.push(t);
-      const owner = client.owner === 'ambos' ? 'ambos' : client.owner;
-      if (rule.type === 'post') {
-        out.push({
-          id: `crear:${t.id}`,
-          kind: 'post',
-          action: 'crear',
-          title: 'Crear post',
-          clientId: client.id,
-          date: creationDate(client, d, H, today),
-          assignee: owner,
-          status: 'pendiente',
-          items: [t.id],
-          ruleId: rule.id,
-        });
-      } else {
-        const key = `${client.id}|${startOfWeek(d)}`;
-        const list = storyByClientWeek.get(key) ?? [];
-        list.push(d);
-        storyByClientWeek.set(key, list);
-      }
+      out.push({ id: `${rule.id}:${d}`, kind: rule.type, pub: d, clientId: client.id, owner: client.owner, rule });
+    }
+  }
+  return out;
+}
+
+const metaRules = (state: AppState) =>
+  state.rules.filter((r) => r.active && r.type === 'meta_ads' && state.clients.some((c) => c.id === r.clientId && !c.archived));
+
+/**
+ * Reparte la producción de una ventana: misma cantidad de posts y de stories cada día,
+ * en orden de publicación, anuncios en días distintos y mitad para cada persona.
+ */
+export function allocateWindow(state: AppState, w: Window): Map<string, { date: ISODate; assignee: Assignee }> {
+  const H = state.holidays;
+  const pieces = rulePieces(state, w.from, w.to);
+  const order = (a: Piece, b: Piece) => a.pub.localeCompare(b.pub) || a.clientId.localeCompare(b.clientId) || a.id.localeCompare(b.id);
+  const posts = pieces.filter((p) => p.kind === 'post').sort(order);
+  const stories = pieces.filter((p) => p.kind === 'story').sort(order);
+  const D = w.days.length;
+  const result = new Map<string, { date: ISODate; assignee: Assignee }>();
+
+  // Anuncios: 3 por cliente con Meta Ads, en días distintos y antes del lanzamiento
+  const ads: { piece: Piece; day: number }[] = [];
+  for (const r of metaRules(state)) {
+    const before = w.days.filter((d) => d < w.launch);
+    const pool = before.length >= 3 ? before : w.days;
+    for (let k = 0; k < 3; k++) {
+      const idx = w.days.indexOf(pool[Math.floor((k * pool.length) / 3)]);
+      ads.push({ piece: { id: `${r.id}-anuncio:${w.id}:${k + 1}`, kind: 'anuncio', pub: w.launch, clientId: r.clientId!, owner: 'ambos', title: `Crear anuncio ${k + 1} de 3 (reel)` }, day: idx });
     }
   }
 
-  // 2) Lotes "crear stories" por cliente y semana
-  for (const [key, list] of storyByClientWeek) {
-    const [clientId, week] = key.split('|');
-    const client = clients.get(clientId)!;
-    const first = list.sort()[0];
+  // Cupo diario de posts (anuncios incluidos) y de stories: reparto a partes iguales
+  const quota = (n: number) => Array.from({ length: D }, (_, i) => Math.floor(((i + 1) * n) / D) - Math.floor((i * n) / D));
+  const postQuota = quota(posts.length + ads.length);
+  const storyQuota = quota(stories.length);
+  const perDay: Piece[][] = Array.from({ length: D }, () => []);
+  for (const a of ads) {
+    perDay[a.day].push(a.piece);
+    postQuota[a.day]--;
+  }
+  // Si un anuncio dejó un día con cupo negativo, se compensa en el día siguiente con hueco
+  for (let i = 0; i < D; i++) {
+    while (postQuota[i] < 0) {
+      const j = postQuota.findIndex((q, k) => k > i && q > 0);
+      if (j < 0) break;
+      postQuota[i]++;
+      postQuota[j]--;
+    }
+  }
+  let pi = 0;
+  for (let i = 0; i < D; i++) for (let k = 0; k < postQuota[i] && pi < posts.length; k++) perDay[i].push(posts[pi++]);
+  while (pi < posts.length) perDay[D - 1].push(posts[pi++]);
+  const storyDay: Piece[][] = Array.from({ length: D }, () => []);
+  let si = 0;
+  for (let i = 0; i < D; i++) for (let k = 0; k < storyQuota[i] && si < stories.length; k++) storyDay[i].push(stories[si++]);
+  while (si < stories.length) storyDay[D - 1].push(stories[si++]);
+
+  // Mitad para cada uno: Yokai (o clientes de una sola persona) se respetan; el resto se equilibra
+  const assign = (list: Piece[][], startWith: number) => {
+    let tj = 0;
+    let ts = 0;
+    list.forEach((day, i) => {
+      let j = 0;
+      let s = 0;
+      for (const p of day) if (p.owner === 'jenni') j++;
+        else if (p.owner === 'sergio') s++;
+      let turn = (i + startWith) % 2; // alterna quién empieza cada día
+      for (const p of day) {
+        let who: Assignee;
+        if (p.owner === 'jenni' || p.owner === 'sergio') who = p.owner;
+        else {
+          const jt = tj + j;
+          const st = ts + s;
+          who = j < s ? 'jenni' : s < j ? 'sergio' : jt < st ? 'jenni' : st < jt ? 'sergio' : turn ? 'sergio' : 'jenni';
+          if (who === 'jenni') j++;
+          else s++;
+          turn = 1 - turn;
+        }
+        // Nunca después de publicarse: si el reparto se pasa, se adelanta al último laborable posible
+        let date = w.days[i];
+        if (date > p.pub) date = p.pub < w.days[0] ? w.days[0] : workdayOnOrBefore(p.pub, H);
+        result.set(p.id, { date, assignee: who });
+      }
+      tj += j;
+      ts += s;
+    });
+  };
+  assign(perDay, 0);
+  assign(storyDay, 1);
+  return result;
+}
+
+// ---------- Generación ----------
+
+export function generate(state: AppState, from: ISODate, to: ISODate, today = todayISO()): Task[] {
+  const out: Task[] = [];
+  const clients = new Map(state.clients.filter((c) => !c.archived).map((c) => [c.id, c]));
+  const H = state.holidays;
+  const days = rangeDays(from, to);
+  const windows = windowsTouching(from, to, H);
+  // Las piezas se generan hasta el final de lo que cubre la última ventana, para que cada "crear" tenga su pieza
+  const pieceTo = windows.reduce((m, w) => (w.to > m ? w.to : m), to);
+
+  // 1) Piezas a subir (stories y posts)
+  for (const rule of state.rules) {
+    if (!rule.active || (rule.type !== 'story' && rule.type !== 'post')) continue;
+    const client = rule.clientId ? clients.get(rule.clientId) : undefined;
+    if (!client) continue;
+    for (const d of rangeDays(from, pieceTo)) {
+      const wd = weekday(d);
+      if (!rule.days.includes(wd) || client.closedDays.includes(wd)) continue;
+      out.push(pieceTask(rule, client, d));
+    }
+  }
+
+  // 2a) Piezas anteriores al nuevo sistema (antes del 7 de diciembre): se crean cuanto antes
+  for (const p of rulePieces(state, from, addDays(TRANSITION.from, -1))) {
+    const next = workdayOnOrAfter(today, H);
     out.push({
-      id: `crear-stories:${clientId}:${week}`,
-      kind: 'story',
-      action: 'crear',
-      title: `Crear stories · semana ${fmtDayMonth(week)}–${fmtDayMonth(addDays(week, 6))}`,
-      clientId,
-      date: creationDate(client, first, H, today),
-      assignee: client.owner === 'ambos' ? 'ambos' : client.owner,
-      status: 'pendiente',
-      scope: { from: week, to: addDays(week, 6) },
-      ruleId: `stories-${clientId}`,
+      id: `crear:${p.id}`, kind: p.kind === 'story' ? 'story' : 'post', action: 'crear',
+      title: p.kind === 'story' ? 'Crear story' : 'Crear post', clientId: p.clientId,
+      date: next <= p.pub ? next : today, assignee: p.owner, status: 'pendiente', items: [p.id], ruleId: p.rule?.id,
     });
   }
 
-  // 3) Planificar contenido: primer día de producción de cada mes
-  const planRule = state.rules.find((r) => r.type === 'planificar');
-  const months = new Set(days.map(monthKey));
-  if (planRule?.active) {
-    for (const mk of months) {
-      const d = workdayOnOrAfter(`${mk}-01`, H);
-      if (d < from || d > to) continue;
+  // 2b) Tareas de crear, repartidas por ventanas de producción
+  for (const w of windows) {
+    const alloc = allocateWindow(state, w);
+    const plan = rulePieces(state, w.from, w.to);
+    for (const p of plan) {
+      const a = alloc.get(p.id);
+      if (!a || (a.date < from && p.pub < from)) continue;
       out.push({
-        id: `planificar:${mk}`,
-        kind: 'planificar',
-        action: null,
-        title: `Planificar contenido de ${monthName(Number(mk.slice(5)) - 1)}`,
-        date: d,
-        assignee: planRule.assignee,
+        id: `crear:${p.id}`,
+        kind: p.kind === 'story' ? 'story' : 'post',
+        action: 'crear',
+        title: p.kind === 'story' ? 'Crear story' : 'Crear post',
+        clientId: p.clientId,
+        date: a.date < today ? (p.pub >= today ? workdayOnOrAfter(today, H) : a.date) : a.date,
+        assignee: a.assignee,
         status: 'pendiente',
-        note: 'Decidir formatos (reel, carrusel o estático), responsables e ideas de cada post del mes.',
-        ruleId: planRule.id,
+        items: [p.id],
+        ruleId: p.rule?.id,
       });
     }
-  }
-
-  // 4) Meta Ads (Equilibri): crear y subir en la semana 2, revisión los miércoles
-  for (const rule of state.rules) {
-    if (!rule.active || rule.type !== 'meta_ads') continue;
-    const client = rule.clientId ? clients.get(rule.clientId) : undefined;
-    if (!client) continue;
-    const launches: ISODate[] = [];
-    const scanMonths = new Set([monthKey(addMonths(from, -1)), ...months]);
-    for (const mk of scanMonths) {
-      let mon = `${mk}-08`;
-      while (weekday(mon) !== 1) mon = addDays(mon, 1);
-      const crear = workdayOnOrAfter(mon, H);
-      const subir = workdayOnOrAfter(addDays(mon, 3), H);
-      launches.push(subir);
-      if (crear >= from && crear <= to)
+    // Anuncios de Meta: crear (3, en días distintos), subir el día de lanzamiento y revisar los miércoles
+    for (const r of metaRules(state)) {
+      for (let k = 1; k <= 3; k++) {
+        const id = `${r.id}-anuncio:${w.id}:${k}`;
+        const a = alloc.get(id);
+        if (!a || a.date < from) continue;
         out.push({
-          id: `${rule.id}-crear:${mk}`, kind: 'meta_ad', action: 'crear', title: 'Crear 3 anuncios estilo reel',
-          clientId: client.id, date: crear, assignee: rule.assignee, status: 'pendiente', ruleId: rule.id,
-          note: 'Con el material del rodaje del mes anterior.',
+          id, kind: 'meta_ad', action: 'crear', title: `Crear anuncio ${k} de 3 (reel)`, clientId: r.clientId, date: a.date,
+          assignee: a.assignee, status: 'pendiente', ruleId: r.id, note: 'Con el material del último rodaje.',
         });
-      if (subir >= from && subir <= to)
+      }
+      const launch = workdayOnOrAfter(w.launch, H);
+      if (launch >= from && launch <= to)
         out.push({
-          id: `${rule.id}-subir:${mk}`, kind: 'meta_ad', action: 'subir', title: 'Subir los 3 anuncios a Meta Ads',
-          clientId: client.id, date: subir, assignee: rule.assignee, status: 'pendiente', ruleId: rule.id,
+          id: `${r.id}-subir:${w.id}`, kind: 'meta_ad', action: 'subir', title: 'Subir los 3 anuncios a Meta Ads', clientId: r.clientId,
+          date: launch, assignee: r.assignee, status: 'pendiente', ruleId: r.id,
         });
     }
-    for (const d of days) {
-      if (!rule.days.includes(weekday(d)) || !isWorkday(d, H)) continue;
-      if (launches.some((l) => d > l && d <= addDays(l, 6))) continue; // primera semana sin tocar
+    // Planificar contenido: primer día de la ventana
+    const planRule = state.rules.find((r) => r.type === 'planificar');
+    if (planRule?.active && w.days[0] >= from && w.days[0] <= to)
       out.push({
-        id: `${rule.id}-revisar:${d}`, kind: 'meta_ad', action: 'revisar', title: 'Revisar anuncios',
-        clientId: client.id, date: d, assignee: rule.assignee, status: 'pendiente', ruleId: rule.id,
-        note: 'Sustituir el que peor funcione por uno igual con otra intro.',
+        id: `planificar:${w.id}`, kind: 'planificar', action: null,
+        title: `Planificar contenido (${fmtDayMonth(w.from)} – ${fmtDayMonth(w.to)})`,
+        date: w.days[0], assignee: planRule.assignee, status: 'pendiente', ruleId: planRule.id,
+        note: 'Decidir formatos (reel, carrusel o estático), ideas y, si queréis, cambiar responsables.',
+      });
+  }
+
+  // 3) Revisión semanal de los anuncios (miércoles), sin tocar la primera semana tras lanzarlos
+  for (const r of metaRules(state)) {
+    const launches = windowsTouching(addDays(from, -40), to, H).map((w) => workdayOnOrAfter(w.launch, H));
+    for (const d of days) {
+      if (!r.days.includes(weekday(d)) || !isWorkday(d, H)) continue;
+      if (launches.some((l) => d > l && d <= addDays(l, 6))) continue;
+      out.push({
+        id: `${r.id}-revisar:${d}`, kind: 'meta_ad', action: 'revisar', title: 'Revisar anuncios', clientId: r.clientId, date: d,
+        assignee: r.assignee, status: 'pendiente', ruleId: r.id, note: 'Sustituir el que peor funcione por uno igual con otra intro.',
       });
     }
   }
 
-  // 5) Tareas recurrentes creadas a mano
+  // 4) Tareas recurrentes creadas a mano
   for (const rule of state.rules) {
     if (!rule.active || rule.type !== 'custom') continue;
     if (rule.clientId && !clients.has(rule.clientId)) continue;
@@ -215,7 +345,7 @@ export function generate(state: AppState, from: ISODate, to: ISODate, today = to
     }
   }
 
-  // 6) Viernes por la mañana: proyecto Patri
+  // 5) Viernes por la mañana: proyecto Patri
   const patriRule = state.rules.find((r) => r.type === 'patri');
   const patri = state.projects.find((p) => p.id === patriRule?.projectId);
   if (patriRule?.active && patri?.fridays) {
@@ -233,15 +363,20 @@ export function generate(state: AppState, from: ISODate, to: ISODate, today = to
   return out;
 }
 
+/** Desde hoy hasta el día 14 del mes subsiguiente (cubre la ventana siguiente entera). */
 export function generationRange(today = todayISO()): { from: ISODate; to: ISODate } {
-  return { from: today, to: endOfMonth(addMonths(today, 1)) };
+  return { from: today, to: `${monthKey(addMonths(today, 2))}-14` };
 }
 
-function untouched(t: Task): boolean {
-  return !t.modified && t.status === 'pendiente' && (t.prep ?? 'pendiente') === 'pendiente';
+function hasNotes(notes: Note[] | undefined, id: string) {
+  return !!notes?.some((n) => n.taskId === id);
 }
 
-/** Añade lo que falta y retira lo futuro que ya no corresponde (regla desactivada o cambiada). */
+function untouched(t: Task, notes?: Note[]): boolean {
+  return !t.modified && t.status === 'pendiente' && (t.prep ?? 'pendiente') === 'pendiente' && !hasNotes(notes, t.id);
+}
+
+/** Añade lo que falta, retira lo futuro que ya no corresponde y reajusta el reparto de lo no tocado. */
 export function syncTasks(state: AppState, today = todayISO()): Record<string, Task> {
   const { from, to } = generationRange(today);
   const fresh = generate(state, from, to, today);
@@ -251,7 +386,9 @@ export function syncTasks(state: AppState, today = todayISO()): Record<string, T
   let changed = false;
 
   for (const t of Object.values(tasks)) {
-    if (t.ruleId && t.date >= today && !freshIds.has(t.id) && untouched(t)) {
+    if (!t.ruleId || freshIds.has(t.id) || !untouched(t, state.notes)) continue;
+    // Lo futuro que ya no toca se retira; de lo pasado, solo las tareas de crear del sistema anterior
+    if (t.date >= today || isLegacyCreate(t)) {
       delete tasks[t.id];
       changed = true;
     }
@@ -262,10 +399,53 @@ export function syncTasks(state: AppState, today = todayISO()): Record<string, T
     if (!existing) {
       tasks[t.id] = t;
       changed = true;
-    } else if (untouched(existing) && existing.date >= today && existing.date !== t.date && existing.action === 'crear') {
-      tasks[t.id] = { ...existing, date: t.date };
+    } else if (
+      (existing.action === 'crear' || existing.kind === 'planificar' || existing.kind === 'meta_ad') && untouched(existing, state.notes) &&
+      (existing.date !== t.date || existing.assignee !== t.assignee || existing.title !== t.title) &&
+      (existing.date >= today || t.date >= today)
+    ) {
+      tasks[t.id] = { ...existing, date: t.date, assignee: t.assignee, title: t.title, note: t.note, scope: undefined };
       changed = true;
     }
   }
   return changed ? tasks : state.tasks;
+}
+
+/** Tareas de crear del sistema anterior (lotes semanales, planificar mensual, anuncios mensuales). */
+function isLegacyCreate(t: Task): boolean {
+  return t.id.startsWith('crear-stories:') || /^planificar:\d{4}-\d{2}$/.test(t.id) || /-crear:\d{4}-\d{2}$/.test(t.id) || /-subir:\d{4}-\d{2}$/.test(t.id);
+}
+
+/** Para publicaciones añadidas a mano: el día de su ventana con menos producción. */
+export function manualCreationDate(state: AppState, pub: ISODate, today: ISODate): ISODate {
+  const H = state.holidays;
+  const w = windowFor(pub, H);
+  const candidates = (w ? w.days : [workdayOnOrBefore(addDays(pub, -2), H)]).filter((d) => d >= today && d <= pub);
+  if (!candidates.length) return pub < today ? today : workdayOnOrAfter(today, H) <= pub ? workdayOnOrAfter(today, H) : today;
+  const load = (d: ISODate) => Object.values(state.tasks).filter((t) => t.action === 'crear' && t.date === d).length;
+  return candidates.reduce((a, b) => (load(b) < load(a) ? b : a));
+}
+
+// ---------- Migración de reglas (diciembre 2026) ----------
+
+/**
+ * Pasa las reglas antiguas (stories diarias) a 3 stories por semana y cliente.
+ * Es idempotente: solo actúa si aún existen las reglas antiguas de Sabor a Colombia.
+ */
+export function migrateRules(rules: Rule[]): Rule[] {
+  if (!rules.some((r) => r.id === 'sabor-desayuno' || r.id === 'sabor-comida')) return rules;
+  const days: Record<string, number[]> = {
+    'big-story': [0, 1, 3],
+    'cantons-story': [2, 4, 6],
+    'sultan-story': [2, 0],
+    'sultan-cuscus': [5],
+    'equilibri-story': [1, 3, 5],
+    'yokai-story': [3, 5, 6],
+  };
+  const next = rules
+    .filter((r) => r.id !== 'sabor-desayuno' && r.id !== 'sabor-comida')
+    .map((r) => (days[r.id] ? { ...r, days: days[r.id] } : r));
+  if (!next.some((r) => r.id === 'sabor-story'))
+    next.push({ id: 'sabor-story', type: 'story', clientId: 'sabor', title: 'Story', days: [1, 3, 6], assignee: 'ambos', active: true });
+  return next.sort((a, b) => a.id.localeCompare(b.id));
 }

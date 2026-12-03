@@ -121,7 +121,7 @@ export function plan(input: PlanInput): Notif[] {
     const open = all.filter((t) => t.kind === 'story' && t.action === 'subir' && t.date === today && t.status === 'pendiente' && t.prep !== 'programada');
     if (open.length) {
       const names = [...new Set(open.map((t) => client(t.clientId)))].join(', ');
-      push({ key: `noche:${today}`, to: users, category: 'recordatorios', title: `Quedan ${pl(open.length, 'story', 'stories')} de hoy sin marcar`, body: `${names}. Marca ✓ si se subió o ✕ si hoy no tocaba.`, url: '/#inicio' });
+      push({ key: `noche:${today}`, to: users, category: 'recordatorios', title: `${open.length === 1 ? 'Queda' : 'Quedan'} ${pl(open.length, 'story', 'stories')} de hoy sin marcar`, body: `${names}. Marca ✓ si se subió o ✕ si hoy no tocaba.`, url: '/#inicio' });
     }
   }
 
@@ -146,7 +146,7 @@ export function plan(input: PlanInput): Notif[] {
       const left = all.filter((t) => work(t) && t.date >= weekFrom && t.date <= weekTo && forUser(t, u) && !isDone(state, t));
       if (!left.length) continue;
       const names = left.slice(0, 3).map((t) => (isBatch(t) ? `${kindLabel(t)} ${client(t.clientId)}` : t.title)).join(', ');
-      push({ key: `semana-pend:${weekFrom}:${u}`, to: [u], category: 'semanal', title: `Quedan ${pl(left.length, 'tarea', 'tareas')} esta semana`, body: `${names}${left.length > 3 ? '…' : ''}\nHoy es el último día de producción antes del viernes.`, url: `/#tareas-${u}` });
+      push({ key: `semana-pend:${weekFrom}:${u}`, to: [u], category: 'semanal', title: `${left.length === 1 ? 'Queda' : 'Quedan'} ${pl(left.length, 'tarea', 'tareas')} esta semana`, body: `${names}${left.length > 3 ? '…' : ''}\nHoy es el último día de producción antes del viernes.`, url: `/#tareas-${u}` });
     }
   }
 

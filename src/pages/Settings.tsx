@@ -21,10 +21,10 @@ export default function Settings() {
 
   const describe = (r: Rule) => {
     switch (r.type) {
-      case 'story': return 'Subir story · se crea en lotes semanales';
-      case 'post': return 'Subir post · con su tarea de crear 2+ días antes';
-      case 'meta_ads': return 'Crear y subir 3 anuncios en la semana 2 · revisión semanal';
-      case 'planificar': return 'Primer día de producción de cada mes';
+      case 'story': return 'Subir story · su tarea de crear se reparte en los días de producción';
+      case 'post': return 'Subir post · su tarea de crear se reparte en los días de producción';
+      case 'meta_ads': return '3 anuncios por producción, en días distintos · se lanzan el 15 · revisión los miércoles';
+      case 'planificar': return 'Primer día de cada producción';
       case 'patri': return 'Viernes por la mañana, para los dos';
       default: return 'Tarea recurrente';
     }

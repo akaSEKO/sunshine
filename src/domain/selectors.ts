@@ -117,9 +117,9 @@ export function kindLabel(t: Pick<Task, 'kind' | 'action'>): string {
 
 // ---------- Notas ----------
 
-/** Tarea de referencia para las notas: el "crear post" usa las notas de su post. */
+/** Tarea de referencia para las notas: el "crear post/story" usa las notas de su pieza. */
 export function noteTarget(state: AppState, t: Task): Task {
-  if (t.action === 'crear' && t.kind === 'post' && t.items?.length === 1) return state.tasks[t.items[0]] ?? t;
+  if (t.action === 'crear' && (t.kind === 'post' || t.kind === 'story') && !t.scope && t.items?.length === 1) return state.tasks[t.items[0]] ?? t;
   return t;
 }
 

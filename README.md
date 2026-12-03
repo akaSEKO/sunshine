@@ -63,7 +63,12 @@ Clientes → **Añadir cliente**. Indicad nombre, color, responsable, días de p
 - Se generan desde hoy hasta el final del mes siguiente, y se completan solas cada día.
 - Lo que se edita a mano, se completa o se quita con ✕ ya no lo toca la regla. Si se cambian los días de una regla, solo se recalculan las tareas futuras sin tocar.
 - Los posts y las tareas de producción atrasadas se arrastran con su fecha original. Las stories no: pasan a "No subida" si no tienen ni ✓ ni ✕.
-- Las tareas de crear van en las semanas 1 y 2, de lunes a jueves, en el día de producción de cada cliente y con al menos 2 días de margen. Los viernes son de Patri y los festivos no tienen producción.
+- **Producción por ventanas, misma carga cada día (lunes a viernes, sin festivos):**
+  - Transición: del 7 al 29 de diciembre de 2026 se crea lo que se publica del 7 de diciembre al 14 de enero.
+  - Después, cada mes: los 10 primeros días laborables crean lo que se publica del día 15 al 14 del mes siguiente.
+  - Dentro de cada ventana, las piezas se ordenan por fecha de publicación y se reparten a partes iguales: posts (reel, carrusel o anuncio = 1) y stories por separado, mitad Jenni y mitad Sergio (Yokai siempre Jenni). Los 3 anuncios de Meta van en días distintos.
+  - Cada pieza tiene su propia tarea "Crear story/post · para el día X". Si cambiáis el responsable o la fecha a mano, se respeta.
+- 3 stories por semana y cliente; 2 posts por semana y cliente.
 
 ## Mantenimiento
 - **Desarrollo local:** `npm install`, copiar `.env.example` a `.env.local` y ejecutar `npm run dev`.

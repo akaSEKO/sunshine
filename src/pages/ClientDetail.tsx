@@ -5,7 +5,7 @@ import type { Client, PostCard, Rule, Task } from '../domain/types';
 import { POST_STATES } from '../domain/types';
 import { addMonths, capitalize, fmtMonthYear, fmtShort, monthKey, weekdayName, fromISO, type ISODate } from '../domain/dates';
 import { ASSIGNEE_LABEL, isDone, pieceState } from '../domain/selectors';
-import { creationDate } from '../domain/engine';
+import { manualCreationDate } from '../domain/engine';
 import { AssigneeSeg, DaysPicker, Field, Modal, Seg, SwatchPicker, toast } from '../components/ui';
 import { Media, uploadMedia } from '../lib/media';
 import { PiecePill } from '../components/tasks';
@@ -193,7 +193,7 @@ function AddPost({ client, month, onClose }: { client: Client; month: ISODate; o
   const save = () => {
     const id = `post-${uid()}`;
     api.addTask({ id, kind: 'post', action: 'subir', title: 'Post', clientId: client.id, date: d, assignee: client.owner, prep: 'pendiente' });
-    api.addTask({ id: `crear:${id}`, kind: 'post', action: 'crear', title: 'Crear post', clientId: client.id, date: creationDate(client, d, state.holidays, today), assignee: client.owner, items: [id] });
+    api.addTask({ id: `crear:${id}`, kind: 'post', action: 'crear', title: 'Crear post', clientId: client.id, date: manualCreationDate(state, d, today), assignee: client.owner, items: [id] });
     toast('Publicación añadida al feed y al calendario');
     onClose();
   };

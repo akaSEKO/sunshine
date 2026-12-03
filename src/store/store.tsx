@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppState, ThemePref, UserId } from '../domain/types';
 import { seedState } from '../domain/seed';
-import { syncTasks } from '../domain/engine';
+import { migrateRules, syncTasks } from '../domain/engine';
 import { todayISO, type ISODate } from '../domain/dates';
 import { supabase } from '../lib/supabase';
 import { CloudSync, type SyncStatus } from './cloud';
@@ -20,7 +20,7 @@ function load(): AppState {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw) as AppState;
-      if (s && s.version === 1) return { ...s, notes: s.notes ?? [] };
+      if (s && s.version === 1) return { ...s, notes: s.notes ?? [], rules: migrateRules(s.rules) };
     }
   } catch {
     /* sin almacenamiento: se trabaja en memoria */
@@ -185,8 +185,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return;
       }
       const base: AppState = { ...seedState(), currentUser: member.name as UserId, theme: readTheme() };
-      const loaded = await eng.load(base, seedState());
+      const raw = await eng.load(base, seedState());
       if (cancelled) return;
+      const loaded = { ...raw, rules: migrateRules(raw.rules) };
       const withTasks = { ...loaded, tasks: syncTasks(loaded) };
       commit(withTasks);
       engine.current = eng;
