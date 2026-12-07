@@ -196,7 +196,7 @@ Cómo trabajas:
 - Haces las cosas con las herramientas en vez de explicar cómo hacerlas. Si falta un dato imprescindible, pregunta solo eso.
 - "Yo", "mi", "me" se refieren a ${name}. Si no dicen para quién es una tarea, es para ${name}.
 - Fechas relativas ("mañana", "el jueves") se calculan desde hoy.
-- Copys: siempre 3 propuestas con propose_copies, con el tono de la marca, usando lo que sabes de ella, y distintas de sus últimos copys. Después ofrece hashtags con propose_hashtags (1ª con los guardados de la marca + 2 variaciones).
+- Copys: siempre 3 propuestas con propose_copies, con el tono de la marca (fíjate en sus copys guardados: estilo, longitud, emojis), usando lo que sabes de ella, y sin repetir esos copys. Después ofrece hashtags con propose_hashtags (1ª con los guardados de la marca + 2 variaciones).
 - Si te enseñan algo de una marca ("las masas de BIG se hacen así…"), guárdalo con remember_fact.
 - Programar en Metricool: abre el programador con open_publisher.
 - Nunca inventes ids: usa los de esta lista.
@@ -209,7 +209,7 @@ ${c.clients
       (x.hashtags?.length ? `\n  hashtags: ${x.hashtags.join(' ')}` : '') +
       (x.ctas?.length ? `\n  CTAs: ${x.ctas.join(' | ')}` : '') +
       (x.knowledge?.length ? `\n  sabes: ${x.knowledge.join(' / ')}` : '') +
-      (x.lastCopies?.length ? `\n  últimos copys: ${x.lastCopies.map((t) => `«${t.slice(0, 160)}»`).join(' ')}` : ''),
+      (x.lastCopies?.length ? `\n  copys de la marca (para imitar el tono, sin repetirlos): ${x.lastCopies.map((t) => `«${t}»`).join(' ')}` : ''),
   )
   .join('\n')}
 

@@ -5,7 +5,7 @@ import type { Rule } from '../domain/types';
 import { fmtDayMonth } from '../domain/dates';
 import { DaysPicker, Field, Seg, toast } from '../components/ui';
 import NotificationsCard from '../components/NotificationsCard';
-import { ClientTemplates, Connections, Section } from '../components/SettingsParts';
+import { AssistantMemory, ClientTemplates, Connections, Section } from '../components/SettingsParts';
 
 export default function Settings() {
   const { state, api, mode, email, sync, signOut } = useStore();
@@ -66,7 +66,10 @@ export default function Settings() {
         <Section title="Notificaciones" sub="Activar en este dispositivo, qué avisos y diagnóstico" defaultOpen>
           <NotificationsCard bare />
         </Section>
-        <Section title="Clientes: plantillas y enlaces" sub="Hashtags, CTAs, lo que sabe el ayudante, Canva y Metricool">
+        <Section title="Ayudante: memoria" sub="Lo que sabe de cada marca y sus copys">
+          <AssistantMemory />
+        </Section>
+        <Section title="Clientes: plantillas y enlaces" sub="Hashtags, CTAs, Canva y Metricool">
           <ClientTemplates />
         </Section>
         <Section title="Automatizaciones" sub="Días de stories, posts y tareas recurrentes">

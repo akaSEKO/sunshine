@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { CalendarCheck, Check, ChevronRight, Clock, X, Star, Upload } from 'lucide-react';
+import { CalendarCheck, Check, ChevronRight, Clock, Send, X, Star, Upload } from 'lucide-react';
+import { openPublisher } from './Publisher';
 import type { Task } from '../domain/types';
 import { useStore } from '../store/store';
 import { batchProgress, isBatch, isDone, isPiece, itemsOf, kindLabel, pieceState } from '../domain/selectors';
@@ -45,19 +46,16 @@ export function PieceActions({ t, compact }: { t: Task; today?: ISODate; compact
   };
   return (
     <div className={`pact${compact ? ' compact' : ''}`}>
-      <button aria-pressed={m.terminado} title="Terminado (creado, sin programar)" onClick={() => flip('terminado')}>
-        <Check /><span className="lb">Terminado</span>
-      </button>
-      <button aria-pressed={m.programado} title="Programado en Metricool" onClick={() => flip('programado')}>
-        <CalendarCheck /><span className="lb">Programado</span>
-      </button>
-      <button aria-pressed={m.subido} title="Subido (publicado)" onClick={() => flip('subido')}>
-        <Upload /><span className="lb">Subido</span>
-      </button>
+      <button aria-pressed={m.terminado} title="Terminado" aria-label="Terminado" onClick={() => flip('terminado')}><Check /></button>
+      <button aria-pressed={m.programado} title="Programado" aria-label="Programado" onClick={() => flip('programado')}><CalendarCheck /></button>
+      <button aria-pressed={m.subido} title="Subido" aria-label="Subido" onClick={() => flip('subido')}><Upload /></button>
       {t.kind === 'story' && (
-        <button className="x" aria-pressed={st === 'omitida'} title={st === 'omitida' ? 'Volver a poner' : 'Ese día no se sube'} onClick={omit}>
+        <button className="x" aria-pressed={st === 'omitida'} title={st === 'omitida' ? 'Volver a poner' : 'Ese día no se sube'} aria-label={st === 'omitida' ? 'Volver a poner' : 'No se sube'} onClick={omit}>
           <X />
         </button>
+      )}
+      {st !== 'omitida' && !m.subido && (
+        <button className="mc" title="Programar en Metricool" aria-label="Programar en Metricool" onClick={() => openPublisher({ taskId: t.id })}><Send /></button>
       )}
     </div>
   );
@@ -121,6 +119,14 @@ export function Swipe({ children, onRight, onLeft, rightLabel, leftLabel, classN
   );
 }
 
+/** Clase de color de la marca para la fila (como en «Hoy se sube»). */
+export function useTint(t: Task, on = true): string {
+  const { state } = useStore();
+  if (!on) return '';
+  const c = state.clients.find((x) => x.id === t.clientId);
+  return c ? ` tinted sw-${c.swatch}` : '';
+}
+
 function usePieceSwipe(t: Task) {
   const { api, state, today } = useStore();
   const nm = nextMark(t, today);
@@ -135,7 +141,7 @@ function usePieceSwipe(t: Task) {
   };
 }
 
-function Meta({ t, today, showClient = true, showDate }: { t: Task; today: ISODate; showClient?: boolean; showDate?: boolean }) {
+function Meta({ t, today, showClient = true, showDate, hideKind }: { t: Task; today: ISODate; showClient?: boolean; showDate?: boolean; hideKind?: boolean }) {
   const { state } = useStore();
   const client = state.clients.find((c) => c.id === t.clientId);
   const project = state.projects.find((p) => p.id === t.projectId);
@@ -145,7 +151,7 @@ function Meta({ t, today, showClient = true, showDate }: { t: Task; today: ISODa
     <div className="meta">
       {showClient && client && <ClientChip client={client} />}
       {project && <span className={`chip sw-${project.swatch}`}>{project.name}</span>}
-      <span className="tag">{kindLabel(t)}</span>
+      {!hideKind && <span className="tag">{kindLabel(t)}</span>}
       {tl && <span className="tag"><Clock />{tl}</span>}
       {t.priority && <span className="pill prio"><Star />Prioridad</span>}
       {late && !isPiece(t) && <span className="pill bad">Atrasada · {fmtShort(t.date)}</span>}
@@ -159,9 +165,10 @@ export function PieceRow({ t, showClient = true, showDate }: { t: Task; showClie
   const { today } = useStore();
   const st = pieceState(t);
   const sw = usePieceSwipe(t);
+  const tint = useTint(t, showClient);
   return (
     <Swipe {...sw}>
-    <div className={`trow${st === 'omitida' ? ' is-omit' : ''}`}>
+    <div className={`trow${st === 'omitida' ? ' is-omit' : ''}${tint}`}>
       <div className="body" onClick={() => openTask(t.id)}>
         <div className="title">
           {showDate ? `${fmtShort(t.date)} · ` : ''}
@@ -199,6 +206,7 @@ export function BatchRow({ t, showClient = true, defaultOpen = false }: { t: Tas
   const items = itemsOf(state, t);
   const p = batchProgress(state, t);
   const single = !t.scope && items.length === 1;
+  const tint = useTint(t, showClient);
   const done = p.total === 0 || p.done === p.total;
 
   if (single) {
@@ -210,7 +218,7 @@ export function BatchRow({ t, showClient = true, defaultOpen = false }: { t: Tas
 
   return (
     <>
-      <div className={`trow${done ? ' is-done' : ''}`}>
+      <div className={`trow${done ? ' is-done' : ''}${tint}`}>
         <button className="check ring" onClick={() => setOpen(!open)} aria-label={`${p.done} de ${p.total} hechas`} title={`${p.done}/${p.total}`}>
           <Ring done={p.done} total={p.total} />
         </button>
@@ -245,12 +253,13 @@ export function BatchRow({ t, showClient = true, defaultOpen = false }: { t: Tas
 function SingleCreate({ it, t, done, showClient }: { it: Task; t: Task; done: boolean; showClient: boolean }) {
   const { today } = useStore();
   const sw = usePieceSwipe(it);
+  const tint = useTint(t, showClient);
   return (
     <Swipe {...sw}>
-      <div className={`trow${done ? ' is-done' : ''}`}>
+      <div className={`trow${done ? ' is-done' : ''}${tint}`}>
         <div className="body" onClick={() => openTask(t.id)}>
           <div className="title">{t.kind === 'story' ? `Crear ${it.title !== 'Story' ? it.title.toLowerCase() : 'story'}` : 'Crear post'} · se sube {fmtRelative(it.date, today)}</div>
-          <Meta t={t} today={today} showClient={showClient} />
+          <Meta t={t} today={today} showClient={showClient} hideKind />
         </div>
         <PieceActions t={it} />
       </div>
@@ -281,9 +290,10 @@ function BatchItem({ t }: { t: Task }) {
 export function SimpleRow({ t, showClient = true, showDate }: { t: Task; showClient?: boolean; showDate?: boolean }) {
   const { api, today } = useStore();
   const done = t.status === 'hecha';
+  const tint = useTint(t, showClient);
   return (
     <Swipe onRight={() => api.setStatus(t.id, done ? 'pendiente' : 'hecha')} rightLabel={done ? 'Pendiente' : 'Hecha'}>
-    <div className={`trow${done ? ' is-done' : ''}`}>
+    <div className={`trow${done ? ' is-done' : ''}${tint}`}>
       <button className="check" aria-pressed={done} aria-label={done ? 'Marcar como pendiente' : 'Marcar como hecha'} onClick={() => api.setStatus(t.id, done ? 'pendiente' : 'hecha')}>
         <Check />
       </button>

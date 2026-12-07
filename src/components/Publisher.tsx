@@ -260,8 +260,7 @@ function Publisher({ opts, onClose }: { opts: PublisherOpts; onClose: (ok: boole
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error ?? `Error ${r.status}`);
       remember(true);
-      if (!story && copy.trim())
-        api.updateClient(client.id, { lastCopies: [{ at: new Date().toISOString(), text: copy.trim() }, ...(client.lastCopies ?? [])].slice(0, 5) });
+      rememberCopy();
       if (task && !draft && !marksOf(task).programado) toggleMark(api, state, task, 'programado');
       toast(draft ? 'Guardado como borrador en Metricool' : `Programado en Metricool · ${fmtShort(date)} a las ${time}`);
       onClose(true);
@@ -276,7 +275,20 @@ function Publisher({ opts, onClose }: { opts: PublisherOpts; onClose: (ok: boole
 
   const mcUrl = client?.metricoolBlogId ? `https://app.metricool.com/evolution/web?blogId=${encodeURIComponent(client.metricoolBlogId)}` : 'https://app.metricool.com/';
 
+  // Memoria del ayudante: el copy de la marca se guarda en cuanto se usa
+  const rememberCopy = () => {
+    const txt = copy.trim();
+    if (!client || story || !txt) return;
+    const prev = (client.lastCopies ?? []).filter((x) => x.text !== txt);
+    api.updateClient(client.id, { lastCopies: [{ at: new Date().toISOString(), text: txt }, ...prev].slice(0, 15) });
+    if (task && task.kind === 'post') {
+      const card = state.posts[task.id] ?? { id: task.id, state: 'Idea' as const };
+      api.upsertPost({ ...card, copy, hashtagsText: tags, pubType: type });
+    }
+  };
+
   const openManual = async () => {
+    rememberCopy();
     if (text) {
       try {
         await navigator.clipboard.writeText(text);
@@ -289,12 +301,11 @@ function Publisher({ opts, onClose }: { opts: PublisherOpts; onClose: (ok: boole
     setReturned(true);
   };
   const confirmManual = () => {
+    rememberCopy();
     if (task && task.kind === 'post') {
       const card = state.posts[task.id] ?? { id: task.id, state: 'Idea' as const };
       api.upsertPost({ ...card, copy, hashtagsText: tags, pubType: type, state: 'Programado' });
     }
-    if (client && !story && copy.trim())
-      api.updateClient(client.id, { lastCopies: [{ at: new Date().toISOString(), text: copy.trim() }, ...(client.lastCopies ?? [])].slice(0, 5) });
     if (task && !marksOf(task).programado) toggleMark(api, state, task, 'programado');
     toast('Marcado como Programado');
     onClose(true);

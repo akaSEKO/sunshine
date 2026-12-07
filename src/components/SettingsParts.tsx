@@ -112,12 +112,6 @@ function ClientTpl({ c, brands }: { c: Client; brands: { blogId: string; name: s
         <Url c={c} up={up} k="canvaStories" label="Canva · historias" ph={`Enlace de «historias ${c.name}»`} />
         <Field label="Hashtags guardados"><ListEditor chips items={c.hashtags ?? []} onChange={(hashtags) => up({ hashtags })} placeholder="#onda #pizzanapoletana…" /></Field>
         <Field label="CTAs"><ListEditor items={c.ctas ?? []} onChange={(ctas) => up({ ctas })} placeholder="Reserva por DM 📩" /></Field>
-        <Field label="Lo que sabe el ayudante de esta marca"><ListEditor multiline items={c.knowledge ?? []} onChange={(knowledge) => up({ knowledge })} placeholder="Las masas de BIG fermentan 48 h…" /></Field>
-        {!!c.lastCopies?.length && (
-          <Field label="Últimos copys (para no repetirse)">
-            <ListEditor items={c.lastCopies.map((x) => x.text)} onChange={(v) => up({ lastCopies: c.lastCopies!.filter((x) => v.includes(x.text)) })} placeholder="" />
-          </Field>
-        )}
       </div>
     </Section>
   );
@@ -129,10 +123,48 @@ export function ClientTemplates() {
   return (
     <div className="sections nested">
       <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
-        El ayudante usa estos datos para los copys y hashtags. Los enlaces de Canva abren la app de Canva en el móvil.
+        Hashtags y CTAs para preparar las publicaciones. Los enlaces de Canva abren la app de Canva en el móvil.
         {err && <><br />Metricool: {err}</>}
       </p>
       {state.clients.filter((c) => !c.archived).map((c) => <ClientTpl key={c.id} c={c} brands={brands} />)}
+    </div>
+  );
+}
+
+function BrandMemory({ c }: { c: Client }) {
+  const { api } = useStore();
+  const up = (p: Partial<Client>) => api.updateClient(c.id, p);
+  const copies = c.lastCopies ?? [];
+  return (
+    <Section
+      title={<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className={`dot-sw sw-${c.swatch}`} />{c.name}</span>}
+      sub={`${(c.knowledge ?? []).length} datos · ${copies.length} copys`}
+    >
+      <div className="form">
+        <Field label="Lo más importante de la marca (cómo se hace, tono, datos, lo que nunca hay que decir…)">
+          <ListEditor multiline items={c.knowledge ?? []} onChange={(knowledge) => up({ knowledge })} placeholder="Las masas de BIG fermentan 48 h y se hornean a 450 °C…" />
+        </Field>
+        <Field label="Copys de la marca (los que usáis se guardan solos; aquí podéis añadir otros de ejemplo)">
+          <ListEditor
+            multiline
+            items={copies.map((x) => x.text)}
+            onChange={(v) => up({ lastCopies: [...v.filter((text) => !copies.some((x) => x.text === text)).map((text) => ({ at: new Date().toISOString(), text })), ...copies.filter((x) => v.includes(x.text))].slice(0, 15) })}
+            placeholder="Pega un copy que os guste de esta marca"
+          />
+        </Field>
+      </div>
+    </Section>
+  );
+}
+
+export function AssistantMemory() {
+  const { state } = useStore();
+  return (
+    <div className="sections nested">
+      <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
+        Lo que el ayudante sabe de cada marca. Cada copy que preparáis en «Programar» se guarda aquí automáticamente al abrir Metricool, y lo usa para imitar el tono sin repetirse. También aprende si le decís en el chat «recuerda que…».
+      </p>
+      {state.clients.filter((c) => !c.archived).map((c) => <BrandMemory key={c.id} c={c} />)}
     </div>
   );
 }

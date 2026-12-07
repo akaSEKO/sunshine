@@ -27,7 +27,7 @@ export function buildContext(state: AppState, today: ISODate, screen?: string): 
     clients: state.clients.filter((c) => !c.archived).map((c) => ({
       id: c.id, name: c.name, kind: c.kind, owner: c.owner, igUsername: c.igUsername,
       hashtags: c.hashtags, ctas: c.ctas, knowledge: [...(c.knowledge ?? []), ...(c.identity ? [`Identidad: ${c.identity}`] : []), ...(c.instructions ? [`Indicaciones: ${c.instructions}`] : [])].slice(0, 30),
-      lastCopies: c.lastCopies?.slice(0, 3).map((x) => x.text),
+      lastCopies: c.lastCopies?.slice(0, 6).map((x) => x.text.slice(0, 400)),
     })),
     todayTasks: Object.values(state.tasks)
       .filter((t) => t.date === today && t.status !== 'omitida' && (forUser(t, state.currentUser) || isPiece(t)))
