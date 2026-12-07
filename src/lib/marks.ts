@@ -5,6 +5,7 @@
 // Cada vez que alguien marca un estado se avisa al compañero; los cambios seguidos se agrupan.
 import type { AppState, Prep, Task, TaskStatus } from '../domain/types';
 import { notifyPartner } from './notify';
+import { celebrate } from './celebrate';
 
 export type Mark = 'terminado' | 'programado' | 'subido';
 
@@ -52,7 +53,7 @@ interface MarkApi {
 }
 
 /** Activa o desactiva un estado. Devuelve true si lo ha activado. */
-export function toggleMark(api: MarkApi, state: AppState, t: Task, mark: Mark): boolean {
+export function toggleMark(api: MarkApi, state: AppState, t: Task, mark: Mark, quiet = false): boolean {
   const m = marksOf(t);
   const on = !m[mark];
   if (mark === 'terminado') {
@@ -71,11 +72,14 @@ export function toggleMark(api: MarkApi, state: AppState, t: Task, mark: Mark): 
   if (on) {
     const client = state.clients.find((c) => c.id === t.clientId)?.name;
     enqueue({ id: t.id, title: t.title, client, mark });
+    if (!quiet) celebrate(mark, `«${t.title}${client ? ` · ${client}` : ''}»`);
   } else dequeue(t.id);
   return on;
 }
 
 /** Para marcar varias piezas de golpe (lote) con un único aviso. */
 export function markMany(api: MarkApi, state: AppState, tasks: Task[], mark: Mark) {
-  for (const t of tasks) if (!marksOf(t)[mark]) toggleMark(api, state, t, mark);
+  const todo = tasks.filter((t) => !marksOf(t)[mark]);
+  for (const t of todo) toggleMark(api, state, t, mark, true);
+  if (todo.length) celebrate(mark, todo.length === 1 ? `«${todo[0].title}»` : `${todo.length} piezas`);
 }

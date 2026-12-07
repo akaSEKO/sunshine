@@ -8,6 +8,7 @@ import { byKind, forUser, isBatch, isDone, isPiece, itemsOf, kindLabel, overdue 
 import { fmtRelative } from '../domain/dates';
 import { chime, startScene, startSound, THEMES, type Ambience, type Theme, type Variant } from '../lib/ambience';
 import { marksOf, toggleMark, type Mark } from '../lib/marks';
+import { celebrate } from '../lib/celebrate';
 import { openTask } from '../components/tasks';
 import { CanvaButtons, openPublisher } from '../components/Publisher';
 import { Field, Modal, Seg } from '../components/ui';
@@ -186,7 +187,10 @@ export default function Focus() {
   const simpleDone = () => {
     if (!t) return;
     api.setStatus(t.id, t.status === 'hecha' ? 'pendiente' : 'hecha');
-    if (t.status !== 'hecha' && cfg.advance) setTimeout(next, 450);
+    if (t.status !== 'hecha') {
+      celebrate('hecha', `«${t.title}»`);
+      if (cfg.advance) setTimeout(next, 450);
+    }
   };
   const refresh = (c = cfg) => setSession({ ids: buildQueue(state, today, c), i: 0, date: today });
 

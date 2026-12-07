@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, CalendarCheck, Clapperboard, Copy, Film, Headphones, Loader2, Mic, MicOff, RotateCcw, Sparkles, Sun, X, Zap } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BananoFab, BananoSvg, greeting, useBlink } from './Banano';
+import { ArrowUp, CalendarCheck, Clapperboard, Copy, Film, Headphones, Loader2, Mic, MicOff, RotateCcw, Sparkles, X, Zap } from 'lucide-react';
 import { uid, useStore } from '../store/store';
 import type { Client, Expense, Fee, RoutineBlock, Rule, Swatch, Task } from '../domain/types';
 import { byKind, forUser, isBatch, isDone, isPiece, itemsOf, kindLabel, overdue, pieceState } from '../domain/selectors';
@@ -59,6 +60,12 @@ export function Assistant({ onFlash }: { onFlash: () => void }) {
     list.current?.scrollTo({ top: list.current.scrollHeight, behavior: 'smooth' });
   }, [items, busy]);
 
+  const blink = useBlink();
+  const [hello] = useState(() => greeting());
+  const pendingCount = useMemo(() => {
+    const base = [...overdue(state, today), ...Object.values(state.tasks).filter((t) => t.date === today && forUser(t, state.currentUser) && !t.block)];
+    return new Set(base.filter((t) => forUser(t, state.currentUser) && !isDone(state, t)).map((t) => t.id)).size;
+  }, [state, today]);
   const add = (it: Omit<Item, 'id'>) => setItems((x) => [...x, { ...it, id: uid() }]);
   const me = state.currentUser;
 
@@ -408,16 +415,12 @@ export function Assistant({ onFlash }: { onFlash: () => void }) {
 
   return (
     <>
-      {!open && (
-        <button className="ai-fab" onClick={() => setOpen(true)} aria-label="Abrir el ayudante">
-          <Sparkles />
-        </button>
-      )}
+      {!open && <BananoFab onOpen={() => setOpen(true)} pending={pendingCount} />}
       {open && (
-        <div className="ai-panel" role="dialog" aria-label="Ayudante">
+        <div className="ai-panel" role="dialog" aria-label="Banano, el ayudante">
           <div className="ai-h">
-            <span className="ai-logo"><Sun /></span>
-            <b>Ayudante</b>
+            <span className="ai-logo"><BananoSvg blink={blink} size={34} /></span>
+            <b>Banano</b>
             <span style={{ flex: 1 }} />
             {items.length > 0 && <button className="icon-btn ghost" aria-label="Nueva conversación" onClick={reset}><RotateCcw /></button>}
             <button className="icon-btn ghost" aria-label="Cerrar" onClick={() => setOpen(false)}><X /></button>
@@ -425,7 +428,8 @@ export function Assistant({ onFlash }: { onFlash: () => void }) {
           <div className="ai-list" ref={list}>
             {items.length === 0 && (
               <div className="ai-hello">
-                <p>Hola, {me === 'jenni' ? 'Jenni' : 'Sergio'}. Pídeme lo que sea: crear tareas, copys, hashtags, buscar algo, apuntar un cobro o añadir algo a tu rutina.</p>
+                <div className="ai-hello-banano"><BananoSvg blink={blink} size={96} /></div>
+                <p>{hello} Soy Banano 🍌. Pídeme lo que sea: crear tareas, copys, hashtags, buscar algo, apuntar un cobro o añadir algo a tu rutina.</p>
               </div>
             )}
             {items.map((it) => (

@@ -5,7 +5,7 @@ import type { Rule } from '../domain/types';
 import { fmtDayMonth } from '../domain/dates';
 import { DaysPicker, Field, Seg, toast } from '../components/ui';
 import NotificationsCard from '../components/NotificationsCard';
-import { AssistantMemory, ClientTemplates, Connections, Section } from '../components/SettingsParts';
+import { AssistantMemory, CelebrateSettings, ClientTemplates, Connections, Section } from '../components/SettingsParts';
 
 export default function Settings() {
   const { state, api, mode, email, sync, signOut } = useStore();
@@ -63,8 +63,9 @@ export default function Settings() {
       </div>
 
       <div className="sections">
-        <Section title="Notificaciones" sub="Activar en este dispositivo, qué avisos y diagnóstico" defaultOpen>
+        <Section title="Notificaciones" sub="Activar en este dispositivo, qué avisos, celebraciones y diagnóstico" defaultOpen>
           <NotificationsCard bare />
+          <CelebrateSettings />
         </Section>
         <Section title="Ayudante: memoria" sub="Lo que sabe de cada marca y sus copys">
           <AssistantMemory />

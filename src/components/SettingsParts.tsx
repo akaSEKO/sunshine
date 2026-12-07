@@ -6,6 +6,7 @@ import { Field, toast } from './ui';
 import { apiFetch } from '../lib/notify';
 import { cloudEnabled } from '../lib/supabase';
 import { Diagnostics } from './NotificationsCard';
+import { loadCelebrate, playSfx, saveCelebrate, type CelebrateCfg } from '../lib/celebrate';
 
 export function Section({ title, sub, children, defaultOpen }: { title: ReactNode; sub?: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
   return (
@@ -180,6 +181,29 @@ export function Connections() {
         <dd>Con vuestro plan (Starter), «Programar» prepara el copy y los hashtags, los copia y abre Metricool para terminar allí. Si algún día pasáis a Advanced, añadiendo <code>METRICOOL_TOKEN</code> y <code>METRICOOL_USER_ID</code> en Cloudflare se programa directamente desde Sunshine.</dd>
       </dl>
       <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>Las claves nunca se escriben en la app ni en el chat: solo en Cloudflare.</p>
+    </div>
+  );
+}
+
+export function CelebrateSettings() {
+  const [c, setC] = useState<CelebrateCfg>(loadCelebrate);
+  const set = (p: Partial<CelebrateCfg>) => {
+    const n = { ...c, ...p };
+    setC(n);
+    saveCelebrate(n);
+  };
+  return (
+    <div style={{ marginTop: 18 }}>
+      <div className="label">Al completar algo (en este dispositivo)</div>
+      <label className="check-line"><input type="checkbox" checked={c.sound} onChange={(e) => { set({ sound: e.target.checked }); if (e.target.checked) playSfx('subido'); }} /> Sonido de celebración</label>
+      <label className="check-line"><input type="checkbox" checked={c.confetti} onChange={(e) => set({ confetti: e.target.checked })} /> Confeti</label>
+      <label className="check-line"><input type="checkbox" checked={c.notify} onChange={(e) => set({ notify: e.target.checked })} /> Notificación de «¡Felicidades!»</label>
+      <div className="chips-row" style={{ marginTop: 6 }}>
+        <span className="muted" style={{ fontSize: 12.5 }}>Escuchar:</span>
+        <button className="chip-btn" onClick={() => playSfx('terminado')}>Terminado</button>
+        <button className="chip-btn" onClick={() => playSfx('programado')}>Programado</button>
+        <button className="chip-btn" onClick={() => playSfx('subido')}>Subido</button>
+      </div>
     </div>
   );
 }

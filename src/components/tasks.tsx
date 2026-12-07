@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
-import { CalendarCheck, Check, ChevronRight, Clock, Send, X, Star, Upload } from 'lucide-react';
+import { CalendarCheck, Check, ChevronRight, Clock, Palette, Send, X, Star, Upload } from 'lucide-react';
 import { openPublisher } from './Publisher';
+import { celebrate } from '../lib/celebrate';
 import type { Task } from '../domain/types';
 import { useStore } from '../store/store';
 import { batchProgress, isBatch, isDone, isPiece, itemsOf, kindLabel, pieceState } from '../domain/selectors';
@@ -54,10 +55,33 @@ export function PieceActions({ t, compact }: { t: Task; today?: ISODate; compact
           <X />
         </button>
       )}
+      {st !== 'omitida' && !m.subido && <CanvaQuick t={t} />}
       {st !== 'omitida' && !m.subido && (
         <button className="mc" title="Programar en Metricool" aria-label="Programar en Metricool" onClick={() => openPublisher({ taskId: t.id })}><Send /></button>
       )}
     </div>
+  );
+}
+
+/** Acceso rápido a Canva: posts → «Feed <marca>», stories → «Historias <marca>». */
+export function CanvaQuick({ t }: { t: Task }) {
+  const { state } = useStore();
+  const c = state.clients.find((x) => x.id === t.clientId);
+  if (!c) return null;
+  const story = t.kind === 'story';
+  const url = story ? c.canvaStories : c.canvaFeed;
+  const name = `${story ? 'Historias' : 'Feed'} ${c.name}`;
+  if (!url)
+    return (
+      <button className="cv off" title={`Falta el enlace de «${name}»`} aria-label={`Canva: falta el enlace de ${name}`}
+        onClick={() => toast(`Falta el enlace de «${name}». Pégalo en Ajustes → Clientes: plantillas y enlaces.`)}>
+        <Palette />
+      </button>
+    );
+  return (
+    <a className="cv" href={url} target="_blank" rel="noopener noreferrer" title={`Abrir «${name}» en Canva`} aria-label={`Abrir ${name} en Canva`}>
+      <Palette />
+    </a>
   );
 }
 
@@ -291,10 +315,14 @@ export function SimpleRow({ t, showClient = true, showDate }: { t: Task; showCli
   const { api, today } = useStore();
   const done = t.status === 'hecha';
   const tint = useTint(t, showClient);
+  const toggleDone = () => {
+    api.setStatus(t.id, done ? 'pendiente' : 'hecha');
+    if (!done) celebrate('hecha', `«${t.title}»`);
+  };
   return (
-    <Swipe onRight={() => api.setStatus(t.id, done ? 'pendiente' : 'hecha')} rightLabel={done ? 'Pendiente' : 'Hecha'}>
+    <Swipe onRight={toggleDone} rightLabel={done ? 'Pendiente' : 'Hecha'}>
     <div className={`trow${done ? ' is-done' : ''}${tint}`}>
-      <button className="check" aria-pressed={done} aria-label={done ? 'Marcar como pendiente' : 'Marcar como hecha'} onClick={() => api.setStatus(t.id, done ? 'pendiente' : 'hecha')}>
+      <button className="check" aria-pressed={done} aria-label={done ? 'Marcar como pendiente' : 'Marcar como hecha'} onClick={toggleDone}>
         <Check />
       </button>
       <div className="body" onClick={() => openTask(t.id)}>
