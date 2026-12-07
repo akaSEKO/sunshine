@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  CalendarDays, Clapperboard, FolderKanban, Home as HomeIcon, LayoutGrid, ListChecks, Menu, Settings as SettingsIcon, Users, Zap,
+  BookHeart, CalendarDays, Clapperboard, Euro, FolderKanban, Headphones, Home as HomeIcon, LayoutGrid, ListChecks, Menu, Settings as SettingsIcon, Users, Zap,
 } from 'lucide-react';
 import { useStore } from './store/store';
 import { href, useRoute, type Route } from './router';
@@ -17,21 +17,30 @@ import Projects from './pages/Projects';
 import Flash from './pages/Flash';
 import Settings from './pages/Settings';
 import Login from './pages/Login';
+import Journal from './pages/Journal';
+import Focus from './pages/Focus';
+import Finance from './pages/Finance';
+import { Assistant } from './components/Assistant';
+import { PublisherHost } from './components/Publisher';
 import { forUser, isDone, isPiece, overdue, pieceState } from './domain/selectors';
 import { openTask } from './components/tasks';
 import { setBadge } from './lib/push';
 
 const NAV: { r: Route; label: string; icon: typeof HomeIcon }[] = [
   { r: { name: 'inicio' }, label: 'Inicio', icon: HomeIcon },
+  { r: { name: 'journal' }, label: 'Journal', icon: BookHeart },
   { r: { name: 'calendario' }, label: 'Calendario', icon: CalendarDays },
   { r: { name: 'tareas', user: 'jenni' }, label: 'Tareas de Jenni', icon: ListChecks },
   { r: { name: 'tareas', user: 'sergio' }, label: 'Tareas de Sergio', icon: ListChecks },
+  { r: { name: 'foco' }, label: 'Modo foco', icon: Headphones },
   { r: { name: 'clientes' }, label: 'Clientes', icon: Users },
   { r: { name: 'rodajes' }, label: 'Rodajes y reuniones', icon: Clapperboard },
   { r: { name: 'proyectos' }, label: 'Proyectos', icon: FolderKanban },
+  { r: { name: 'cobros' }, label: 'Cobros y gastos', icon: Euro },
   { r: { name: 'ideas' }, label: 'Ideas Flash', icon: Zap },
   { r: { name: 'ajustes' }, label: 'Ajustes', icon: SettingsIcon },
 ];
+const nav = (name: string, user?: string) => NAV.find((n) => n.r.name === name && (!user || (n.r as any).user === user))!;
 
 function useTheme() {
   const { state } = useStore();
@@ -83,6 +92,9 @@ export default function App() {
   const page = (() => {
     switch (route.name) {
       case 'calendario': return <Calendar />;
+      case 'journal': return <Journal />;
+      case 'foco': return <Focus />;
+      case 'cobros': return <Finance />;
       case 'tareas': return <Tasks user={route.user} />;
       case 'clientes': return <Clients />;
       case 'cliente': return <ClientDetail id={route.id} />;
@@ -98,9 +110,10 @@ export default function App() {
     r.name === 'tareas' ? mineToday(r.user) : r.name === 'ideas' ? inbox : r.name === 'inicio' ? lateCount : 0;
 
   const tabs: { r: Route; label: string; icon: typeof HomeIcon }[] = [
-    NAV[0], NAV[1], { r: { name: 'tareas', user: state.currentUser }, label: 'Tareas', icon: ListChecks }, NAV[4],
+    nav('inicio'), nav('journal'), { ...nav('calendario'), label: 'Agenda' }, { r: { name: 'tareas', user: state.currentUser }, label: 'Tareas', icon: ListChecks },
+    { ...nav('foco'), label: 'Foco' }, nav('clientes'),
   ];
-  const moreActive = ['rodajes', 'proyectos', 'ideas', 'ajustes'].includes(route.name) || (route.name === 'tareas' && route.user !== state.currentUser);
+  const moreActive = ['rodajes', 'proyectos', 'ideas', 'ajustes', 'cobros'].includes(route.name) || (route.name === 'tareas' && route.user !== state.currentUser);
 
   const SyncDot = () =>
     mode === 'nube' ? (
@@ -136,7 +149,7 @@ export default function App() {
     );
 
   return (
-    <div className="app">
+    <div className={`app${route.name === 'foco' ? ' in-focus' : ''}`}>
       <aside className="side">
         <a className="brand" href="#inicio">
           <SunMark />
@@ -154,10 +167,6 @@ export default function App() {
           );
         })}
         <div className="spacer" />
-        <button className="nav-a" onClick={() => setFlash(true)}>
-          <Zap />
-          Nueva idea flash
-        </button>
         <div className="me" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
           <span className="muted" style={{ fontSize: 12.5, paddingLeft: 8 }}>{mode === 'nube' ? 'Sesión' : 'Usando como'}</span>
           <UserSwitch />
@@ -189,14 +198,12 @@ export default function App() {
           Más
         </button>
       </nav>
-      <button className="fab" onClick={() => setFlash(true)} aria-label="Nueva idea flash">
-        <Zap />
-      </button>
+      <Assistant onFlash={() => setFlash(true)} />
 
       {more && (
         <Modal title="Más" onClose={() => setMore(false)}>
           <div className="more-list">
-            {[NAV[state.currentUser === 'jenni' ? 3 : 2], NAV[5], NAV[6], NAV[7], NAV[8]].map((n) => {
+            {[nav('tareas', state.currentUser === 'jenni' ? 'sergio' : 'jenni'), nav('rodajes'), nav('proyectos'), nav('cobros'), nav('ideas'), nav('ajustes')].map((n) => {
               const Icon = n.icon;
               const c = count(n.r);
               return (
@@ -216,6 +223,7 @@ export default function App() {
       )}
       {flash && <FlashSheet onClose={() => setFlash(false)} />}
       <TaskSheetHost />
+      <PublisherHost />
       <ToastHost />
     </div>
   );

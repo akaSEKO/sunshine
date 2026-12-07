@@ -1,0 +1,218 @@
+// Herramientas del ayudante (compartidas: el servidor las envía a Claude y la app las ejecuta).
+
+export interface ToolDef {
+  name: string;
+  description: string;
+  input_schema: Record<string, unknown>;
+}
+
+const str = (description: string) => ({ type: 'string', description });
+const date = str('Fecha YYYY-MM-DD');
+const who = { type: 'string', enum: ['jenni', 'sergio', 'ambos'] };
+const days = { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'Días de la semana: 0 domingo, 1 lunes … 6 sábado' };
+
+export const TOOLS: ToolDef[] = [
+  {
+    name: 'show_tasks',
+    description: 'Busca y enseña tareas como burbujas que se pueden tocar. Úsala para "¿qué tengo hoy?", "¿qué le queda a Sergio esta semana?", buscar una tarea por texto, etc. Devuelve la lista.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        who: { type: 'string', enum: ['jenni', 'sergio', 'yo', 'todos'] },
+        from: date, to: date,
+        clientId: str('id del cliente'),
+        query: str('texto a buscar en títulos y notas'),
+        onlyPending: { type: 'boolean' },
+      },
+    },
+  },
+  {
+    name: 'search',
+    description: 'Búsqueda global: tareas, clientes, notas, ideas, rodajes, reuniones y proyectos. Devuelve resultados que el usuario puede tocar.',
+    input_schema: { type: 'object', properties: { query: str('texto') }, required: ['query'] },
+  },
+  {
+    name: 'navigate',
+    description: 'Abre una pantalla de Sunshine.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        to: { type: 'string', enum: ['inicio', 'journal', 'calendario', 'tareas', 'foco', 'clientes', 'cobros', 'rodajes', 'proyectos', 'ideas', 'ajustes'] },
+        clientId: str('para abrir la ficha de un cliente'),
+        taskId: str('para abrir una tarea'),
+      },
+      required: ['to'],
+    },
+  },
+  {
+    name: 'create_task',
+    description: 'Crea una tarea puntual, o recurrente si se indica repeatDays.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        title: str('título corto'),
+        date, time: str('HH:MM opcional'),
+        assignee: who,
+        clientId: str('id del cliente, si es de un cliente'),
+        kind: { type: 'string', enum: ['otra', 'reunion', 'rodaje', 'planificar'] },
+        note: str('nota opcional'),
+        repeatDays: days,
+      },
+      required: ['title', 'assignee'],
+    },
+  },
+  {
+    name: 'set_task_state',
+    description: 'Cambia el estado de una tarea o pieza. Para posts/stories: terminado, programado o subido. Para el resto: hecha o pendiente. "quitar" = esa story no se sube.',
+    input_schema: {
+      type: 'object',
+      properties: { taskId: str('id'), state: { type: 'string', enum: ['terminado', 'programado', 'subido', 'hecha', 'pendiente', 'quitar'] } },
+      required: ['taskId', 'state'],
+    },
+  },
+  {
+    name: 'create_routine_block',
+    description: 'Añade un bloque a la rutina personal (Journal) del usuario que habla, p. ej. "jueves gym a las 18:00".',
+    input_schema: {
+      type: 'object',
+      properties: {
+        title: str('qué es'), start: str('HH:MM'), end: str('HH:MM opcional'), days,
+        notify: { type: 'boolean', description: 'avisar con notificación (por defecto sí)' },
+        before: { type: 'integer', description: 'minutos de antelación del aviso (por defecto 10)' },
+      },
+      required: ['title', 'days'],
+    },
+  },
+  {
+    name: 'create_client',
+    description: 'Crea una marca/cliente nuevo.',
+    input_schema: {
+      type: 'object',
+      properties: { name: str('nombre'), kind: str('tipo de negocio'), owner: who, igUsername: str('usuario de Instagram sin @') },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'update_client',
+    description: 'Añade hashtags, CTAs o enlaces a un cliente.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        clientId: str('id'),
+        addHashtags: { type: 'array', items: { type: 'string' } },
+        addCtas: { type: 'array', items: { type: 'string' } },
+        canvaFeed: str('enlace de Canva del feed'), canvaStories: str('enlace de Canva de historias'),
+        igUsername: str('usuario de Instagram'),
+      },
+      required: ['clientId'],
+    },
+  },
+  {
+    name: 'remember_fact',
+    description: 'Guarda algo que el usuario quiere que recuerdes de una marca (cómo se hace un producto, tono, datos). Úsala cuando te enseñen algo.',
+    input_schema: { type: 'object', properties: { clientId: str('id'), fact: str('el dato, redactado claro y breve') }, required: ['clientId', 'fact'] },
+  },
+  {
+    name: 'propose_copies',
+    description: 'Enseña 3 propuestas de copy para que el usuario elija una. Escríbelas tú siguiendo el tono de la marca, sus datos y sus últimos copys (sin repetirlos). Sin hashtags.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        clientId: str('id'),
+        options: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'object', properties: { text: { type: 'string' }, cta: { type: 'string' } }, required: ['text'] } },
+      },
+      required: ['options'],
+    },
+  },
+  {
+    name: 'propose_hashtags',
+    description: 'Enseña 3 combinaciones de hashtags: la primera con los guardados de la marca, y 2 variaciones.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        clientId: str('id'),
+        sets: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'object', properties: { label: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } } }, required: ['tags'] } },
+      },
+      required: ['sets'],
+    },
+  },
+  {
+    name: 'open_publisher',
+    description: 'Abre el programador de Metricool dentro de Sunshine para una pieza.',
+    input_schema: {
+      type: 'object',
+      properties: { clientId: str('id'), taskId: str('id de la pieza, si se sabe'), type: { type: 'string', enum: ['STORY', 'POST', 'REEL'] }, copy: str('copy a precargar') },
+    },
+  },
+  {
+    name: 'add_payment',
+    description: 'Apunta un cobro recibido de un cliente.',
+    input_schema: { type: 'object', properties: { clientId: str('id'), amount: { type: 'number' }, date, note: str('nota') }, required: ['clientId', 'amount'] },
+  },
+  {
+    name: 'set_fee',
+    description: 'Fija lo que paga un cliente (tarifa).',
+    input_schema: {
+      type: 'object',
+      properties: { clientId: str('id'), amount: { type: 'number' }, frequency: { type: 'string', enum: ['mensual', 'trimestral', 'anual', 'puntual'] }, day: { type: 'integer', minimum: 1, maximum: 31 } },
+      required: ['clientId', 'amount'],
+    },
+  },
+  {
+    name: 'add_expense',
+    description: 'Apunta un gasto fijo (apps, suscripciones…).',
+    input_schema: {
+      type: 'object',
+      properties: { name: str('nombre'), amount: { type: 'number' }, period: { type: 'string', enum: ['mensual', 'anual'] }, day: { type: 'integer', minimum: 1, maximum: 31 }, category: str('categoría') },
+      required: ['name', 'amount'],
+    },
+  },
+  {
+    name: 'add_idea',
+    description: 'Guarda una idea flash.',
+    input_schema: { type: 'object', properties: { text: str('la idea'), clientId: str('cliente opcional') }, required: ['text'] },
+  },
+];
+
+export interface AssistantContext {
+  me: 'jenni' | 'sergio';
+  today: string;
+  weekday: string;
+  clients: {
+    id: string; name: string; kind: string; owner: string;
+    hashtags?: string[]; ctas?: string[]; knowledge?: string[]; lastCopies?: string[]; igUsername?: string;
+  }[];
+  todayTasks: string[];
+  screen?: string;
+}
+
+export function systemPrompt(c: AssistantContext): string {
+  const name = c.me === 'jenni' ? 'Jenni' : 'Sergio';
+  return `Eres el ayudante de Sunshine, el espacio de trabajo de Jenni y Sergio, que llevan las redes sociales de varios negocios de Onda (Castellón).
+Hablas con ${name}. Hoy es ${c.weekday} ${c.today} (hora de Madrid). Pantalla actual: ${c.screen ?? 'inicio'}.
+
+Cómo trabajas:
+- Respondes en español, cercano y breve (1-3 frases). Nada de listas largas: para enseñar tareas usa show_tasks; para buscar, search.
+- Haces las cosas con las herramientas en vez de explicar cómo hacerlas. Si falta un dato imprescindible, pregunta solo eso.
+- "Yo", "mi", "me" se refieren a ${name}. Si no dicen para quién es una tarea, es para ${name}.
+- Fechas relativas ("mañana", "el jueves") se calculan desde hoy.
+- Copys: siempre 3 propuestas con propose_copies, con el tono de la marca, usando lo que sabes de ella, y distintas de sus últimos copys. Después ofrece hashtags con propose_hashtags (1ª con los guardados de la marca + 2 variaciones).
+- Si te enseñan algo de una marca ("las masas de BIG se hacen así…"), guárdalo con remember_fact.
+- Programar en Metricool: abre el programador con open_publisher.
+- Nunca inventes ids: usa los de esta lista.
+
+Marcas (id · nombre · tipo · responsable · datos):
+${c.clients
+  .map(
+    (x) =>
+      `- ${x.id} · ${x.name} · ${x.kind} · ${x.owner}${x.igUsername ? ` · @${x.igUsername}` : ''}` +
+      (x.hashtags?.length ? `\n  hashtags: ${x.hashtags.join(' ')}` : '') +
+      (x.ctas?.length ? `\n  CTAs: ${x.ctas.join(' | ')}` : '') +
+      (x.knowledge?.length ? `\n  sabes: ${x.knowledge.join(' / ')}` : '') +
+      (x.lastCopies?.length ? `\n  últimos copys: ${x.lastCopies.map((t) => `«${t.slice(0, 160)}»`).join(' ')}` : ''),
+  )
+  .join('\n')}
+
+Tareas de hoy (id · título · estado):
+${c.todayTasks.slice(0, 60).join('\n') || '(ninguna)'}`;
+}

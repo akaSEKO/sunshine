@@ -33,6 +33,15 @@ export async function pushState(): Promise<PushState> {
   }
 }
 
+async function reason(r: Response): Promise<string> {
+  const j = await r.json().catch(() => null);
+  const msg = j?.error ? String(j.error) : `error ${r.status}`;
+  if (/permission denied/i.test(msg)) return 'faltan permisos en la base de datos (ejecuta el archivo 0004 en Supabase).';
+  if (/SUPABASE_SECRET_KEY/.test(msg)) return 'falta la clave SUPABASE_SECRET_KEY en Cloudflare.';
+  if (r.status === 401) return 'sesión caducada; cierra sesión y vuelve a entrar.';
+  return msg;
+}
+
 function keyBytes(b64: string): Uint8Array {
   const pad = b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4);
   const bin = atob(pad);
@@ -47,13 +56,14 @@ export async function enablePush(): Promise<string | null> {
   const reg = (await navigator.serviceWorker.getRegistration()) ?? (await navigator.serviceWorker.register('/sw.js'));
   await navigator.serviceWorker.ready;
   const res = await fetch('/api/push/key');
-  if (!res.ok) return 'El servidor de avisos no responde. ¿Está añadida la clave secreta en Cloudflare?';
+  if (!res.ok) return `El servidor de avisos no responde: ${await reason(res)}`;
   const { publicKey } = await res.json();
   let sub = await reg.pushManager.getSubscription();
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
   const r = await apiFetch('/api/push/subscribe', { subscription: sub.toJSON(), device: deviceName() });
-  if (!r?.ok) return 'No se ha podido registrar este dispositivo.';
-  return null;
+  if (!r) return 'Inicia sesión de nuevo para activar las notificaciones.';
+  if (!r.ok) return `No se ha podido registrar este dispositivo: ${await reason(r)}`;
+  return 'Notificaciones activadas en este dispositivo.';
 }
 
 export async function disablePush() {
@@ -67,9 +77,11 @@ export async function disablePush() {
 
 export async function testPush(): Promise<string> {
   const r = await apiFetch('/api/push/test', {});
-  if (!r?.ok) return 'No se ha podido enviar la prueba.';
+  if (!r) return 'Inicia sesión de nuevo.';
+  if (!r.ok) return `No se ha podido enviar la prueba: ${await reason(r)}`;
   const j = await r.json();
-  return j.sent ? `Enviada a ${j.sent} ${j.sent === 1 ? 'dispositivo' : 'dispositivos'}.` : 'No hay dispositivos activados.';
+  if (j.sent) return `Enviada a ${j.sent} ${j.sent === 1 ? 'dispositivo' : 'dispositivos'}${j.failed ? ` (falló en ${j.failed})` : ''}.`;
+  return j.failed ? `El servicio de Apple/Google rechazó el aviso en ${j.failed} ${j.failed === 1 ? 'dispositivo' : 'dispositivos'}. Desactiva y vuelve a activar aquí.` : 'No hay dispositivos activados.';
 }
 
 export async function loadPrefs(): Promise<Prefs> {

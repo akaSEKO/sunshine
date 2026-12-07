@@ -1,5 +1,5 @@
 import type {
-  AppState, Assignee, Attachment, Client, ContentIdea, FlashNote, Holiday, Meeting, Note, PostCard, PostState,
+  AppState, Assignee, Attachment, Client, ContentIdea, FinanceDoc, FlashNote, Holiday, Meeting, Note, PersonalDoc, PostCard, PostState,
   Prep, Project, Rule, Shoot, Task, TaskStatus, ThemePref, UserId,
 } from '../domain/types';
 import { seedState } from '../domain/seed';
@@ -166,8 +166,8 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
       }),
 
     // Ideas Flash
-    addFlash: (text: string, attachments: Attachment[]) =>
-      set((s) => ({ ...s, flash: [{ id: uid(), text, attachments, createdAt: now(), createdBy: s.currentUser }, ...s.flash] })),
+    addFlash: (text: string, attachments: Attachment[], clientId?: string) =>
+      set((s) => ({ ...s, flash: [{ id: uid(), text, attachments, createdAt: now(), createdBy: s.currentUser, ...(clientId ? { clientId } : {}) }, ...s.flash] })),
     updateFlash: (id: string, patch: Partial<FlashNote>) =>
       set((s) => ({ ...s, flash: s.flash.map((f) => (f.id === id ? { ...f, ...patch } : f)) })),
     removeFlash: (id: string) => set((s) => ({ ...s, flash: s.flash.filter((f) => f.id !== id) })),
@@ -266,6 +266,21 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
         if (!ids.size) return s;
         return { ...s, notes: s.notes.map((n) => (ids.has(n.id) ? { ...n, readBy: [...n.readBy, u] } : n)) };
       }),
+
+    // Journal personal
+    upsertPersonal: (doc: PersonalDoc) =>
+      set((s) => ({ ...s, personal: s.personal.some((d) => d.id === doc.id) ? s.personal.map((d) => (d.id === doc.id ? doc : d)) : sorted('personal', [...s.personal, doc]) })),
+    removePersonal: (id: string) => set((s) => ({ ...s, personal: s.personal.filter((d) => d.id !== id) })),
+    reorderBlocks: (ids: string[]) =>
+      set((s) => ({
+        ...s,
+        personal: s.personal.map((d) => (d.kind === 'bloque' && ids.includes(d.id) && d.order !== ids.indexOf(d.id) ? { ...d, order: ids.indexOf(d.id) } : d)),
+      })),
+
+    // Cobros y gastos
+    upsertFinance: (doc: FinanceDoc) =>
+      set((s) => ({ ...s, finance: s.finance.some((d) => d.id === doc.id) ? s.finance.map((d) => (d.id === doc.id ? doc : d)) : sorted('finance', [...s.finance, doc]) })),
+    removeFinance: (id: string) => set((s) => ({ ...s, finance: s.finance.filter((d) => d.id !== id) })),
 
     resetDemo: () => set(() => resync(seedState())),
     exportJSON: () => JSON.stringify(get(), null, 2),

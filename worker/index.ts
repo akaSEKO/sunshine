@@ -12,11 +12,14 @@ import { seedState } from '../src/domain/seed';
 import { addDays } from '../src/domain/dates';
 import { generateVapidKeys, sendPush, type PushSubscriptionJSON, type VapidKeys } from './webpush';
 import { CATEGORIES, plan, type Category, type Notif, type Prefs } from './jobs';
+import { assistant } from './assistant';
+import { brands, schedule, type McEnv } from './metricool';
 
-interface Env {
+interface Env extends McEnv {
   ASSETS: { fetch: (req: Request) => Promise<Response> };
   SUPABASE_URL: string;
   SUPABASE_SECRET_KEY?: string;
+  ANTHROPIC_API_KEY?: string;
   SITE_URL: string;
 }
 
@@ -102,8 +105,8 @@ const NAME: Record<UserId, string> = { jenni: 'Jenni', sergio: 'Sergio' };
 const clip = (s: string, n = 180) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
 async function api(req: Request, env: Env, path: string): Promise<Response> {
+  if (path === '/api/health') return json(await health(env));
   const sb = db(env);
-  if (path === '/api/health') return json({ ok: true });
   if (path === '/api/push/key') return json({ publicKey: (await vapid(sb)).publicKey });
 
   const me = await whoIs(req, sb);
@@ -151,10 +154,75 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     if (body.type === 'asignada' && allowed('asignaciones') && (body.to === other || body.to === 'ambos'))
       p = { title: `${NAME[me]} te ha asignado una tarea`, body: title, url };
     if (body.type === 'idea' && allowed('ideas')) p = { title: `💡 Idea flash de ${NAME[me]}`, body: text, url: '/#ideas' };
+    if (body.type === 'estado' && allowed('estados') && Array.isArray(body.items) && body.items.length) {
+      const items = (body.items as { id: string; title: string; client?: string; mark: string }[]).slice(0, 40);
+      const VERB: Record<string, string> = { terminado: 'terminado', programado: 'programado', subido: 'subido' };
+      const marks = [...new Set(items.map((i) => i.mark))];
+      const line = (i: (typeof items)[number]) => `${i.client ? i.client + ' · ' : ''}${clip(String(i.title), 60)}`;
+      const head =
+        items.length === 1
+          ? `${NAME[me]} ha ${VERB[items[0].mark] ?? 'actualizado'}`
+          : marks.length === 1
+            ? `${NAME[me]} ha ${VERB[marks[0]] ?? 'actualizado'} ${items.length} piezas`
+            : `${NAME[me]} ha actualizado ${items.length} piezas`;
+      const bodyText =
+        marks.length === 1
+          ? items.slice(0, 5).map(line).join('\n') + (items.length > 5 ? `\n… y ${items.length - 5} más` : '')
+          : marks.map((m) => `${VERB[m] ?? m}: ${items.filter((i) => i.mark === m).length}`).join(' · ');
+      const icon = marks.length === 1 ? ({ terminado: '✅', programado: '🗓️', subido: '🚀' } as Record<string, string>)[marks[0]] ?? '' : '✨';
+      p = { title: `${icon} ${head}`, body: bodyText, url: items.length === 1 ? `/#tarea-${encodeURIComponent(items[0].id)}` : '/#inicio', tag: `estado-${me}` };
+    }
     if (!p) return json({ ok: true, skipped: true });
     return json(await sendTo(env, sb, [other], p));
   }
+  if (path === '/api/assistant') {
+    const r = await assistant(env.ANTHROPIC_API_KEY, body);
+    return json(r.data, r.status);
+  }
+  if (path === '/api/metricool/brands') {
+    const r = await brands(env);
+    return json(r.data, r.status);
+  }
+  if (path === '/api/metricool/schedule') {
+    const r = await schedule(env, sb, body);
+    return json(r.data, r.status);
+  }
   return json({ error: 'No encontrado' }, 404);
+}
+
+/** Diagnóstico: qué está configurado y si la base de datos responde (sin revelar valores). */
+async function health(env: Env) {
+  const out: Record<string, unknown> = {
+    ok: true,
+    secrets: {
+      SUPABASE_SECRET_KEY: !!env.SUPABASE_SECRET_KEY,
+      ANTHROPIC_API_KEY: !!env.ANTHROPIC_API_KEY,
+      METRICOOL_TOKEN: !!env.METRICOOL_TOKEN,
+      METRICOOL_USER_ID: !!env.METRICOOL_USER_ID,
+    },
+  };
+  if (!env.SUPABASE_SECRET_KEY) return { ...out, ok: false, db: 'Falta SUPABASE_SECRET_KEY' };
+  try {
+    const sb = db(env);
+    const checks = await Promise.all([
+      sb.from('members').select('name', { count: 'exact', head: true }),
+      sb.from('tasks').select('id', { count: 'exact', head: true }),
+      sb.from('push_subscriptions').select('id', { count: 'exact', head: true }),
+      sb.from('app_secrets').select('key,value').in('key', ['last_cron']),
+      sb.from('personal').select('id', { count: 'exact', head: true }),
+    ]);
+    const err = checks.find((c) => c.error)?.error;
+    if (err) return { ...out, ok: false, db: `Error: ${err.message}${/permission|denied/i.test(err.message) ? ' → ejecuta 0004 en Supabase' : ''}` };
+    return {
+      ...out,
+      db: 'ok',
+      members: checks[0].count,
+      devices: checks[2].count,
+      lastCron: (checks[3].data ?? []).find((r: any) => r.key === 'last_cron')?.value ?? null,
+    };
+  } catch (e) {
+    return { ...out, ok: false, db: String((e as Error).message ?? e) };
+  }
 }
 
 function madridNow(d = new Date()) {
@@ -182,19 +250,23 @@ async function rows(sb: SupabaseClient, table: string, filter?: (q: any) => any)
 export async function runSchedule(env: Env, when = new Date()) {
   const sb = db(env);
   const { date, minutes } = madridNow(when);
-  const [members, prefs, tasks, clients, holidays, projects] = await Promise.all([
+  const [members, prefs, tasks, clients, holidays, projects, personal, finance] = await Promise.all([
     sb.from('members').select('name').then((r) => (r.data ?? []).map((m) => m.name as UserId)),
     getPrefs(sb),
     rows(sb, 'tasks', (q) => q.gte('date', addDays(date, -45)).lte('date', addDays(date, 40))),
     rows(sb, 'clients'),
     rows(sb, 'holidays'),
     rows(sb, 'projects'),
+    rows(sb, 'personal').catch(() => []),
+    rows(sb, 'finance').catch(() => []),
   ]);
   const state: AppState = {
     ...seedState(),
     clients: clients.map((r) => r.data),
     holidays: holidays.map((r) => r.data),
     projects: projects.map((r) => r.data),
+    personal: personal.map((r) => r.data),
+    finance: finance.map((r) => r.data),
     tasks: Object.fromEntries(tasks.map((r) => [r.id, r.data])),
   };
   const notifs = plan({ date, minutes, state, users: members, prefs, now: when.getTime() });
@@ -244,6 +316,20 @@ export default {
     return env.ASSETS.fetch(req);
   },
   async scheduled(_c: unknown, env: Env, ctx: Ctx) {
-    ctx.waitUntil(runSchedule(env).then((r) => console.log('avisos', JSON.stringify(r))).catch((e) => console.error('avisos', e)));
+    const mark = (value: unknown) =>
+      env.SUPABASE_SECRET_KEY
+        ? db(env).from('app_secrets').upsert({ key: 'last_cron', value }, { onConflict: 'key' }).then(() => undefined)
+        : Promise.resolve();
+    ctx.waitUntil(
+      runSchedule(env)
+        .then((r) => {
+          console.log('avisos', JSON.stringify(r));
+          return mark({ at: new Date().toISOString(), ok: true, sent: r.sent });
+        })
+        .catch((e) => {
+          console.error('avisos', e);
+          return mark({ at: new Date().toISOString(), ok: false, error: String((e as Error)?.message ?? e).slice(0, 200) });
+        }),
+    );
   },
 };

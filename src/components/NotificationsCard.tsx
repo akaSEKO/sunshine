@@ -4,8 +4,53 @@ import { useStore } from '../store/store';
 import { CATEGORIES, type Prefs } from '../domain/notifications';
 import { deviceName, disablePush, enablePush, loadPrefs, pushState, savePrefs, testPush, type PushState } from '../lib/push';
 import { toast } from './ui';
+import { apiFetch } from '../lib/notify';
 
-export default function NotificationsCard() {
+interface Health {
+  ok: boolean; db: string; members?: number; devices?: number;
+  lastCron?: { at: string; ok: boolean; sent?: number; error?: string } | null;
+  secrets: Record<string, boolean>;
+}
+
+export function Diagnostics() {
+  const [h, setH] = useState<Health | null>(null);
+  const [devices, setDevices] = useState<{ device: string; created_at: string; last_ok?: string }[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const check = async () => {
+    setBusy(true);
+    try {
+      const r = await fetch('/api/health');
+      setH(await r.json());
+      const d = await apiFetch('/api/push/devices', undefined, 'GET');
+      if (d?.ok) setDevices((await d.json()).devices);
+    } catch {
+      toast('No se ha podido contactar con el servidor');
+    }
+    setBusy(false);
+  };
+  const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+  const mins = h?.lastCron?.at ? Math.round((Date.now() - Date.parse(h.lastCron.at)) / 60000) : null;
+  return (
+    <div style={{ marginTop: 12 }}>
+      <button className="btn sm ghost" disabled={busy} onClick={check}>{busy ? 'Comprobando…' : 'Comprobar el servidor de avisos'}</button>
+      {h && (
+        <ul className="diag">
+          <li className={h.db === 'ok' ? 'ok' : 'bad'}>Base de datos: {h.db === 'ok' ? 'bien' : h.db}</li>
+          <li className={h.secrets.SUPABASE_SECRET_KEY ? 'ok' : 'bad'}>Clave del servidor (SUPABASE_SECRET_KEY): {h.secrets.SUPABASE_SECRET_KEY ? 'puesta' : 'falta'}</li>
+          <li className={h.lastCron?.ok && mins !== null && mins < 20 ? 'ok' : 'bad'}>
+            Avisos programados: {h.lastCron ? `última vuelta hace ${mins} min${h.lastCron.ok ? '' : ` · error: ${h.lastCron.error}`}` : 'todavía no ha dado ninguna vuelta'}
+          </li>
+          <li className={(h.devices ?? 0) > 0 ? 'ok' : 'bad'}>Dispositivos registrados (los dos): {h.devices ?? 0}</li>
+          <li className={h.secrets.ANTHROPIC_API_KEY ? 'ok' : 'warn'}>Ayudante (ANTHROPIC_API_KEY): {h.secrets.ANTHROPIC_API_KEY ? 'conectado' : 'falta la clave'}</li>
+          <li className={h.secrets.METRICOOL_TOKEN && h.secrets.METRICOOL_USER_ID ? 'ok' : 'warn'}>Metricool: {h.secrets.METRICOOL_TOKEN && h.secrets.METRICOOL_USER_ID ? 'conectado' : 'faltan METRICOOL_TOKEN y METRICOOL_USER_ID'}</li>
+          {devices && devices.map((d, i) => <li key={i} className="ok">Tu {d.device || 'dispositivo'} · alta {fmt(d.created_at)} · último aviso entregado {fmt(d.last_ok)}</li>)}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export default function NotificationsCard({ bare }: { bare?: boolean }) {
   const { mode } = useStore();
   const [st, setSt] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,7 +74,7 @@ export default function NotificationsCard() {
     setBusy(true);
     try {
       const msg = await fn();
-      if (msg) toast(msg);
+      if (msg) toast(msg, undefined);
     } catch (e) {
       toast(`No se ha podido: ${(e as Error).message}`);
     }
@@ -43,11 +88,12 @@ export default function NotificationsCard() {
     void savePrefs(next);
   };
 
+  const Wrap = bare ? 'div' : 'section';
   return (
-    <section className="card">
+    <Wrap className={bare ? undefined : 'card'}>
       <div className="card-h">
-        <h3>Notificaciones</h3>
-        <span className="sub">{deviceName()}</span>
+        <h3>{bare ? `Este dispositivo: ${deviceName()}` : 'Notificaciones'}</h3>
+        {!bare && <span className="sub">{deviceName()}</span>}
       </div>
       {st === 'instalar' && (
         <p className="note" style={{ marginTop: 0 }}>
@@ -77,6 +123,8 @@ export default function NotificationsCard() {
       </div>
       <p className="muted" style={{ fontSize: 12.5 }}>Hay que activarlas una vez en cada iPhone y en cada ordenador.</p>
 
+      <Diagnostics />
+
       <div className="label">Qué avisos quieres recibir</div>
       <div className="list">
         {CATEGORIES.map((c) => (
@@ -90,6 +138,6 @@ export default function NotificationsCard() {
         ))}
       </div>
       <p className="muted" style={{ fontSize: 12.5 }}>Estas preferencias son tuyas: se aplican en todos tus dispositivos.</p>
-    </section>
+    </Wrap>
   );
 }

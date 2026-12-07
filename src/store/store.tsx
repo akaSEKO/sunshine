@@ -20,7 +20,7 @@ function load(): AppState {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw) as AppState;
-      if (s && s.version === 1) return { ...s, notes: s.notes ?? [], rules: migrateRules(s.rules) };
+      if (s && s.version === 1) return { ...s, notes: s.notes ?? [], personal: s.personal ?? [], finance: s.finance ?? [], rules: migrateRules(s.rules) };
     }
   } catch {
     /* sin almacenamiento: se trabaja en memoria */
@@ -170,7 +170,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       const raw = localStorage.getItem(CACHE);
       const cached = raw ? (JSON.parse(raw) as { uid: string; state: AppState }) : null;
-      if (cached?.uid === uid && cached.state?.version === 1) commit({ ...cached.state, notes: cached.state.notes ?? [], theme: readTheme() });
+      if (cached?.uid === uid && cached.state?.version === 1) commit({ ...cached.state, notes: cached.state.notes ?? [], personal: cached.state.personal ?? [], finance: cached.state.finance ?? [], theme: readTheme() });
     } catch {
       /* sin caché */
     }

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { CalendarCheck, Trash2 } from 'lucide-react';
+import { CanvaButtons, openPublisher } from './Publisher';
 import type { Assignee, Rule, Task, TaskKind } from '../domain/types';
 import { uid, useStore } from '../store/store';
-import { isBatch, isPiece, kindLabel, pieceState } from '../domain/selectors';
+import { isBatch, isPiece, itemsOf, kindLabel, pieceState } from '../domain/selectors';
 import { fmtLong, capitalize, todayISO, weekday, type ISODate } from '../domain/dates';
 import { AssigneeSeg, DaysPicker, Field, Modal, Seg, toast } from './ui';
 import { BatchRow, PieceActions, PiecePill, registerTaskOpener } from './tasks';
@@ -83,12 +84,30 @@ function TaskDetail({ id, onClose }: { id: string; onClose: () => void }) {
               <PiecePill t={t} today={today} />
               <PieceActions t={t} today={today} />
             </div>
-            {t.kind === 'post' && (
-              <button className="btn sm ghost" style={{ marginTop: 10 }} onClick={() => { onClose(); go({ name: 'cliente', id: t.clientId! }); }}>
-                Abrir la ficha en el feed de {client?.name}
-              </button>
+            <div className="chips-row" style={{ marginTop: 10 }}>
+              {t.action === 'subir' && !t.status.startsWith('omit') && (
+                <button className="btn sm" onClick={() => openPublisher({ taskId: t.id })}><CalendarCheck />Programar en Metricool</button>
+              )}
+              <CanvaButtons client={client} only={t.kind === 'story' ? 'stories' : 'feed'} />
+              {t.kind === 'post' && (
+                <button className="btn sm ghost" onClick={() => { onClose(); go({ name: 'cliente', id: t.clientId! }); }}>
+                  Ficha en el feed de {client?.name}
+                </button>
+              )}
+            </div>
+            {state.posts[t.id]?.metricool && (
+              <p className={`note${state.posts[t.id].metricool!.ok ? '' : ' bad'}`} style={{ margin: '10px 0 0' }}>
+                {state.posts[t.id].metricool!.ok ? 'Programado desde Sunshine' : 'Falló al programar'} · {new Date(state.posts[t.id].metricool!.at).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}
+                {state.posts[t.id].metricool!.message ? ` · ${state.posts[t.id].metricool!.message}` : ''}
+              </p>
             )}
             {pieceState(t) === 'omitida' && <p className="note" style={{ margin: '10px 0 0' }}>Quitada con la ✕: no cuenta como fallo.</p>}
+          </div>
+        )}
+        {!isPiece(t) && t.action === 'crear' && itemsOf(state, t).length === 1 && (
+          <div className="chips-row">
+            <button className="btn sm" onClick={() => openPublisher({ taskId: itemsOf(state, t)[0].id })}><CalendarCheck />Programar en Metricool</button>
+            <CanvaButtons client={client} only={t.kind === 'story' ? 'stories' : 'feed'} />
           </div>
         )}
         {isBatch(t) && t.scope && (

@@ -65,6 +65,17 @@ export interface Client {
   instructions?: string;
   notes?: string;
   closedDays: number[];
+  /** Plantillas para publicar */
+  hashtags?: string[];
+  ctas?: string[];
+  /** Lo que el ayudante debe recordar de la marca (elaboraciones, tono, datos) */
+  knowledge?: string[];
+  canvaFeed?: string;
+  canvaStories?: string;
+  metricoolBlogId?: string;
+  igUsername?: string;
+  /** Últimos copys publicados (para no repetirse) */
+  lastCopies?: { at: string; text: string }[];
   /** Día de producción preferido (0-6) para crear su contenido en semanas 1-2 */
   productionDay: number;
   archived?: boolean;
@@ -118,6 +129,15 @@ export interface PostCard {
   responsible?: Assignee;
   state: PostState;
   notes?: string;
+  /** Publicación (Metricool) */
+  media?: string[];
+  pubType?: 'POST' | 'REEL' | 'STORY';
+  networks?: ('instagram' | 'tiktok')[];
+  hashtagsText?: string;
+  collaborators?: string;
+  showReelOnFeed?: boolean;
+  scheduledAt?: string; // 'YYYY-MM-DDTHH:MM'
+  metricool?: { at: string; by: UserId; ok: boolean; message?: string };
 }
 
 export interface Attachment {
@@ -221,6 +241,72 @@ export interface Note {
   readBy: UserId[];
 }
 
+// ---------- Journal personal (privado) ----------
+export interface RoutineBlock {
+  id: string;
+  owner: UserId;
+  kind: 'bloque';
+  title: string;
+  start?: string; // 'HH:MM'
+  end?: string;
+  days: number[];
+  notify: boolean;
+  before: number; // minutos de antelación
+  color?: Swatch;
+  order: number;
+}
+export interface JournalEntry {
+  id: string; // `${owner}:diario:${date}`
+  owner: UserId;
+  kind: 'diario';
+  date: ISODate;
+  mood?: number; // 1-5
+  answers: Record<string, string>;
+  done?: string[]; // ids de bloques hechos ese día
+}
+export interface JournalSettings {
+  id: string; // `${owner}:ajustes`
+  owner: UserId;
+  kind: 'ajustes';
+  prompts: { id: string; label: string; on: boolean }[];
+  moodOn: boolean;
+}
+export type PersonalDoc = RoutineBlock | JournalEntry | JournalSettings;
+
+// ---------- Cobros y gastos ----------
+export interface Fee {
+  id: string;
+  kind: 'tarifa';
+  clientId: string;
+  amount: number;
+  frequency: 'mensual' | 'trimestral' | 'anual' | 'puntual';
+  day: number; // día del mes en que suele pagar
+  startMonth?: number; // 1-12, para trimestral y anual
+  active: boolean;
+  notes?: string;
+}
+export interface Payment {
+  id: string;
+  kind: 'pago';
+  clientId: string;
+  date: ISODate;
+  amount: number;
+  note?: string;
+}
+export interface Expense {
+  id: string;
+  kind: 'gasto';
+  name: string;
+  amount: number;
+  period: 'mensual' | 'anual';
+  day?: number;
+  startMonth?: number; // para los anuales: mes en que se renueva
+  category?: string;
+  active: boolean;
+  note?: string;
+}
+export type FinanceDoc = Fee | Payment | Expense;
+
 export interface Holiday {
   id: string;
   from: ISODate;
@@ -247,4 +333,6 @@ export interface AppState {
   projects: Project[];
   holidays: Holiday[];
   notes: Note[];
+  personal: PersonalDoc[];
+  finance: FinanceDoc[];
 }

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, ImagePlus, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, CalendarCheck, ChevronLeft, ChevronRight, ImagePlus, Plus, Trash2 } from 'lucide-react';
+import { CanvaButtons, openPublisher } from '../components/Publisher';
 import { uid, useStore } from '../store/store';
 import type { Client, PostCard, Rule, Task } from '../domain/types';
 import { POST_STATES } from '../domain/types';
@@ -38,6 +39,12 @@ export default function ClientDetail({ id }: { id: string }) {
           </div>
         </div>
       </div>
+      {(client.canvaFeed || client.canvaStories || client.metricoolBlogId) && (
+        <div className="chips-row" style={{ margin: '-6px 0 14px' }}>
+          <CanvaButtons client={client} />
+          <button className="btn sm" onClick={() => openPublisher({ clientId: client.id })}><CalendarCheck />Programar</button>
+        </div>
+      )}
       <div className="tabs" role="tablist">
         {([
           ['feed', 'Feed'], ['resumen', 'Ficha'], ['ideas', 'Ideas'], ['rodajes', 'Rodajes'], ['reglas', 'Automatizaciones'], ['historico', 'Histórico'],
@@ -272,6 +279,10 @@ function PostSheet({ id, client, onClose }: { id: string; client: Client; onClos
             </select>
           </Field>
           <p className="note" style={{ margin: 0 }}>“Aprobado” = hecho sin programar · “Programado” = en Metricool. Se refleja en el calendario.</p>
+          <div className="chips-row">
+            <button className="btn sm primary" onClick={() => { api.upsertPost(c); onClose(); openPublisher({ taskId: id }); }}><CalendarCheck />Programar en Metricool</button>
+            <CanvaButtons client={client} only="feed" />
+          </div>
           <div className="row2">
             <Field label="Fecha de producción"><input className="input" type="date" value={prod} onChange={(e) => setProd(e.target.value)} disabled={!crear} /></Field>
             <Field label="Fecha de publicación"><input className="input" type="date" value={pub} onChange={(e) => e.target.value && setPub(e.target.value)} /></Field>

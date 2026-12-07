@@ -9,6 +9,8 @@ import {
 import { addDays, capitalize, diffDays, endOfMonth, fmtDayMonth, fmtMonthYear, startOfMonth, startOfWeek, weekday } from '../src/domain/dates';
 import { isHoliday } from '../src/domain/engine';
 import { dayDone, monthDone, poemOfWeek, weekDone } from './messages';
+import { eur, feeStatus, renewingOn } from '../src/domain/finance';
+import type { Fee, RoutineBlock } from '../src/domain/types';
 
 import { CATEGORIES, type Category, type Prefs } from '../src/domain/notifications';
 export { CATEGORIES, type Category, type Prefs };
@@ -121,7 +123,7 @@ export function plan(input: PlanInput): Notif[] {
     const open = all.filter((t) => t.kind === 'story' && t.action === 'subir' && t.date === today && t.status === 'pendiente' && t.prep !== 'programada');
     if (open.length) {
       const names = [...new Set(open.map((t) => client(t.clientId)))].join(', ');
-      push({ key: `noche:${today}`, to: users, category: 'recordatorios', title: `${open.length === 1 ? 'Queda' : 'Quedan'} ${pl(open.length, 'story', 'stories')} de hoy sin marcar`, body: `${names}. Marca ✓ si se subió o ✕ si hoy no tocaba.`, url: '/#inicio' });
+      push({ key: `noche:${today}`, to: users, category: 'recordatorios', title: `${open.length === 1 ? 'Queda' : 'Quedan'} ${pl(open.length, 'story', 'stories')} de hoy sin marcar`, body: `${names}. Marca Subido o ✕ si hoy no tocaba.`, url: '/#inicio' });
     }
   }
 
@@ -231,6 +233,38 @@ export function plan(input: PlanInput): Notif[] {
   const mFrom = startOfMonth(today);
   const ms = periodDone(mFrom, endOfMonth(today));
   if (ms) push({ key: `mes:${mFrom.slice(0, 7)}`, to: users, category: 'felicitaciones', ...monthDone(capitalize(fmtMonthYear(today)), ms), url: '/#inicio' });
+
+  // ---------- Rutina personal (Journal) ----------
+  for (const b of state.personal ?? []) {
+    if (b.kind !== 'bloque') continue;
+    const r = b as RoutineBlock;
+    if (!r.notify || !r.start || !r.days.includes(wd) || !users.includes(r.owner)) continue;
+    const at = hm(r.start) - (r.before || 0);
+    if (!(minutes >= at - 4 && minutes < at + 20)) continue;
+    push({
+      key: `rutina:${r.id}:${today}`, to: [r.owner], category: 'rutina',
+      title: `${r.before ? `En ${r.before} min` : 'Ahora'}: ${r.title}`,
+      body: `${r.start}${r.end ? ` – ${r.end}` : ''} · tu rutina de hoy`,
+      url: '/#journal', tag: `rutina-${r.id}`,
+    });
+  }
+
+  // ---------- Cobros y renovaciones (10:00) ----------
+  if (due(minutes, hm('10:00'))) {
+    const fin = state.finance ?? [];
+    const lines: string[] = [];
+    for (const f of fin) {
+      if (f.kind !== 'tarifa' || !(f as Fee).active) continue;
+      const st = feeStatus(f as Fee, fin, today);
+      // El día del vencimiento y luego cada lunes mientras siga pendiente
+      if (st.pending && (st.daysLate === 0 || wd === 1)) lines.push(`${client(f.clientId) || 'Cliente'}: ${eur(f.amount)}${st.daysLate ? ` · hace ${pl(st.daysLate, 'día', 'días')}` : ' · vence hoy'}`);
+    }
+    if (lines.length)
+      push({ key: `cobros:${today}`, to: users, category: 'cobros', title: `💶 ${lines.length === 1 ? 'Cobro pendiente' : `${lines.length} cobros pendientes`}`, body: lines.slice(0, 5).join('\n'), url: '/#cobros' });
+    const renew = renewingOn(fin, addDays(today, 1));
+    if (renew.length)
+      push({ key: `gastos:${today}`, to: users, category: 'cobros', title: 'Mañana se renueva', body: renew.map((e) => `${e.name}: ${eur(e.amount)}`).join('\n'), url: '/#cobros' });
+  }
 
   return out;
 }

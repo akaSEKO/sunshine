@@ -22,8 +22,8 @@ const ext = (type: string, name: string) =>
   type === 'image/jpeg' ? 'jpg' : type === 'image/png' ? 'png' : type === 'application/pdf' ? 'pdf' : (name.split('.').pop() || 'bin').toLowerCase().slice(0, 5);
 
 /** Sube un archivo (las imágenes se comprimen antes). Devuelve la referencia a guardar. */
-export async function uploadMedia(file: File, maxSide = 1080): Promise<string> {
-  const isImg = file.type.startsWith('image/') && file.type !== 'image/svg+xml' && file.type !== 'image/gif';
+export async function uploadMedia(file: File, maxSide = 1080, original = false): Promise<string> {
+  const isImg = !original && file.type.startsWith('image/') && file.type !== 'image/svg+xml' && file.type !== 'image/gif';
   if (!supabase) return fileToDataURL(file, maxSide);
   let blob: Blob = file;
   let type = file.type || 'application/octet-stream';

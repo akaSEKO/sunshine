@@ -5,6 +5,7 @@ import type { Rule } from '../domain/types';
 import { fmtDayMonth } from '../domain/dates';
 import { DaysPicker, Field, Seg, toast } from '../components/ui';
 import NotificationsCard from '../components/NotificationsCard';
+import { ClientTemplates, Connections, Section } from '../components/SettingsParts';
 
 export default function Settings() {
   const { state, api, mode, email, sync, signOut } = useStore();
@@ -61,10 +62,14 @@ export default function Settings() {
         </div>
       </div>
 
-      <div className="home">
-        <div>
-          <section className="card">
-            <div className="card-h"><h2>Automatizaciones</h2></div>
+      <div className="sections">
+        <Section title="Notificaciones" sub="Activar en este dispositivo, qué avisos y diagnóstico" defaultOpen>
+          <NotificationsCard bare />
+        </Section>
+        <Section title="Clientes: plantillas y enlaces" sub="Hashtags, CTAs, lo que sabe el ayudante, Canva y Metricool">
+          <ClientTemplates />
+        </Section>
+        <Section title="Automatizaciones" sub="Días de stories, posts y tareas recurrentes">
             <p className="note" style={{ marginTop: 0 }}>
               Cambiar los días recalcula solo las tareas futuras que no hayáis tocado. Lo hecho, lo quitado con ✕ o lo editado a mano se conserva y nunca se duplica.
             </p>
@@ -96,32 +101,8 @@ export default function Settings() {
                 </div>
               </div>
             ))}
-          </section>
-        </div>
-
-        <div>
-          <NotificationsCard />
-          <section className="card">
-            <div className="card-h"><h3>Apariencia</h3></div>
-            <Seg value={state.theme} onChange={api.setTheme} options={[{ v: 'system', l: 'Automático' }, { v: 'light', l: 'Claro' }, { v: 'dark', l: 'Oscuro' }]} />
-            <p className="muted" style={{ fontSize: 12.5 }}>El tema se guarda en cada dispositivo.</p>
-            {mode === 'demo' ? (
-              <>
-                <div className="label">Quién está usando este dispositivo</div>
-                <Seg value={state.currentUser} onChange={api.setUser} options={[{ v: 'jenni', l: 'Jenni' }, { v: 'sergio', l: 'Sergio' }]} />
-              </>
-            ) : (
-              <>
-                <div className="label">Cuenta</div>
-                <p style={{ margin: '0 0 10px', fontSize: 14 }}>{state.currentUser === 'jenni' ? 'Jenni' : 'Sergio'} · {email}</p>
-                <p className="muted" style={{ fontSize: 13 }}>Sincronización: {sync === 'sincronizado' ? 'todo guardado y al día' : sync}</p>
-                <button className="btn" onClick={() => void signOut()}>Cerrar sesión</button>
-              </>
-            )}
-          </section>
-
-          <section className="card">
-            <div className="card-h"><h3>Festivos y vacaciones</h3></div>
+        </Section>
+        <Section title="Festivos y vacaciones">
             <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>Esos días no se generan tareas de producción. Lo que se sube sigue apareciendo para dejarlo programado.</p>
             <div className="list">
               {state.holidays.map((h) => (
@@ -148,10 +129,28 @@ export default function Settings() {
               </div>
               <div><button className="btn" disabled={!from}><Plus />Añadir</button></div>
             </form>
-          </section>
-
-          <section className="card">
-            <div className="card-h"><h3>Datos y copia de seguridad</h3></div>
+        </Section>
+        <Section title="Apariencia y cuenta">
+            <Seg value={state.theme} onChange={api.setTheme} options={[{ v: 'system', l: 'Automático' }, { v: 'light', l: 'Claro' }, { v: 'dark', l: 'Oscuro' }]} />
+            <p className="muted" style={{ fontSize: 12.5 }}>El tema se guarda en cada dispositivo.</p>
+            {mode === 'demo' ? (
+              <>
+                <div className="label">Quién está usando este dispositivo</div>
+                <Seg value={state.currentUser} onChange={api.setUser} options={[{ v: 'jenni', l: 'Jenni' }, { v: 'sergio', l: 'Sergio' }]} />
+              </>
+            ) : (
+              <>
+                <div className="label">Cuenta</div>
+                <p style={{ margin: '0 0 10px', fontSize: 14 }}>{state.currentUser === 'jenni' ? 'Jenni' : 'Sergio'} · {email}</p>
+                <p className="muted" style={{ fontSize: 13 }}>Sincronización: {sync === 'sincronizado' ? 'todo guardado y al día' : sync}</p>
+                <button className="btn" onClick={() => void signOut()}>Cerrar sesión</button>
+              </>
+            )}
+        </Section>
+        <Section title="Conexiones" sub="Ayudante (Claude) y Metricool">
+          <Connections />
+        </Section>
+        <Section title="Datos y copia de seguridad">
             <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
               {mode === 'nube'
                 ? 'Todo se guarda automáticamente en la base de datos compartida. Además se hace una copia semanal automática en GitHub. Desde aquí podéis descargar una copia cuando queráis.'
@@ -172,18 +171,15 @@ export default function Settings() {
                 <button className="btn ghost danger" onClick={() => setConfirmReset(true)}>Restablecer datos de prueba</button>
               )}
             </div>}
-          </section>
-
-          <section className="card">
-            <div className="card-h"><h3>Instalar la app</h3></div>
+        </Section>
+        <Section title="Instalar la app">
             <dl className="kv">
               <dt>iPhone</dt><dd>Safari → Compartir → Añadir a pantalla de inicio. Al abrirla desde el icono podréis activar las notificaciones.</dd>
               <dt>Mac</dt><dd>Safari → Archivo → Añadir al Dock.</dd>
               <dt>Windows</dt><dd>Edge o Chrome → icono «Instalar» en la barra de direcciones.</dd>
             </dl>
-            <p className="muted" style={{ fontSize: 12.5 }}>Disponible cuando esté publicada en vuestra dirección propia (fase 6).</p>
-          </section>
-        </div>
+            <p className="muted" style={{ fontSize: 12.5 }}>Dirección: sunshine.serlordyt.workers.dev</p>
+        </Section>
       </div>
     </>
   );

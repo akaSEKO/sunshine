@@ -24,7 +24,7 @@ Con `npm run build:demo`, la app se compila en **modo demo**: los datos se guard
 ## Puesta en marcha (una sola vez)
 
 ### 1. Base de datos (Supabase)
-1. En el proyecto `sunshine`, abrid **SQL Editor**, pegad `supabase/migrations/0001_sunshine.sql` y pulsad **Run**. Después, haced lo mismo con `0002_permisos.sql` y `0003_notas_y_avisos.sql`, en orden. Todos se pueden volver a ejecutar sin romper nada.
+1. En el proyecto `sunshine`, abrid **SQL Editor**, pegad `supabase/migrations/0001_sunshine.sql` y pulsad **Run**. Después, haced lo mismo con `0002_permisos.sql`, `0003_notas_y_avisos.sql`, `0004_permisos_servidor_y_nuevas_tablas.sql` y `0005_videos_50mb.sql`, en orden. Todos se pueden volver a ejecutar sin romper nada.
 2. En **Authentication → Sign In / Providers**, desactivad *Allow new users to sign up*.
 3. En **Authentication → Users → Add user**, cread a Jenni y a Sergio con *Auto Confirm User* marcado.
 4. Ejecutad `supabase/members.sql` con los dos emails reales. Solo los usuarios de esa lista pueden ver o tocar datos.
@@ -49,6 +49,15 @@ Las imágenes y PDFs están en Supabase Storage (bucket privado `media`). Sus or
 - **Servidor de avisos:** `worker/` (Cloudflare Worker). Envía Web Push cifrado (VAPID + aes128gcm, sin dependencias) y cada 15 minutos revisa los avisos programados (`worker/jobs.ts`): resumen de las 8:00, recordatorios con hora, stories sin marcar a las 21:00, lo de mañana a las 19:00, pendientes del jueves, vacaciones, rodajes, tareas del compañero, felicitaciones del día, la semana y el mes, y el poema de los lunes (`worker/messages.ts`).
 - **Secreto necesario en Cloudflare:** `SUPABASE_SECRET_KEY` (Supabase → Project Settings → API Keys → Secret key). Se añade en Cloudflare → sunshine → Settings → Variables and Secrets, de tipo *Secret*. Nunca va en el código.
 - **Activar en cada dispositivo:** Ajustes → Notificaciones → *Activar en este dispositivo*. En el iPhone, solo desde la app añadida a la pantalla de inicio.
+
+## Journal, cobros, modo foco, ayudante y Metricool
+- **Journal** (entre Inicio y Calendario): rutina por bloques con aviso, diario con preguntas que se activan o desactivan. Es privado: la base de datos solo deja leer a su dueño.
+- **Estados de las piezas:** Terminado (creada) → Programado (en Metricool) → Subido. Cada cambio avisa al otro (agrupado). En el móvil, deslizar a la derecha marca el siguiente estado; a la izquierda, «no se sube» (stories).
+- **Cobros y gastos** (menú Más): tarifa de cada cliente, pagos y gastos fijos. Avisos a las 10:00.
+- **Modo foco** (junto a Tareas): Poesía (mar y olas), Noche (estrellas) y Concentración (bosque con lluvia), con pomodoro y las tareas de una en una.
+- **Ayudante** (botón ✨): necesita el secreto `ANTHROPIC_API_KEY` en Cloudflare. Usa Claude Haiku.
+- **Programar en Metricool** desde Sunshine: necesita el plan Advanced de Metricool y los secretos `METRICOOL_TOKEN` y `METRICOOL_USER_ID`. Cada cliente se asocia a su marca en Ajustes → Clientes.
+- **Diagnóstico:** Ajustes → Notificaciones → «Comprobar el servidor de avisos» dice qué falta.
 
 ## Instalar la app
 - **iPhone:** abrir la dirección en Safari → Compartir → *Añadir a pantalla de inicio*.
