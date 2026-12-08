@@ -267,3 +267,72 @@ ${c.clients
 Tareas de hoy (id · título · estado):
 ${c.todayTasks.slice(0, 60).join('\n') || '(ninguna)'}`;
 }
+
+/* ---------- Creador de historias (no salen en el chat: se piden a propósito) ---------- */
+const fontRole = (what: string) => ({
+  type: 'object',
+  description: what,
+  properties: {
+    family: { type: 'string', enum: ['Fraunces', 'Montserrat', 'Outfit', 'Bebas Neue', 'Anton', 'Playfair Display', 'Caveat', 'Pacifico'], description: 'la tipografía disponible que más se parece' },
+    weight: { type: 'number', description: '400 normal, 700 negrita, 800 extranegrita' },
+    italic: { type: 'boolean' },
+    upper: { type: 'boolean', description: 'si va en mayúsculas' },
+  },
+  required: ['family', 'weight'],
+});
+const storyBlock = {
+  type: 'object',
+  description: 'un bloque de texto (arriba o abajo). Cada parte es opcional.',
+  properties: {
+    intro: str('frase de entrada en cursiva fina, p. ej. «¡Buenos días!»'),
+    title: str('la frase fuerte, en mayúsculas negritas'),
+    info: str('línea pequeña: horario o detalle'),
+    size: { type: 'string', enum: ['grande', 'normal', 'pequeño'] },
+    mark: { type: 'string', enum: ['ninguna', 'circulo', 'subrayado'], description: 'círculo a mano alrededor de una línea, o línea ondulada bajo el titular' },
+    markOn: { type: 'string', enum: ['intro', 'title', 'info'] },
+  },
+};
+const storyDesign = {
+  type: 'object',
+  properties: {
+    top: storyBlock,
+    bottom: storyBlock,
+    logo: { type: 'string', enum: ['arriba', 'abajo', 'no'] },
+    topic: { type: 'string', enum: ['desayuno', 'comida', 'otro'] },
+  },
+};
+export const CREATOR_TOOLS = [
+  {
+    name: 'learn_story_style',
+    description: 'Describe el estilo común de estas historias de Instagram hechas por la agencia para una marca y transcribe cada una (bloque de arriba, de abajo y logo), para poder repetirlas en historias nuevas.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        summary: str('2-3 frases: cómo son estas historias (qué dicen, cuándo, cómo se colocan)'),
+        intro: fontRole('letra de las frases de entrada'),
+        title: fontRole('letra de los titulares'),
+        info: fontRole('letra de la línea pequeña (horarios)'),
+        color: str('color del texto en hex'),
+        accent: str('color de los círculos y líneas en hex'),
+        shade: { type: 'string', enum: ['ninguno', 'bordes', 'oscurecer'], description: 'si la foto va oscurecida para que se lea el texto' },
+        examples: { type: 'array', items: storyDesign, description: 'cada historia transcrita tal cual, una por historia (ignora errores evidentes, como textos duplicados)' },
+        rules: str('cuándo usan cada texto (horarios por día, desayunos, comidas…)'),
+      },
+      required: ['summary', 'intro', 'title', 'info', 'examples'],
+    },
+  },
+  {
+    name: 'story_texts',
+    description: 'Escribe los textos de cada historia nueva imitando los ejemplos de la marca y sus reglas (tema y día de cada una).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        stories: {
+          type: 'array',
+          items: { ...storyDesign, properties: { i: { type: 'number', description: 'número de la historia' }, ...storyDesign.properties }, required: ['i'] },
+        },
+      },
+      required: ['stories'],
+    },
+  },
+];

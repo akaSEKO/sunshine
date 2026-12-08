@@ -1,6 +1,6 @@
 // Proxy del ayudante: la app manda la conversación y el contexto; aquí se añade el
 // prompt de sistema, las herramientas y la clave (secreto ANTHROPIC_API_KEY).
-import { TOOLS, systemPrompt, type AssistantContext } from '../src/domain/assistant';
+import { CREATOR_TOOLS, TOOLS, systemPrompt, type AssistantContext } from '../src/domain/assistant';
 
 export const ASSISTANT_MODEL = 'claude-haiku-5-5';
 
@@ -14,15 +14,18 @@ export async function assistant(key: string | undefined, body: any): Promise<{ s
   while (start < all.length && !plainUser(all[start])) start++;
   const messages = all.slice(start);
   if (!ctx || !messages.length) return { status: 400, data: { error: 'Petición incompleta' } };
+  // Herramientas del creador: solo se ofrecen cuando se piden (con fotos)
+  const creator = CREATOR_TOOLS.find((t) => t.name === body.force);
+  const tools = creator ? [creator] : TOOLS;
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({
       model: ASSISTANT_MODEL,
-      max_tokens: body.force === 'propose_plan' ? 12000 : 1500,
+      max_tokens: body.force === 'propose_plan' ? 12000 : creator ? 8000 : 1500,
       system: systemPrompt(ctx),
-      tools: TOOLS,
-      ...(typeof body.force === 'string' && TOOLS.some((t) => t.name === body.force) ? { tool_choice: { type: 'tool', name: body.force } } : {}),
+      tools,
+      ...(typeof body.force === 'string' && tools.some((t) => t.name === body.force) ? { tool_choice: { type: 'tool', name: body.force } } : {}),
       messages,
     }),
   });

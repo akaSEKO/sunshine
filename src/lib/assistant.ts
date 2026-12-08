@@ -1,5 +1,5 @@
 // Comunicación con el ayudante (Claude) a través del servidor de Sunshine.
-import type { AppState, Task } from '../domain/types';
+import type { AppState, StoryBlock, StoryDesign, Task } from '../domain/types';
 import type { AssistantContext } from '../domain/assistant';
 import { capitalize, weekdayName, weekday, type ISODate } from '../domain/dates';
 import { forUser, isPiece, kindLabel, pieceState } from '../domain/selectors';
@@ -11,7 +11,8 @@ import { cloudEnabled } from './supabase';
 export type Block =
   | { type: 'text'; text: string }
   | { type: 'tool_use'; id: string; name: string; input: any }
-  | { type: 'tool_result'; tool_use_id: string; content: string; is_error?: boolean };
+  | { type: 'tool_result'; tool_use_id: string; content: string; is_error?: boolean }
+  | { type: 'image'; source: { type: 'base64'; media_type: 'image/jpeg'; data: string } };
 export interface Msg { role: 'user' | 'assistant'; content: string | Block[] }
 
 export function taskLine(state: AppState, t: Task) {
@@ -100,4 +101,53 @@ export async function quickHashtags(state: AppState, today: ISODate, clientId: s
   const r = await callAssistant([{ role: 'user', content: ask }], buildContext(state, today), 'propose_hashtags');
   const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
   return (tu?.input?.sets ?? []) as { label?: string; tags: string[] }[];
+}
+
+/* ---------- Creador de historias ---------- */
+const img = (data: string): Block => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
+
+const designTxt = (d: StoryDesign) => {
+  const b = (x?: StoryBlock) => (x ? [x.intro, x.title, x.info].filter(Boolean).join(' / ') + (x.mark && x.mark !== 'ninguna' ? ` [${x.mark} en ${x.markOn ?? 'info'}]` : '') : '—');
+  return `${d.topic ?? ''} · arriba: ${b(d.top)} · abajo: ${b(d.bottom)} · logo: ${d.logo ?? 'no'}`;
+};
+
+/** Banano mira las historias de ejemplo, describe el estilo y las transcribe. */
+export async function learnStoryStyle(state: AppState, today: ISODate, clientId: string, images: string[], notes?: string) {
+  const c = state.clients.find((x) => x.id === clientId);
+  const content: Block[] = [];
+  images.forEach((d, i) => content.push({ type: 'text', text: `Historia ${i + 1}:` }, img(d)));
+  content.push({
+    type: 'text',
+    text: `Estas son historias simples que hemos hecho para ${c?.name} (id ${clientId}). Cada una lleva un bloque de texto arriba y/o abajo (frase de entrada en cursiva, titular en mayúsculas, línea pequeña con el horario) y a veces el logo. Di qué tipografías disponibles se parecen más a cada parte, los colores y transcribe cada historia tal cual. Si ves un error evidente (un texto repetido, mal centrado…), no lo copies.${notes ? `\nNotas nuestras: ${notes}` : ''}`,
+  });
+  const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'learn_story_style');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  if (!tu?.input) throw new Error('Banano no ha podido leer las historias. Prueba con otras.');
+  return tu.input as { summary: string; intro?: any; title?: any; info?: any; color?: string; accent?: string; shade?: string; examples?: StoryDesign[]; rules?: string };
+}
+
+/** Banano escribe los textos de cada historia nueva (tema y día ya decididos). */
+export async function storyTexts(
+  state: AppState, today: ISODate, clientId: string,
+  kit: { examples: StoryDesign[]; rules?: string; summary?: string },
+  items: { i: number; date: string; weekday: string; topic: string; hours?: string; data?: string }[],
+) {
+  const c = state.clients.find((x) => x.id === clientId);
+  const content: Block[] = [];
+  content.push({
+    type: 'text',
+    text: `Historias nuevas para ${c?.name} (id ${clientId}). ${kit.summary ?? ''}
+Así son las nuestras (una por línea):
+${kit.examples.slice(0, 60).map(designTxt).join('\n')}
+Reglas: ${kit.rules || 'las mismas que en nuestras historias'}
+
+Escribe una historia por cada una de estas, con el mismo tono, largo y composición que los ejemplos (mezcla las composiciones: titular arriba y logo abajo, logo arriba y titular abajo, saludo arriba y titular abajo…). No hace falta describir la foto. Usa el horario que te doy tal cual cuando lo haya y no pongas horario en las de comidas. Que no se repitan frases en días seguidos.`,
+  });
+  items.forEach((p) => {
+    content.push({ type: 'text', text: `Historia ${p.i} · ${p.weekday} ${p.date} · ${p.topic}${p.hours ? ` · horario: ${p.hours}` : ''}` });
+    if (p.data) content.push(img(p.data));
+  });
+  const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'story_texts');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  return ((tu?.input?.stories ?? []) as (StoryDesign & { i: number })[]).filter((x) => typeof x.i === 'number');
 }

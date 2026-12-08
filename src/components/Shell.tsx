@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  BookHeart, CalendarDays, Clapperboard, Euro, FolderKanban, Headphones, House, LayoutTemplate, ListChecks, Settings as SettingsIcon, Sparkles, Users, WandSparkles, Zap,
+  BookHeart, CalendarDays, Images, Clapperboard, Euro, FolderKanban, Headphones, House, LayoutTemplate, ListChecks, Settings as SettingsIcon, Sparkles, Users, WandSparkles, Zap,
   type LucideIcon,
 } from 'lucide-react';
 import { useStore } from '../store/store';
@@ -41,6 +41,7 @@ export function accessCatalog(me: 'jenni' | 'sergio'): Access[] {
     { key: 'fotos', label: 'Edición de foto', icon: WandSparkles, c: '#ffab84', c2: '#ff6f3c', route: { name: 'fotos' } },
     { key: 'cobros', label: 'Cobros y gastos', icon: Euro, c: '#c6e86a', c2: '#7fbf1f', route: { name: 'cobros' } },
     { key: 'ideas', label: 'Ideas Flash', icon: Zap, c: '#6fe0d8', c2: '#13b5a8', route: { name: 'ideas' } },
+    { key: 'creador', label: 'Creador', icon: Images, c: '#ffb3d9', c2: '#e14fa0', route: { name: 'creador' } },
     { key: 'ayudante', label: 'Ayudante', icon: Sparkles, c: '#ffe27a', c2: '#ffc21a', action: () => openAssistant() },
     { key: 'calendario', label: 'Calendario', icon: CalendarDays, c: '#ffb1a8', c2: '#f2545b', route: { name: 'calendario' } },
     { key: 'clientes', label: 'Clientes', icon: Users, c: '#a9b8ff', c2: '#5468ff', route: { name: 'clientes' } },

@@ -79,6 +79,8 @@ export interface Client {
   planPalette?: string[]; // colores de la cuadrícula del feed
   planLogo?: string; // ref de archivo
   planPhotos?: { parrilla?: string; rodaje1?: string; rodaje2?: string };
+  /** Creador de historias: ejemplos hechos por nosotros, el estilo aprendido y las frases */
+  storyKit?: StoryKit;
   metricoolBlogId?: string;
   igUsername?: string;
   /** Últimos copys publicados (para no repetirse) */
@@ -410,4 +412,62 @@ export interface AppState {
   personal: PersonalDoc[];
   finance: FinanceDoc[];
   plans: ContentPlan[];
+}
+
+/** Tipografía de un papel del texto (frase de entrada, titular, dato) */
+export interface StoryFont {
+  family: string;
+  weight: number;
+  italic?: boolean;
+  upper?: boolean;
+  /** Espaciado entre letras, en em */
+  ls?: number;
+}
+export type StorySize = 'grande' | 'normal' | 'pequeño';
+/** Plantilla de las historias simples de una marca */
+export interface StoryTemplate {
+  intro: StoryFont;
+  title: StoryFont;
+  info: StoryFont;
+  color: string;
+  accent: string;
+  /** Tamaños en px (historia de 1080×1920): [entrada, titular, dato] */
+  sizes: Record<StorySize, [number, number, number]>;
+  /** Línea de arriba y de abajo: el texto nunca pasa de ahí (hueco del perfil y de la caja de respuesta) */
+  top: number;
+  bottom: number;
+  /** Logo (media o ruta) y su ancho */
+  logo?: string;
+  logoW: number;
+  shade: 'ninguno' | 'bordes' | 'oscurecer';
+}
+/** Un bloque de texto: frase de entrada, titular en mayúsculas y dato (horario…) */
+export interface StoryBlock {
+  intro?: string;
+  title?: string;
+  info?: string;
+  size?: StorySize;
+  mark?: 'ninguna' | 'circulo' | 'subrayado';
+  markOn?: 'intro' | 'title' | 'info';
+  /** Color del círculo o la línea (si no, el de la marca) */
+  markColor?: string;
+}
+/** Cómo es una historia: bloque arriba, bloque abajo y logo */
+export interface StoryDesign {
+  top?: StoryBlock;
+  bottom?: StoryBlock;
+  logo?: 'arriba' | 'abajo' | 'no';
+  topic?: 'desayuno' | 'comida' | 'otro';
+  /** Solo estos días de la semana (0 domingo … 6 sábado) */
+  days?: number[];
+}
+export interface StoryKit {
+  refs: string[]; // historias de ejemplo (imágenes)
+  template?: StoryTemplate;
+  /** Textos de nuestras historias (para imitarlos) */
+  examples?: StoryDesign[];
+  /** Cuándo va cada cosa, horarios, días… */
+  rules?: string;
+  summary?: string;
+  learnedAt?: string;
 }

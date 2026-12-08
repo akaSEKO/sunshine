@@ -19,6 +19,7 @@ import Focus from './pages/Focus';
 import Finance from './pages/Finance';
 import PhotoEdit from './pages/PhotoEdit';
 import Plans, { PlanEditor } from './pages/Plans';
+import Creator from './pages/Creator';
 import { Assistant } from './components/Assistant';
 import { PublisherHost } from './components/Publisher';
 import { RowMenuHost } from './components/RowMenu';
@@ -44,7 +45,7 @@ function useTheme() {
   }, [state.theme]);
 }
 
-const pageKey = (r: Route) => (r.name === 'tareas' ? `tareas-${r.user}` : r.name === 'cliente' || r.name === 'plan' ? `${r.name}-${r.id}` : r.name);
+const pageKey = (r: Route) => (r.name === 'tareas' ? `tareas-${r.user}` : r.name === 'cliente' || r.name === 'plan' ? `${r.name}-${r.id}` : r.name === 'creador' ? `creador-${r.id ?? ''}-${r.tool ?? ''}` : r.name);
 
 export default function App() {
   const { state, today, mode, auth, sync } = useStore();
@@ -137,6 +138,7 @@ export default function App() {
       case 'fotos': return <PhotoEdit />;
       case 'planes': return <Plans />;
       case 'plan': return <PlanEditor id={route.id} />;
+      case 'creador': return <Creator id={route.id} tool={route.tool} />;
       case 'ajustes': return <Settings />;
       default: return <Home />;
     }
