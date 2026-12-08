@@ -1,11 +1,13 @@
 // Comunicación con el ayudante (Claude) a través del servidor de Sunshine.
-import type { AppState, StoryBlock, StoryDesign, Task } from '../domain/types';
+import type { AppState, ContentPlan, ShootScript, StoryBlock, StoryDesign, Task } from '../domain/types';
 import type { AssistantContext } from '../domain/assistant';
 import { capitalize, weekdayName, weekday, type ISODate } from '../domain/dates';
 import { forUser, isPiece, kindLabel, pieceState } from '../domain/selectors';
 import { apiFetch } from './notify';
 import { pieceTitle } from '../domain/plans';
 import { PLAN_EXAMPLE } from '../domain/planExamples';
+import { ideasForPlan } from '../domain/ideas';
+import { completeScript } from '../domain/script';
 import { cloudEnabled } from './supabase';
 
 export type Block =
@@ -67,6 +69,10 @@ export async function quickPlan(state: AppState, today: ISODate, opts: { clientI
   else ask += '\nSin feed de historias.';
   if (opts.hints) ask += `\nPistas del cliente y nuestras: ${opts.hints}`;
   ask += `\nEjemplo real de cómo escribimos los planes (imita el estilo, el tono hacia el cliente y el nivel de detalle; NO copies las ideas${opts.clientId === PLAN_EXAMPLE.clientId ? ', que además ya se usaron en diciembre' : ''}):\n${PLAN_EXAMPLE.items.map((i, k) => `${k + 1}. ${i.format} · ${i.concept} · ${i.pillar} · ${i.description}`).join('\n')}\nNecesidades: ${PLAN_EXAMPLE.shootingIntro}\nLista: ${PLAN_EXAMPLE.shootingList.join(', ')}`;
+  const ideas = ideasForPlan(state, opts.clientId, opts.month);
+  if (ideas.length) {
+    ask += `\nCaja de ideas de ${c?.name} (referencias que hemos guardado nosotros; tienen prioridad). Usa las que encajen en este mes, adaptadas a la marca, y pon su id en ideaId. Las de reel o carrusel van al feed; las de historia, a los packs de historias (si hay):\n${ideas.map((i) => `- id ${i.id} · ${i.kind ?? 'idea'} · ${i.title || i.text}${i.desc ? ` · ${i.desc}` : ''}${i.ai ? ` · Qué es: ${i.ai.summary} · Cómo: ${i.ai.how.replace(/\n/g, ' / ')}` : ''}${i.ai?.season ? ` · Época: ${i.ai.season}` : ''}`).join('\n')}`;
+  }
   const prevItems = prev ? (prev.items.some((i) => i.concept) ? prev.items : prev.draft?.items ?? []) : [];
   if (prevItems.length) ask += `\nEl mes anterior ya se hizo (no repetir): ${prevItems.map((i) => `${i.format}: ${i.concept}`).join(' · ')}`;
   if (opts.current) {
@@ -80,7 +86,7 @@ export async function quickPlan(state: AppState, today: ISODate, opts: { clientI
   if (!tu?.input?.items?.length) throw new Error('Banano no ha devuelto un plan. Prueba otra vez.');
   return {
     items: tu.input.items,
-    stories: opts.stories ? (tu.input.stories ?? []).map((p: any) => ({ concept: p.concept ?? '', pillar: p.pillar ?? '', description: p.description ?? '', pieces: Array.isArray(p.pieces) ? p.pieces : [], how: p.how ?? '' })) : undefined,
+    stories: opts.stories ? (tu.input.stories ?? []).map((p: any) => ({ concept: p.concept ?? '', pillar: p.pillar ?? '', description: p.description ?? '', pieces: Array.isArray(p.pieces) ? p.pieces : [], how: p.how ?? '', ...(p.ideaId ? { ideaId: String(p.ideaId) } : {}) })) : undefined,
     shootingIntro: tu.input.shootingIntro ?? '',
     shootingList: tu.input.shootingList ?? [],
   } as PlanProposal;
@@ -101,6 +107,73 @@ export async function quickHashtags(state: AppState, today: ISODate, clientId: s
   const r = await callAssistant([{ role: 'user', content: ask }], buildContext(state, today), 'propose_hashtags');
   const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
   return (tu?.input?.sets ?? []) as { label?: string; tags: string[] }[];
+}
+
+/* ---------- Guion de rodaje ---------- */
+/** Banano ordena el rodaje del plan: jornadas, bloques en orden práctico e ideas de planos. */
+export async function shootingScript(state: AppState, today: ISODate, plan: ContentPlan, opts: { days: number; notes?: string } = { days: 1 }) {
+  const c = state.clients.find((x) => x.id === plan.clientId);
+  const packs = plan.stories ?? [];
+  const steps = (how?: string) => (how ?? '').split(/\n+/).map((x) => x.replace(/^\s*(\d+[.)]|[-•])\s*/, '').trim()).filter(Boolean);
+  let ask = `Guion de rodaje del plan de contenido de ${c?.name} (id ${plan.clientId}, mes ${plan.month}). Es un documento para nosotros (la agencia) para el día de grabación.\n\nPublicaciones del feed (con su «cómo lo haremos» paso a paso):\n${plan.items
+    .map((i, k) => (i.concept || i.description ? `P${k + 1}. ${i.format} · ${i.concept} · ${i.description}${steps(i.how).map((x, q) => `\n   paso ${q + 1}: ${x}`).join('')}` : ''))
+    .filter(Boolean)
+    .join('\n')}`;
+  if (packs.length) ask += `\n\nPacks de historias (cada historia con su número: H5.2 es la historia 2 del pack 5):\n${packs.map((p, k) => `H${k + 1}. ${p.concept} · ${p.description}\n${p.pieces.map((x, j) => `   H${k + 1}.${j + 1} ${x.kind}: ${x.desc}`).join('\n')}${p.how ? `\n   Cómo: ${p.how.replace(/\n/g, ' / ')}` : ''}`).join('\n')}`;
+  if (plan.shootingIntro) ask += `\n\nNecesidades de rodaje (lo que le dijimos al cliente): ${plan.shootingIntro}`;
+  if (plan.shootingList?.length) ask += `\nLista: ${plan.shootingList.filter(Boolean).join(', ')}`;
+  ask += `\n\nOrdena el rodaje para que sea lo más sensato posible:
+- ${opts.days === 1 ? 'Se graba TODO en un solo día: devuelve una sola jornada (days con un único elemento), con los bloques en orden de la mañana a la noche. Si algo solo se puede grabar en otro momento del día (abrir, servicio, cierre), ponlo en su hora dentro de esa misma jornada.' : `Se graba en ${opts.days} días: devuelve exactamente ${opts.days} jornadas y reparte los bloques con sentido entre ellas.`}${opts.notes ? `\n- Notas nuestras para el rodaje (mandan sobre lo demás): ${opts.notes}` : ''}
+- Dentro de cada jornada, los bloques van en el orden real en que pasan las cosas: primero se prepara o se hace todo (p. ej. hacer todas las pizzas), después las fotos de todo y al final lo que estropea el producto (cortar, comer, mezclar). No se puede cortar algo antes de hacerlo y fotografiarlo.
+- Si viene alguien de fuera (una modelo, un invitado, un cliente), todo lo suyo seguido y lo antes posible, para que se vaya cuanto antes.
+- Si a un plato o producto se le hacen fotos y también tiene vídeo, el vídeo va justo después de sus fotos; salvo que el vídeo junte varios platos distintos: entonces va al final, cuando estén todos.
+- Lo que depende de un momento (abrir, servicio lleno, cierre) va en ese momento.
+- Si un mismo plano sirve para varias piezas, dilo en tip para grabarlo una sola vez.
+- Publicaciones: cada paso de su «cómo lo haremos» que haya que grabar o fotografiar tiene que aparecer como plano (shots) en el bloque que le toque, con la ref de la publicación («P8») y diciendo qué es en el texto («Reel de Rodri felicitando la Navidad: plano de sus manos preparando la pizza…»). No te dejes ningún paso; los pasos de edición (texto en pantalla, música, montaje) no son planos.
+- Historias: cada historia de cada pack es una pieza propia («H4.1», «H4.2»…). Las de un mismo pack NO tienen por qué grabarse juntas: cada una va en el bloque donde tenga sentido según el orden del rodaje, y en el texto del plano se dice qué hace falta (p. ej. «Vídeo de las manos de Rodri tirando la masa» con refs H4.1; «Foto de la harina sobre la mesa de madera» con refs H4.2).
+- Historias de texto: si piden una foto concreta (p. ej. «foto del árbol de Navidad hecho de pizzas»), esa foto es un plano; si solo es texto, va en noFilm como «texto sobre una foto que ya tengamos».
+- Vídeos que se montan después (fondo con PNG de ingredientes, montajes, animaciones): van en noFilm como «se edita en Canva», salvo que necesiten grabar algo (entonces ese plano va en su bloque).
+- Encuestas, cajas de preguntas, quizzes, reposts y resúmenes con lo grabado: noFilm, con su historia concreta (H2.2).
+- Comprobación final antes de responder: cada publicación (P) y cada historia de cada pack (Hn.m) aparece en al menos un plano o en noFilm. No nos podemos dejar nada.
+- Horas y duraciones orientativas. Ideas de planos cortas y orientativas: luego improvisamos.
+- Qué tener listo: personas, comida o producto, material. Escribe en español de España, claro y práctico.`;
+  const r = await callAssistant([{ role: 'user', content: ask }], buildContext(state, today), 'shooting_script');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  const inp = tu?.input;
+  if (!inp?.days?.length) throw new Error('Banano no ha devuelto el guion. Prueba otra vez.');
+  const okRef = (x: unknown) => typeof x === 'string' && /^(P\d{1,2}|H\d{1,2}(\.\d)?)$/.test(x.trim().toUpperCase());
+  const refsOf = (a: unknown) => (Array.isArray(a) ? a.filter(okRef).map((x: string) => x.trim().toUpperCase()) : []);
+  const s: ShootScript = {
+    at: new Date().toISOString(),
+    days: inp.days.map((d: any) => ({
+      title: String(d.title ?? ''), when: String(d.when ?? ''), time: d.time ? String(d.time) : undefined, intro: String(d.intro ?? ''),
+      blocks: (d.blocks ?? []).map((b: any) => ({
+        title: String(b.title ?? ''), time: b.time ? String(b.time) : undefined, dur: b.dur ? String(b.dur) : undefined, why: String(b.why ?? ''),
+        refs: refsOf(b.refs),
+        shots: (b.shots ?? []).map((x: any) => (typeof x === 'string' ? { text: x } : { text: String(x?.text ?? ''), refs: refsOf(x?.refs) })).filter((x: any) => x.text),
+        need: b.need ? String(b.need) : undefined, tip: b.tip ? String(b.tip) : undefined,
+      })),
+    })),
+    ready: (inp.ready ?? []).map((g: any) => ({ group: String(g.group ?? ''), items: (g.items ?? []).map(String) })).filter((g: any) => g.items.length),
+    noFilm: (inp.noFilm ?? []).filter((x: any) => okRef(x.ref)).map((x: any) => ({ ref: String(x.ref).trim().toUpperCase(), why: String(x.why ?? '') })),
+  };
+  // Que no falte nada: lo que Banano se haya dejado se añade al final
+  return completeScript(s, plan);
+}
+
+/* ---------- Caja de ideas ---------- */
+export interface IdeaForAI { n: number; kind?: string; title?: string; desc?: string; link?: string; linkTitle?: string; image?: string }
+/** Banano mira las ideas nuevas (captura o miniatura y textos) y dice qué son, cómo se harían y en qué época encajan. */
+export async function analyzeIdeas(state: AppState, today: ISODate, clientId: string, ideas: IdeaForAI[]) {
+  const c = state.clients.find((x) => x.id === clientId);
+  const content: Block[] = [{ type: 'text', text: `Ideas guardadas para ${c?.name} (id ${clientId}). Hoy es ${today}. Para cada una: qué es, cómo la haríamos para ${c?.name} con el móvil y si es de una época concreta (Navidad, verano, San Valentín…).` }];
+  for (const i of ideas) {
+    content.push({ type: 'text', text: `Idea ${i.n} · ${i.kind ?? 'sin tipo'}${i.title ? ` · ${i.title}` : ''}${i.desc ? ` · ${i.desc}` : ''}${i.linkTitle ? ` · texto del enlace: ${i.linkTitle}` : ''}${i.link ? ` · ${i.link}` : ''}` });
+    if (i.image) content.push(img(i.image));
+  }
+  const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'analyze_ideas');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  return ((tu?.input?.ideas ?? []) as { n: number; title?: string; summary: string; how: string; season?: string; months?: number[] }[]).filter((x) => typeof x.n === 'number');
 }
 
 /* ---------- Creador de historias ---------- */

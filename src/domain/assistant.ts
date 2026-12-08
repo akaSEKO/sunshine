@@ -185,6 +185,7 @@ export const TOOLS: ToolDef[] = [
               pillar: { type: 'string', description: 'pilar de contenido (Historia de marca, Producto, Cultura gastronómica, Conexión emocional, Humanización de marca, Experiencia de cliente, Interacción y captación…)' },
               description: { type: 'string', description: 'la idea concreta: qué se graba o fotografía y cómo (1-2 frases)' },
               how: { type: 'string', description: 'cómo lo haremos: 3-5 pasos o planos concretos, uno por línea, realistas con el móvil' },
+              ideaId: { type: 'string', description: 'si la pieza sale de una idea de la caja de ideas, su id' },
             },
             required: ['format', 'concept', 'pillar', 'description', 'how'],
           },
@@ -207,6 +208,7 @@ export const TOOLS: ToolDef[] = [
                 },
               },
               how: { type: 'string', description: '1-3 indicaciones de cómo grabarlo, una por línea' },
+              ideaId: { type: 'string', description: 'si el pack sale de una idea de la caja de ideas, su id' },
             },
             required: ['concept', 'pillar', 'description', 'pieces'],
           },
@@ -302,6 +304,92 @@ const storyDesign = {
   },
 };
 export const CREATOR_TOOLS = [
+  {
+    name: 'shooting_script',
+    description: 'Ordena el día (o días) de grabación de un plan de contenido como lo haría un equipo con experiencia: por jornadas y bloques, en un orden práctico y con sentido, con ideas de planos orientativas.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        days: {
+          type: 'array', minItems: 1, maxItems: 5,
+          items: {
+            type: 'object',
+            properties: {
+              title: str('nombre corto de la jornada («La masa y el horno», «Las personas», «El servicio»)'),
+              when: str('cuándo: «Mañana · antes de abrir», «Viernes · noche»…'),
+              time: str('franja orientativa: «8:30 – 13:00»'),
+              intro: str('1-2 frases: qué se graba ese día y por qué en ese orden'),
+              blocks: {
+                type: 'array', minItems: 1, maxItems: 9,
+                items: {
+                  type: 'object',
+                  properties: {
+                    title: str('qué se hace en el bloque («Hacer todas las pizzas», «Fotos de producto», «Cortar y comer»)'),
+                    time: str('hora orientativa de inicio («9:30»)'),
+                    dur: str('duración orientativa («45 min»)'),
+                    why: str('por qué va justo aquí (1 frase)'),
+                    refs: { type: 'array', items: { type: 'string' }, description: 'piezas que salen de este bloque: «P3» = publicación 3, «H5» = pack de historias 5' },
+                    shots: {
+                      type: 'array',
+                      description: '2-6 planos o fotos, cortos y orientativos, en el orden en que se graban; cada uno con la pieza o piezas para las que sirve',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          text: str('el plano o la foto'),
+                          refs: { type: 'array', items: { type: 'string' }, description: 'para qué pieza es: «P3» (publicación 3) o «H5.2» (historia 2 del pack 5); varias si el mismo plano sirve para varias' },
+                        },
+                        required: ['text', 'refs'],
+                      },
+                    },
+                    need: str('lo que hay que tener preparado para este bloque (opcional)'),
+                    tip: str('truco práctico (opcional), p. ej. un plano que sirve para dos piezas'),
+                  },
+                  required: ['title', 'why', 'refs', 'shots'],
+                },
+              },
+            },
+            required: ['title', 'when', 'intro', 'blocks'],
+          },
+        },
+        ready: {
+          type: 'array',
+          description: 'qué tener listo, por grupos: Personas, Comida/Producto, Material…',
+          items: { type: 'object', properties: { group: str('grupo'), items: { type: 'array', items: { type: 'string' } } }, required: ['group', 'items'] },
+        },
+        noFilm: {
+          type: 'array',
+          description: 'piezas (o partes) que no se graban: encuestas, textos, reposts, montajes con lo grabado…',
+          items: { type: 'object', properties: { ref: str('«P3», «H5» (el pack entero) o «H5.2» (una historia del pack)'), why: str('cómo se hace en su lugar (1 frase)') }, required: ['ref', 'why'] },
+        },
+      },
+      required: ['days', 'ready', 'noFilm'],
+    },
+  },
+  {
+    name: 'analyze_ideas',
+    description: 'Analiza ideas de la caja de ideas de una agencia de redes (referencias de reels, carruseles o historias que han guardado, con su captura o el título del enlace) para poder usarlas en los planes de contenido de la marca.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        ideas: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              n: { type: 'number', description: 'número de la idea' },
+              title: str('título corto si no tiene (máx. 60 caracteres); si ya tiene, repítelo'),
+              summary: str('qué es, en una frase'),
+              how: str('cómo lo haríamos para esta marca: 3-5 pasos o planos concretos, uno por línea'),
+              season: str('época en la que encaja: «Navidad», «San Valentín», «verano»…; vacío si vale todo el año'),
+              months: { type: 'array', items: { type: 'number' }, description: 'meses (1-12) en los que tiene sentido publicarla; vacío si cualquiera' },
+            },
+            required: ['n', 'summary', 'how'],
+          },
+        },
+      },
+      required: ['ideas'],
+    },
+  },
   {
     name: 'learn_story_style',
     description: 'Describe el estilo común de estas historias de Instagram hechas por la agencia para una marca y transcribe cada una (bloque de arriba, de abajo y logo), para poder repetirlas en historias nuevas.',

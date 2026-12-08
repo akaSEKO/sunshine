@@ -182,6 +182,8 @@ export interface PlanItem {
   color?: string;
   /** Post del calendario elegido a mano para esta pieza (id de la tarea «subir post») */
   slot?: string;
+  /** Idea de la caja de ideas de la que sale */
+  ideaId?: string;
 }
 
 /** Una historia dentro de un pack */
@@ -200,6 +202,7 @@ export interface StoryPack {
   day?: string;
   color?: string;
   slot?: string;
+  ideaId?: string;
 }
 export interface ContentPlan {
   id: string;
@@ -222,9 +225,50 @@ export interface ContentPlan {
   storyCount?: number;
   /** Retoques del documento hechos a mano: textos fijos (títulos, rótulos…) y color principal */
   look?: PlanLook;
+  /** Guion del día de grabación (lo ordena Banano a partir del plan) */
+  script?: ShootScript;
   createdAt: string;
   createdBy: UserId;
   approvedAt?: string;
+}
+
+/** Pieza del plan a la que se refiere el guion: «P3» (publicación 3), «H5» (pack de historias 5) o «H5.2» (historia 2 del pack 5) */
+export type PieceRef = string;
+/** Un plano del guion y las piezas para las que sirve */
+export interface ShootShot { text: string; refs?: PieceRef[] }
+export interface ShootBlock {
+  title: string;
+  /** Hora orientativa («9:30», «Cierre») */
+  time?: string;
+  /** Duración orientativa («45 min») */
+  dur?: string;
+  /** Por qué va en este momento */
+  why: string;
+  refs: PieceRef[];
+  /** Ideas de planos (cada una con su pieza) */
+  shots: ShootShot[];
+  /** Lo que hay que tener preparado para este bloque */
+  need?: string;
+  /** Truco (p. ej. un plano que sirve para dos piezas) */
+  tip?: string;
+}
+export interface ShootDay {
+  title: string;
+  /** «Mañana · antes de abrir», «Viernes · noche»… */
+  when: string;
+  time?: string;
+  intro: string;
+  blocks: ShootBlock[];
+}
+export interface ShootScript {
+  at: string;
+  days: ShootDay[];
+  ready: { group: string; items: string[] }[];
+  noFilm: { ref: PieceRef; why: string }[];
+  /** Huella del plan con el que se hizo (para avisar si el plan cambia) */
+  sig?: string;
+  /** Piezas que Banano se había dejado y que ha añadido Sunshine */
+  added?: number;
 }
 
 export interface PlanLook {
@@ -244,12 +288,41 @@ export interface PlanDraft {
   transferredAt?: string;
 }
 
+export type IdeaKind = 'Carrusel' | 'Reel' | 'Historia';
+/** Lo que Banano ha sacado de una idea (para usarla en los planes) */
+export interface IdeaAnalysis {
+  /** Qué es, en una frase */
+  summary: string;
+  /** Cómo lo haríamos: pasos, uno por línea */
+  how: string;
+  /** Época en la que encaja («Navidad», «verano»…); vacío = todo el año */
+  season?: string;
+  /** Meses en los que tiene sentido (1-12); vacío = cualquiera */
+  months?: number[];
+  at: string;
+}
+/** Idea de la caja de ideas (una por marca): referencias, inspiración o algo que se nos ocurre */
 export interface ContentIdea {
   id: string;
   clientId: string;
+  /** Texto libre (ideas antiguas) o el título */
   text: string;
   createdAt: string;
   usedIn?: string; // id de post
+  kind?: IdeaKind;
+  title?: string;
+  desc?: string;
+  link?: string;
+  /** Captura de pantalla (referencia de archivo) */
+  shot?: string;
+  /** Miniatura del enlace (TikTok / YouTube), guardada como archivo */
+  thumb?: string;
+  /** Título o texto que trae el enlace */
+  linkTitle?: string;
+  ai?: IdeaAnalysis;
+  /** Plan de contenido en el que Banano la ha usado */
+  usedInPlan?: string;
+  createdBy?: UserId;
 }
 
 export interface CheckItem {

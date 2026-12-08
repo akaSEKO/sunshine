@@ -17,6 +17,7 @@ export type Route =
   | { name: 'planes' }
   | { name: 'plan'; id: string }
   | { name: 'creador'; id?: string; tool?: string }
+  | { name: 'caja'; id?: string }
   | { name: 'ajustes' }
   | { name: 'tarea'; id: string };
 
@@ -37,6 +38,7 @@ export function parse(hash: string): Route {
   if (h === 'planes') return { name: 'planes' };
   if (h.startsWith('plan-')) return { name: 'plan', id: decodeURIComponent(h.slice(5)) };
   if (h === 'ajustes') return { name: 'ajustes' };
+  if (h === 'caja' || h.startsWith('caja/')) return { name: 'caja', id: decodeURIComponent(h.slice(5)) || undefined };
   if (h === 'creador' || h.startsWith('creador/')) {
     const [, id, tool] = h.split('/').map((x) => decodeURIComponent(x));
     return { name: 'creador', id: id || undefined, tool: tool || undefined };
@@ -61,6 +63,8 @@ export function href(r: Route): string {
       return `#plan-${encodeURIComponent(r.id)}`;
     case 'tarea':
       return `#tarea-${encodeURIComponent(r.id)}`;
+    case 'caja':
+      return `#caja${r.id ? `/${encodeURIComponent(r.id)}` : ''}`;
     case 'creador':
       return `#creador${r.id ? `/${encodeURIComponent(r.id)}` : ''}${r.tool ? `/${r.tool}` : ''}`;
     default:

@@ -641,6 +641,26 @@ async function toDataUrl(url?: string): Promise<string | undefined> {
   }
 }
 
+/** En el móvil, compartir (WhatsApp, Archivos…); en el ordenador, descargar. */
+export async function saveOrShare(blob: Blob, file: string) {
+  const f = new File([blob], file, { type: 'application/pdf' });
+  const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
+  let shared = false;
+  if (nav.canShare?.({ files: [f] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)) {
+    shared = await navigator.share({ files: [f], title: file }).then(
+      () => true,
+      (e) => (e as Error)?.name === 'AbortError',
+    );
+  }
+  if (!shared) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = file;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+}
+
 /** Genera el PDF y lo descarga. */
 export async function exportPlanPdf(plan: ContentPlan, client: Client): Promise<void> {
   const [{ toJpeg }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')]);
@@ -663,25 +683,7 @@ export async function exportPlanPdf(plan: ContentPlan, client: Client): Promise<
       if (i) pdf.addPage([W, H], 'landscape');
       pdf.addImage(img, 'JPEG', 0, 0, W, H);
     }
-    const file = `PLAN DE CONTENIDO ${client.name.toUpperCase()} ${monthUpper(plan.month)}.pdf`;
-    const blob = pdf.output('blob');
-    const f = new File([blob], file, { type: 'application/pdf' });
-    // En el móvil, compartir (WhatsApp, Archivos…); en el ordenador, descargar
-    const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
-    let shared = false;
-    if (nav.canShare?.({ files: [f] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)) {
-      shared = await navigator.share({ files: [f], title: file }).then(
-        () => true,
-        (e) => (e as Error)?.name === 'AbortError',
-      );
-    }
-    if (!shared) {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = file;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    }
+    await saveOrShare(pdf.output('blob'), `PLAN DE CONTENIDO ${client.name.toUpperCase()} ${monthUpper(plan.month)}.pdf`);
   } finally {
     root.unmount();
     host.remove();

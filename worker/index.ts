@@ -175,6 +175,7 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     if (!p) return json({ ok: true, skipped: true });
     return json(await sendTo(env, sb, [other], p));
   }
+  if (path === '/api/link') return json(await linkInfo(String(body.url ?? '')));
   if (path === '/api/assistant') {
     const r = await assistant(env.ANTHROPIC_API_KEY, body);
     return json(r.data, r.status);
@@ -300,6 +301,41 @@ export async function runSchedule(env: Env, when = new Date()) {
   // Limpieza del registro una vez al día
   if (minutes >= 3 * 60 && minutes < 3 * 60 + 15) await sb.from('notification_log').delete().lt('created_at', new Date(when.getTime() - 60 * 86400000).toISOString());
   return { date, minutes, sent };
+}
+
+/** Datos de un enlace de TikTok o YouTube (título y miniatura) para la caja de ideas.
+ * Instagram no deja leer sus publicaciones desde fuera: para esas hace falta la captura de pantalla. */
+async function linkInfo(raw: string): Promise<{ platform: string; title?: string; author?: string; thumb?: string; error?: string }> {
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return { platform: 'otro', error: 'Enlace no válido' };
+  }
+  const host = u.hostname.replace(/^www\.|^m\./, '');
+  const platform = /tiktok\.com$/.test(host) ? 'tiktok' : /(youtube\.com|youtu\.be)$/.test(host) ? 'youtube' : /instagram\.com$/.test(host) ? 'instagram' : 'otro';
+  if (platform === 'instagram' || platform === 'otro') return { platform };
+  const api = platform === 'tiktok' ? `https://www.tiktok.com/oembed?url=${encodeURIComponent(u.href)}` : `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(u.href)}`;
+  try {
+    const r = await fetch(api, { headers: { 'User-Agent': 'Mozilla/5.0 Sunshine' } });
+    if (!r.ok) return { platform, error: `No se ha podido leer (${r.status})` };
+    const d = (await r.json()) as { title?: string; author_name?: string; thumbnail_url?: string };
+    let thumb: string | undefined;
+    if (d.thumbnail_url) {
+      const t = await fetch(d.thumbnail_url).catch(() => null);
+      if (t?.ok) {
+        const buf = new Uint8Array(await t.arrayBuffer());
+        if (buf.byteLength < 1_500_000) {
+          let bin = '';
+          for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+          thumb = `data:${t.headers.get('content-type') || 'image/jpeg'};base64,${btoa(bin)}`;
+        }
+      }
+    }
+    return { platform, title: d.title?.slice(0, 500), author: d.author_name, thumb };
+  } catch (e) {
+    return { platform, error: String((e as Error).message ?? e) };
+  }
 }
 
 export default {

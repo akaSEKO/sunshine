@@ -161,6 +161,12 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
     addIdea: (clientId: string, text: string) =>
       set((s) => ({ ...s, ideas: [{ id: uid(), clientId, text, createdAt: now() }, ...s.ideas] })),
     removeIdea: (id: string) => set((s) => ({ ...s, ideas: s.ideas.filter((i) => i.id !== id) })),
+    /** Crea o cambia una idea de la caja de ideas. */
+    upsertIdea: (idea: ContentIdea) =>
+      set((s) => ({ ...s, ideas: s.ideas.some((i) => i.id === idea.id) ? s.ideas.map((i) => (i.id === idea.id ? idea : i)) : [idea, ...s.ideas] })),
+    /** Cambia varias ideas a la vez (p. ej. lo que ha analizado Banano). */
+    patchIdeas: (patches: Record<string, Partial<ContentIdea>>) =>
+      set((s) => ({ ...s, ideas: s.ideas.map((i) => (patches[i.id] ? { ...i, ...patches[i.id] } : i)) })),
     ideaToPost: (ideaId: string, postId: string) =>
       set((s) => {
         const idea = s.ideas.find((i) => i.id === ideaId);

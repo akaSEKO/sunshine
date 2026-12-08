@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowLeft, ArrowUp, CalendarCheck, CalendarDays, ChevronDown, Download, FileText, Loader2, PenLine, Plus, RefreshCw, Sparkles, Trash2, Undo2, X,
+  ArrowDown, ArrowLeft, ArrowUp, CalendarCheck, CalendarDays, ChevronDown, ChevronRight, Clapperboard, Download, FileText, Lightbulb, Loader2, PenLine, Plus, RefreshCw, Sparkles, Trash2, Undo2, X,
 } from 'lucide-react';
 import { uid, useStore } from '../store/store';
-import type { Client, ContentPlan, PlanItem, StoryPack, StoryPiece } from '../domain/types';
+import type { Client, ContentIdea, ContentPlan, PlanItem, StoryPack, StoryPiece } from '../domain/types';
+import { ideasForPlan } from '../domain/ideas';
 import { dayLabel, draftAsPlan, itemColor, monthUpper, packColor, packSummary, planAssignment, planImgRefs, planMain, planPalette, planSlotsAll, planStart, transferDraft, withDays } from '../domain/plans';
 import { addMonths, capitalize, fmtShort } from '../domain/dates';
-import { quickPlan } from '../lib/assistant';
+import { quickPlan, shootingScript } from '../lib/assistant';
+import { exportScriptPdf, planSig, ScriptPreview } from '../components/ScriptDoc';
 import { cloudEnabled } from '../lib/supabase';
 import { missingTables } from '../store/cloud';
 import { exportPlanPdf, PlanDocEditor, PlanPreview, type DocEdit } from '../components/PlanDoc';
@@ -162,6 +164,23 @@ function ColorDot({ client, item, n, total, onPick }: { client: Client; item: Pl
   return <button className="plan-sq" style={{ background: cur }} onClick={next} title="Cambiar color" aria-label={`Color de la pieza ${n}`}>{n}</button>;
 }
 
+/** Cuántas ideas de la caja puede usar Banano en este plan. */
+function IdeasHint({ plan, client }: { plan: ContentPlan; client: Client }) {
+  const { state } = useStore();
+  const n = ideasForPlan(state, plan.clientId, plan.month).length;
+  const used = state.ideas.filter((i) => i.usedInPlan === plan.id).length;
+  return (
+    <a className="plan-ideas" href={href({ name: 'caja', id: client.id })}>
+      <Lightbulb />
+      <span>
+        <b>Caja de ideas de {client.name}</b>
+        <small>{n ? `Banano usará las ${n} ideas que encajan en ${monthLabel(plan.month).toLowerCase()}` : 'Sin ideas para este mes: añadid referencias y Banano las usará'}{used ? ` · ${used} ya en este plan` : ''}</small>
+      </span>
+      <ChevronRight />
+    </a>
+  );
+}
+
 function StepHead({ n, title, sub, done }: { n: number; title: string; sub?: string; done?: boolean }) {
   return (
     <div className="plan-step-h">
@@ -211,8 +230,16 @@ export function PlanEditor({ id }: { id: string }) {
           shootingIntro: r.shootingIntro, shootingList: r.shootingList, at: new Date().toISOString(),
         },
       }));
+      // Ideas de la caja que ha usado (y las que ya no)
+      const used = new Set([...r.items, ...(r.stories ?? [])].map((x) => x.ideaId).filter((x): x is string => !!x));
+      const marks: Record<string, Partial<ContentIdea>> = {};
+      for (const i of state.ideas) {
+        if (used.has(i.id) && i.usedInPlan !== plan.id) marks[i.id] = { usedInPlan: plan.id };
+        else if (!used.has(i.id) && i.usedInPlan === plan.id) marks[i.id] = { usedInPlan: undefined };
+      }
+      if (Object.keys(marks).length) api.patchIdeas(marks);
       setChange('');
-      toast(withChange ? 'Banano: ¡hecho! Revisad el PDF otra vez.' : 'Banano: ¡PDF generado! ¿Qué os parece?');
+      toast(withChange ? 'Banano: ¡hecho! Revisad el PDF otra vez.' : `Banano: ¡PDF generado!${used.size ? ` Ha usado ${used.size} ${used.size === 1 ? 'idea' : 'ideas'} de la caja.` : ''} ¿Qué os parece?`);
     } catch (e) {
       toast((e as Error).message);
     } finally {
@@ -360,6 +387,7 @@ export function PlanEditor({ id }: { id: string }) {
                 <textarea className="textarea" style={{ minHeight: 44 }} value={plan.hints ?? ''} onChange={(e) => up({ hints: e.target.value || undefined })} placeholder="Navidad, desayunos, una chica que pose…" />
               </Field>
             </div>
+            <IdeasHint plan={plan} client={client} />
             <div className="chips-row">
               <button className="btn primary" disabled={aiOff} onClick={() => generate()}><Sparkles />Generar PDF</button>
               {!cloudEnabled && <span className="muted" style={{ fontSize: 12.5 }}>En la vista previa Banano no puede generar.</span>}
@@ -395,6 +423,7 @@ export function PlanEditor({ id }: { id: string }) {
                 </ol>
               </>
             )}
+            <IdeasHint plan={plan} client={client} />
             <form className="plan-change" onSubmit={(e) => { e.preventDefault(); if (change.trim()) void generate(change.trim()); }}>
               <input className="input" value={change} onChange={(e) => setChange(e.target.value)} placeholder="Pide un cambio: «cámbiame la 1 por una que diga exactamente…»" disabled={aiOff} />
               <button className="btn" disabled={aiOff || !change.trim()}>{busy === 'change' ? <Loader2 className="spin" /> : <Sparkles />}Cambiar</button>
@@ -552,7 +581,93 @@ export function PlanEditor({ id }: { id: string }) {
           {packs.length > 0 && sSlots.length === 0 && ` ${client.name} no tiene historias en el calendario: añádelas en Clientes → ${client.name} → Automatizaciones → «Regla de stories» (p. ej. lunes, miércoles y viernes) para que cada pack tenga su día.`}
         </p>
       </section>
+
+      {/* 4 · Guion de rodaje */}
+      <ScriptStep plan={plan} client={client} />
     </>
+  );
+}
+
+/** Guion del día de grabación: Banano ordena el rodaje del plan y sale un PDF vertical para el móvil. */
+function ScriptStep({ plan, client }: { plan: ContentPlan; client: Client }) {
+  const { state, api, today } = useStore();
+  const [days, setDays] = useState('1');
+  const [notes, setNotes] = useState('');
+  const [busy, setBusy] = useState<'' | 'gen' | 'pdf'>('');
+  const [show, setShow] = useState(false);
+  const [redo, setRedo] = useState(false);
+  const hasPlan = plan.items.some((i) => i.concept);
+  const source = hasPlan ? cleanList(plan) : plan.draft ? cleanList(draftAsPlan(plan)) : undefined;
+  const script = plan.script;
+  const stale = !!script && !!source && !!script.sig && script.sig !== planSig(source);
+  const make = async () => {
+    if (!source) return;
+    setBusy('gen');
+    try {
+      const sc = await shootingScript(state, today, source, { days: Number(days), notes: notes.trim() || undefined });
+      api.patchPlan(plan.id, (p) => ({ ...p, script: { ...sc, sig: planSig(source) } }));
+      setShow(true);
+      setRedo(false);
+      toast(sc.added ? `Guion listo. Banano se había dejado ${sc.added} ${sc.added === 1 ? 'pieza' : 'piezas'}: Sunshine las ha añadido (bloque «Faltaba por colocar»).` : 'Guion de rodaje listo: están todas las piezas del plan. Descargadlo para tenerlo en el móvil.');
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy('');
+    }
+  };
+  const download = async () => {
+    if (!script || !source) return;
+    setBusy('pdf');
+    try {
+      await exportScriptPdf(script, source, client);
+    } catch (e) {
+      toast('No se ha podido generar el PDF: ' + (e as Error).message);
+    } finally {
+      setBusy('');
+    }
+  };
+  const form = (
+    <div className="form" style={{ marginTop: 4 }}>
+      <div className="row2">
+        <Field label="Días de grabación"><Seg value={days} onChange={setDays} options={[{ v: '1', l: '1 día' }, { v: '2', l: '2 días' }, { v: '3', l: '3 días' }]} /></Field>
+        <Field label="Notas para el guion (opcional)">
+          <textarea className="textarea" style={{ minHeight: 44 }} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="La modelo viene a las 11; el local abre a las 13…" />
+        </Field>
+      </div>
+      <div className="chips-row">
+        <button className="btn primary" disabled={!source || !!busy || !cloudEnabled} onClick={make}>{busy === 'gen' ? <Loader2 className="spin" /> : <Clapperboard />}{script ? 'Volver a hacer el guion' : 'Preparar el guion de rodaje'}</button>
+        {redo && <button className="btn ghost" onClick={() => setRedo(false)}>Cancelar</button>}
+        {!cloudEnabled && <span className="muted" style={{ fontSize: 12.5 }}>En la vista previa Banano no puede prepararlo.</span>}
+      </div>
+      {busy === 'gen' && <p className="note" style={{ margin: 0 }}><Loader2 className="spin" /> Banano está ordenando el rodaje… (unos segundos)</p>}
+    </div>
+  );
+  return (
+    <section className="card plan-step">
+      <StepHead n={4} title="Guion de rodaje" sub="Para el día de grabación: Banano ordena qué se graba primero y cómo (hacer, fotos, cortar…), con ideas de planos. Sale en PDF vertical para el móvil." done={!!script} />
+      {!source ? (
+        <p className="muted" style={{ margin: 0 }}>Primero generad el PDF del plan (paso 1).</p>
+      ) : !script || redo ? (
+        form
+      ) : (
+        <>
+          <div className="plan-doc-bar">
+            <Clapperboard />
+            <div className="grow">
+              <b>Guion de rodaje</b>
+              <small>{stamp(script.at)} · {script.days.length === 1 ? '1 día' : `${script.days.length} días`} · {script.days.reduce((s, d) => s + d.blocks.length, 0)} bloques{script.added ? ` · ${script.added} añadidas por Sunshine` : ' · todas las piezas colocadas'}</small>
+            </div>
+            <button className="btn sm" onClick={() => setShow((v) => !v)}><FileText />{show ? 'Ocultar' : 'Ver'}</button>
+            <button className="btn sm primary" disabled={!!busy} onClick={download}>{busy === 'pdf' ? <Loader2 className="spin" /> : <Download />}Descargar guion</button>
+          </div>
+          {stale && <p className="note warn" style={{ margin: '0 0 10px' }}>El plan ha cambiado desde que se hizo el guion. Si los cambios afectan al rodaje, volved a hacerlo.</p>}
+          {show && <ScriptPreview script={script} plan={source} client={client} />}
+          <div className="plan-step-foot">
+            <button className="btn ghost sm" onClick={() => setRedo(true)}><RefreshCw />Volver a hacer el guion</button>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 

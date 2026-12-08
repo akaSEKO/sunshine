@@ -20,6 +20,7 @@ import Finance from './pages/Finance';
 import PhotoEdit from './pages/PhotoEdit';
 import Plans, { PlanEditor } from './pages/Plans';
 import Creator from './pages/Creator';
+import IdeaBox from './pages/IdeaBox';
 import { Assistant } from './components/Assistant';
 import { PublisherHost } from './components/Publisher';
 import { RowMenuHost } from './components/RowMenu';
@@ -139,6 +140,7 @@ export default function App() {
       case 'planes': return <Plans />;
       case 'plan': return <PlanEditor id={route.id} />;
       case 'creador': return <Creator id={route.id} tool={route.tool} />;
+      case 'caja': return <IdeaBox clientId={route.id} />;
       case 'ajustes': return <Settings />;
       default: return <Home />;
     }

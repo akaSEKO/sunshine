@@ -1,3 +1,4 @@
+import IdeaBox from './IdeaBox';
 import { useRef, useState } from 'react';
 import { ArrowLeft, CalendarCheck, ChevronLeft, ChevronRight, ImagePlus, Plus, Trash2 } from 'lucide-react';
 import { CanvaButtons, openPublisher } from '../components/Publisher';
@@ -5,7 +6,7 @@ import { uid, useStore } from '../store/store';
 import type { Client, PostCard, Rule, Task } from '../domain/types';
 import { POST_STATES } from '../domain/types';
 import { addMonths, capitalize, fmtMonthYear, fmtShort, monthKey, weekdayName, fromISO, type ISODate } from '../domain/dates';
-import { ASSIGNEE_LABEL, isDone, pieceState } from '../domain/selectors';
+import { ASSIGNEE_LABEL, pieceState } from '../domain/selectors';
 import { manualCreationDate } from '../domain/engine';
 import { AssigneeSeg, DaysPicker, Field, Modal, Seg, SwatchPicker, toast } from '../components/ui';
 import { Media, uploadMedia } from '../lib/media';
@@ -54,7 +55,7 @@ export default function ClientDetail({ id }: { id: string }) {
       </div>
       {tab === 'resumen' && <Info client={client} />}
       {tab === 'feed' && <Feed client={client} />}
-      {tab === 'ideas' && <Ideas client={client} />}
+      {tab === 'ideas' && <IdeaBox clientId={client.id} embedded />}
       {tab === 'rodajes' && <ClientShoots client={client} />}
       {tab === 'reglas' && <Rules client={client} />}
       {tab === 'historico' && <History client={client} />}
@@ -321,45 +322,6 @@ function PostSheet({ id, client, onClose }: { id: string; client: Client; onClos
         </div>
       </div>
     </Modal>
-  );
-}
-
-// ---------- Ideas ----------
-function Ideas({ client }: { client: Client }) {
-  const { state, api, today } = useStore();
-  const [text, setText] = useState('');
-  const ideas = state.ideas.filter((i) => i.clientId === client.id);
-  const slots = Object.values(state.tasks)
-    .filter((t) => t.clientId === client.id && t.kind === 'post' && t.action === 'subir' && t.date >= today && !isDone(state, t))
-    .sort((a, b) => a.date.localeCompare(b.date));
-  return (
-    <section className="card">
-      <div className="card-h"><h2>Ideas</h2><span className="sub">Campañas, tendencias, referencias…</span></div>
-      <form className="flash-compose" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { api.addIdea(client.id, text.trim()); setText(''); } }}>
-        <textarea className="textarea" value={text} onChange={(e) => setText(e.target.value)} placeholder={`Nueva idea para ${client.name}`} />
-        <div><button className="btn primary" disabled={!text.trim()}>Guardar idea</button></div>
-      </form>
-      <div className="list" style={{ marginTop: 12 }}>
-        {ideas.length === 0 && <div className="empty">Todavía no hay ideas.</div>}
-        {ideas.map((i) => (
-          <div className="trow" key={i.id} style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
-            <div className="body" style={{ cursor: 'default' }}>
-              <div className="title" style={{ fontWeight: 500, whiteSpace: 'pre-line' }}>{i.text}</div>
-              {i.usedIn && state.tasks[i.usedIn] && <div className="meta"><span className="pill ok">En el post del {fmtShort(state.tasks[i.usedIn].date)}</span></div>}
-            </div>
-            <div style={{ display: 'flex', gap: 6 }}>
-              {!i.usedIn && slots.length > 0 && (
-                <select className="select" style={{ minHeight: 34, fontSize: 13, width: 'auto' }} value="" onChange={(e) => { if (e.target.value) { api.ideaToPost(i.id, e.target.value); toast('Idea pasada a la ficha del post'); } }} aria-label="Convertir en post">
-                  <option value="">Convertir en post…</option>
-                  {slots.map((s) => <option key={s.id} value={s.id}>{fmtShort(s.date)}</option>)}
-                </select>
-              )}
-              <button className="icon-btn ghost" aria-label="Eliminar idea" onClick={() => api.removeIdea(i.id)}><Trash2 /></button>
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }
 
