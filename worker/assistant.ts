@@ -19,7 +19,7 @@ export async function assistant(key: string | undefined, body: any): Promise<{ s
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({
       model: ASSISTANT_MODEL,
-      max_tokens: 1500,
+      max_tokens: body.force === 'propose_plan' ? 4000 : 1500,
       system: systemPrompt(ctx),
       tools: TOOLS,
       ...(typeof body.force === 'string' && TOOLS.some((t) => t.name === body.force) ? { tool_choice: { type: 'tool', name: body.force } } : {}),
