@@ -251,8 +251,8 @@ export function transferDraft(plan: ContentPlan, at = new Date().toISOString()):
   if (!d) return plan;
   return {
     ...plan,
-    items: d.items.map((it, i) => ({ ...it, color: plan.items[i]?.color, slot: plan.items[i]?.slot })),
-    stories: d.stories?.length ? d.stories.map((p, i) => ({ ...p, color: plan.stories?.[i]?.color, slot: plan.stories?.[i]?.slot })) : plan.stories,
+    items: d.items.map((it, i) => ({ ...it, color: it.color ?? plan.items[i]?.color, slot: plan.items[i]?.slot })),
+    stories: d.stories?.length ? d.stories.map((p, i) => ({ ...p, color: p.color ?? plan.stories?.[i]?.color, slot: plan.stories?.[i]?.slot })) : undefined,
     shootingIntro: d.shootingIntro,
     shootingList: [...d.shootingList],
     draft: { ...d, transferredAt: at },

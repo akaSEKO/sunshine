@@ -9,7 +9,7 @@ import { addMonths, capitalize, fmtShort } from '../domain/dates';
 import { quickPlan } from '../lib/assistant';
 import { cloudEnabled } from '../lib/supabase';
 import { missingTables } from '../store/cloud';
-import { exportPlanPdf, PlanPreview } from '../components/PlanDoc';
+import { exportPlanPdf, PlanDocEditor, PlanPreview, type DocEdit } from '../components/PlanDoc';
 import { ClientChip, Field, Modal, Seg, toast } from '../components/ui';
 import { go, href } from '../router';
 
@@ -183,6 +183,9 @@ export function PlanEditor({ id }: { id: string }) {
   const [count, setCount] = useState('');
   const [sCount, setSCount] = useState('');
   const [showPreview, setShowPreview] = useState(false);
+  const [editing, setEditing] = useState<'' | 'doc' | 'plan'>('');
+  const history = useRef<ContentPlan[]>([]);
+  const [undoN, setUndoN] = useState(0);
   const started = useRef(false);
   const planRef = useRef<HTMLElement>(null);
 
@@ -199,7 +202,15 @@ export function PlanEditor({ id }: { id: string }) {
         current: withChange && d ? { items: d.items, stories: d.stories, shootingIntro: d.shootingIntro, shootingList: d.shootingList } : undefined,
         change: withChange,
       });
-      api.patchPlan(plan.id, (p) => ({ ...p, count: n, storyCount: sn || undefined, draft: { items: r.items, stories: r.stories, shootingIntro: r.shootingIntro, shootingList: r.shootingList, at: new Date().toISOString() } }));
+      const keep = withChange && d;
+      api.patchPlan(plan.id, (p) => ({
+        ...p, count: n, storyCount: sn || undefined,
+        draft: {
+          items: keep ? r.items.map((it, i) => ({ ...it, color: it.color ?? d.items[i]?.color })) : r.items,
+          stories: keep && r.stories ? r.stories.map((x, i) => ({ ...x, color: x.color ?? d.stories?.[i]?.color })) : r.stories,
+          shootingIntro: r.shootingIntro, shootingList: r.shootingList, at: new Date().toISOString(),
+        },
+      }));
       setChange('');
       toast(withChange ? 'Banano: ¡hecho! Revisad el PDF otra vez.' : 'Banano: ¡PDF generado! ¿Qué os parece?');
     } catch (e) {
@@ -221,6 +232,33 @@ export function PlanEditor({ id }: { id: string }) {
   if (!plan || !client) return <section className="card"><p>Este plan no existe. <a href="#planes">Volver a los planes</a></p></section>;
 
   const up = (p: Partial<ContentPlan>) => api.upsertPlan({ ...plan, ...p });
+  /** Guarda el estado anterior para poder deshacer los cambios hechos en el documento. */
+  const remember = () => {
+    history.current = [...history.current.slice(-59), plan];
+    setUndoN(history.current.length);
+  };
+  const undo = () => {
+    const prev = history.current.pop();
+    setUndoN(history.current.length);
+    if (prev) api.upsertPlan(prev);
+  };
+  /** Editar el documento de Banano (los textos fijos y el color principal se guardan en el plan). */
+  const upDoc: DocEdit['up'] = (fn) => {
+    remember();
+    api.patchPlan(plan.id, (p) => {
+      if (!p.draft) return p;
+      const nx = fn(cleanList(draftAsPlan(p)));
+      return { ...p, look: nx.look, draft: { ...p.draft, items: nx.items, stories: nx.stories?.length ? nx.stories : undefined, shootingIntro: nx.shootingIntro ?? '', shootingList: nx.shootingList ?? [] } };
+    });
+  };
+  /** Editar el plan de contenido (lo que va al calendario) sobre su documento. */
+  const upPlan: DocEdit['up'] = (fn) => {
+    remember();
+    api.patchPlan(plan.id, (p) => {
+      const nx = fn(cleanList(p));
+      return { ...p, look: nx.look, items: nx.items, stories: nx.stories?.length ? nx.stories : undefined, shootingIntro: nx.shootingIntro, shootingList: nx.shootingList };
+    });
+  };
   const setItem = (i: number, p: Partial<PlanItem>) => up({ items: plan.items.map((it, k) => (k === i ? { ...it, ...p } : it)) });
   const move = (i: number, d: -1 | 1) => {
     const j = i + d;
@@ -306,7 +344,7 @@ export function PlanEditor({ id }: { id: string }) {
 
       {/* 1 · Documento */}
       <section className="card plan-step">
-        <StepHead n={1} title="Documento" sub="Banano genera el PDF. Si no os gusta, lo quitáis con la X; si casi, le pedís el cambio." done={transferred} />
+        <StepHead n={1} title="Documento" sub="Banano genera el PDF. Con «Editar» cambiáis cualquier texto, color o página tocándolo; para cambios grandes, se lo pedís a Banano." done={transferred} />
         {!draft && busy !== 'gen' && (
           <div className="form">
             <div className="row2">
@@ -337,10 +375,15 @@ export function PlanEditor({ id }: { id: string }) {
                 <b>PDF generado</b>
                 <small>{stamp(draft.at)}{transferred ? ` · traspasado al plan el ${stamp(draft.transferredAt!)}` : ''}</small>
               </div>
+              <button className={`btn sm${editing === 'doc' ? ' primary' : ''}`} disabled={!!busy} onClick={() => setEditing((v) => (v === 'doc' ? '' : 'doc'))}><PenLine />{editing === 'doc' ? 'Editando' : 'Editar'}</button>
               <button className="btn sm" disabled={!!busy} onClick={() => download('doc')}>{busy === 'pdf-doc' ? <Loader2 className="spin" /> : <Download />}Descargar</button>
               <button className="icon-btn ghost" aria-label="Descartar este PDF" title="Descartar" disabled={!!busy} onClick={discard}><X /></button>
             </div>
-            <PlanPreview plan={cleanList(withDays(state, draftAsPlan(plan)))} client={client} />
+            {editing === 'doc' ? (
+              <PlanDocEditor plan={cleanList(withDays(state, draftAsPlan(plan)))} client={client} up={upDoc} onUndo={undo} canUndo={undoN > 0} onDone={() => setEditing('')} />
+            ) : (
+              <PlanPreview plan={cleanList(withDays(state, draftAsPlan(plan)))} client={client} />
+            )}
             <ol className="plan-doc-list">
               {draft.items.map((it, i) => <li key={i}><b>{it.format}</b> · {it.concept}<small>{it.pillar}</small></li>)}
             </ol>
@@ -470,10 +513,16 @@ export function PlanEditor({ id }: { id: string }) {
               </div>
             </div>
             <div className="plan-step-foot">
-              <button className="btn ghost sm" onClick={() => setShowPreview((v) => !v)}><FileText />{showPreview ? 'Ocultar cómo queda' : 'Ver cómo queda'}</button>
+              <button className="btn ghost sm" onClick={() => { setShowPreview((v) => !v); setEditing(''); }}><FileText />{showPreview && editing !== 'plan' ? 'Ocultar cómo queda' : 'Ver cómo queda'}</button>
+              <button className={`btn sm${editing === 'plan' ? ' primary' : ''}`} onClick={() => { setEditing((v) => (v === 'plan' ? '' : 'plan')); setShowPreview(false); }}><PenLine />{editing === 'plan' ? 'Editando el documento' : 'Editar en el documento'}</button>
               <button className="btn sm" disabled={!!busy || !hasPlan} onClick={() => download('plan')}>{busy === 'pdf-plan' ? <Loader2 className="spin" /> : <Download />}PDF del plan</button>
             </div>
-            {showPreview && <div style={{ marginTop: 12 }}><PlanPreview plan={cleanList(withDays(state, plan))} client={client} /></div>}
+            {showPreview && editing !== 'plan' && <div style={{ marginTop: 12 }}><PlanPreview plan={cleanList(withDays(state, plan))} client={client} /></div>}
+            {editing === 'plan' && (
+              <div style={{ marginTop: 12 }}>
+                <PlanDocEditor plan={cleanList(withDays(state, plan))} client={client} up={upPlan} onUndo={undo} canUndo={undoN > 0} onDone={() => setEditing('')} />
+              </div>
+            )}
           </>
         )}
       </section>

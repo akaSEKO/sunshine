@@ -220,9 +220,18 @@ export interface ContentPlan {
   count?: number;
   /** Packs de historias que se piden a Banano (0 o sin poner: sin feed de historias) */
   storyCount?: number;
+  /** Retoques del documento hechos a mano: textos fijos (títulos, rótulos…) y color principal */
+  look?: PlanLook;
   createdAt: string;
   createdBy: UserId;
   approvedAt?: string;
+}
+
+export interface PlanLook {
+  /** Textos fijos cambiados (clave → texto; «{n}» es el número de piezas) */
+  texts?: Record<string, string>;
+  /** Color principal del documento (si no, el de la marca) */
+  main?: string;
 }
 
 export interface PlanDraft {
