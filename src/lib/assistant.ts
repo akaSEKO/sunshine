@@ -48,31 +48,41 @@ export async function callAssistant(messages: Msg[], ctx: AssistantContext, forc
 
 export interface PlanProposal {
   items: import('../domain/types').PlanItem[];
+  stories?: import('../domain/types').StoryPack[];
   shootingIntro: string;
   shootingList: string[];
 }
 
 /** Propone (o revisa) el plan de contenido de una marca para un mes. */
-export async function quickPlan(state: AppState, today: ISODate, opts: { clientId: string; month: string; count: number; hints?: string; current?: PlanProposal; change?: string }) {
+export async function quickPlan(state: AppState, today: ISODate, opts: { clientId: string; month: string; count: number; stories?: number; hints?: string; current?: PlanProposal; change?: string }) {
   const c = state.clients.find((x) => x.id === opts.clientId);
   const mesNum = Number(opts.month.slice(5, 7)) - 1;
   const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const prev = state.plans
     .filter((p) => p.clientId === opts.clientId && p.month < opts.month)
     .sort((a, b) => b.month.localeCompare(a.month))[0];
-  let ask = `Plan de contenido de ${meses[mesNum]} ${opts.month.slice(0, 4)} para ${c?.name} (id ${opts.clientId}, mes ${opts.month}). ${opts.count} piezas para el feed.`;
+  let ask = `Plan de contenido de ${meses[mesNum]} ${opts.month.slice(0, 4)} para ${c?.name} (id ${opts.clientId}, mes ${opts.month}). ${opts.count} piezas para el feed, cada una con «cómo lo haremos» en pasos.`;
+  if (opts.stories) ask += `\nAdemás, feed de historias: ${opts.stories} packs de historias elaboradas (unos 3 por semana, en orden de publicación). Cada pack son 1-4 historias (vídeos, fotos, textos o encuestas) que se suben el mismo día y cuentan algo juntas; que no repitan las ideas del feed.`;
+  else ask += '\nSin feed de historias.';
   if (opts.hints) ask += `\nPistas del cliente y nuestras: ${opts.hints}`;
   ask += `\nEjemplo real de cómo escribimos los planes (imita el estilo, el tono hacia el cliente y el nivel de detalle; NO copies las ideas${opts.clientId === PLAN_EXAMPLE.clientId ? ', que además ya se usaron en diciembre' : ''}):\n${PLAN_EXAMPLE.items.map((i, k) => `${k + 1}. ${i.format} · ${i.concept} · ${i.pillar} · ${i.description}`).join('\n')}\nNecesidades: ${PLAN_EXAMPLE.shootingIntro}\nLista: ${PLAN_EXAMPLE.shootingList.join(', ')}`;
   const prevItems = prev ? (prev.items.some((i) => i.concept) ? prev.items : prev.draft?.items ?? []) : [];
   if (prevItems.length) ask += `\nEl mes anterior ya se hizo (no repetir): ${prevItems.map((i) => `${i.format}: ${i.concept}`).join(' · ')}`;
   if (opts.current) {
-    ask += `\nBorrador actual:\n${opts.current.items.map((i, k) => `${k + 1}. ${i.format} · ${i.concept} · ${i.pillar} · ${i.description}`).join('\n')}\nNecesidades: ${opts.current.shootingIntro}\nLista: ${opts.current.shootingList.join(', ')}`;
-    ask += `\nCambios que piden: ${opts.change || 'mejóralo'}. Devuelve el plan completo con los cambios aplicados y deja exactamente igual lo que no piden cambiar. Si dan un texto entre comillas o dicen «exactamente», úsalo literal, sin reescribirlo. Las piezas se numeran en orden de publicación (la 1 es la primera).`;
+    ask += `\nBorrador actual:\n${opts.current.items.map((i, k) => `${k + 1}. ${i.format} · ${i.concept} · ${i.pillar} · ${i.description}${i.how ? ` · Cómo: ${i.how.replace(/\n/g, ' / ')}` : ''}`).join('\n')}`;
+    if (opts.current.stories?.length) ask += `\nHistorias actuales:\n${opts.current.stories.map((p, k) => `Pack ${k + 1}. ${p.concept} · ${p.pillar} · ${p.description} · ${p.pieces.map((x) => `${x.kind}: ${x.desc}`).join(' | ')}${p.how ? ` · Cómo: ${p.how.replace(/\n/g, ' / ')}` : ''}`).join('\n')}`;
+    ask += `\nNecesidades: ${opts.current.shootingIntro}\nLista: ${opts.current.shootingList.join(', ')}`;
+    ask += `\nCambios que piden: ${opts.change || 'mejóralo'}. Devuelve el plan completo con los cambios aplicados y deja exactamente igual lo que no piden cambiar. Si dan un texto entre comillas o dicen «exactamente», úsalo literal, sin reescribirlo. Las piezas se numeran en orden de publicación (la 1 es la primera); los packs de historias también («el pack 3»).`;
   }
   const r = await callAssistant([{ role: 'user', content: ask }], buildContext(state, today), 'propose_plan');
   const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
   if (!tu?.input?.items?.length) throw new Error('Banano no ha devuelto un plan. Prueba otra vez.');
-  return { items: tu.input.items, shootingIntro: tu.input.shootingIntro ?? '', shootingList: tu.input.shootingList ?? [] } as PlanProposal;
+  return {
+    items: tu.input.items,
+    stories: opts.stories ? (tu.input.stories ?? []).map((p: any) => ({ concept: p.concept ?? '', pillar: p.pillar ?? '', description: p.description ?? '', pieces: Array.isArray(p.pieces) ? p.pieces : [], how: p.how ?? '' })) : undefined,
+    shootingIntro: tu.input.shootingIntro ?? '',
+    shootingList: tu.input.shootingList ?? [],
+  } as PlanProposal;
 }
 
 /** Pide 3 copys directamente (sin conversación). */

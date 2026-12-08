@@ -228,17 +228,20 @@ export function Assistant({ onFlash }: { onFlash: () => void }) {
         const c = client(inp.clientId);
         if (!c || !/^\d{4}-\d{2}$/.test(inp.month ?? '') || !Array.isArray(inp.items)) return { result: 'Faltan la marca, el mes o las piezas.' };
         const prev = s.plans.find((p) => p.clientId === c.id && p.month === inp.month);
-        const items = inp.items.map((it: any) => ({ format: it.format ?? 'Reel', concept: it.concept ?? '', pillar: it.pillar ?? '', description: it.description ?? '' }));
-        const draft = { items, shootingIntro: inp.shootingIntro ?? '', shootingList: inp.shootingList ?? [], at: new Date().toISOString() };
+        const items = inp.items.map((it: any) => ({ format: it.format ?? 'Reel', concept: it.concept ?? '', pillar: it.pillar ?? '', description: it.description ?? '', how: it.how ?? '' }));
+        const stories = Array.isArray(inp.stories) && inp.stories.length
+          ? inp.stories.map((p: any) => ({ concept: p.concept ?? '', pillar: p.pillar ?? '', description: p.description ?? '', pieces: Array.isArray(p.pieces) ? p.pieces : [], how: p.how ?? '' }))
+          : undefined;
+        const draft = { items, stories, shootingIntro: inp.shootingIntro ?? '', shootingList: inp.shootingList ?? [], at: new Date().toISOString() };
         const id = prev?.id ?? `${c.id}:${inp.month}:${uid().slice(0, 4)}`;
-        if (prev) api.patchPlan(prev.id, (p) => ({ ...p, count: items.length, draft }));
+        if (prev) api.patchPlan(prev.id, (p) => ({ ...p, count: items.length, storyCount: stories?.length ?? p.storyCount, draft }));
         else
           api.upsertPlan({
-            id, clientId: c.id, month: inp.month, status: 'borrador', items: [], count: items.length, draft, shootingIntro: '', shootingList: [],
+            id, clientId: c.id, month: inp.month, status: 'borrador', items: [], count: items.length, storyCount: stories?.length, draft, shootingIntro: '', shootingList: [],
             createdAt: new Date().toISOString(), createdBy: me,
           });
         return {
-          result: `PDF generado (${items.length} piezas) y guardado en el plan. Diles que lo revisen ahí: si les gusta, «Traspasar al plan de contenido»; si no, que te pidan cambios.`,
+          result: `PDF generado (${items.length} piezas${stories ? ` y ${stories.length} packs de historias` : ''}) y guardado en el plan. Diles que lo revisen ahí: si les gusta, «Traspasar al plan de contenido»; si no, que te pidan cambios.`,
           card: { kind: 'results', items: [{ label: `PDF generado · ${c.name} · ${inp.month}`, sub: items.map((it: any, i: number) => `${i + 1}. ${it.format}: ${it.concept}`).join(' · ').slice(0, 220), go: { name: 'plan', id } }] },
         };
       }

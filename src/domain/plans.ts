@@ -1,5 +1,5 @@
 // Planes de contenido: fechas, colores por marca y paso al feed.
-import type { AppState, Client, ContentPlan, PlanFields, PlanItem, PostCard, Task } from './types';
+import type { AppState, Client, ContentPlan, PlanFields, PlanItem, PostCard, StoryPack, Task } from './types';
 import { monthName } from './dates';
 
 /** Fecha desde la que empieza el plan: la elegida o, si no, el día 1 del mes del plan. */
@@ -61,6 +61,21 @@ export function defaultColor(c: Client, n: number, total: number): string {
   return p[(r * 2 + col) % p.length];
 }
 export const itemColor = (c: Client, it: PlanItem, n: number, total: number) => it.color || defaultColor(c, n, total);
+/** Color de un pack de historias (cuadrícula de 4 columnas, de izquierda a derecha). */
+export function packColor(c: Client, p: { color?: string }, n: number): string {
+  if (p.color) return p.color;
+  const pal = planPalette(c);
+  const i = n - 1;
+  return pal[(Math.floor(i / 4) * 3 + (i % 4)) % pal.length];
+}
+/** «2 vídeos + 1 foto» */
+export function packSummary(pieces: { kind: string }[]): string {
+  const order = ['Vídeo', 'Foto', 'Texto', 'Encuesta'];
+  const plural: Record<string, string> = { Vídeo: 'vídeos', Foto: 'fotos', Texto: 'textos', Encuesta: 'encuestas' };
+  const n = new Map<string, number>();
+  pieces.forEach((p) => n.set(p.kind, (n.get(p.kind) ?? 0) + 1));
+  return order.filter((k) => n.get(k)).map((k) => `${n.get(k)} ${n.get(k) === 1 ? k.toLowerCase() : plural[k]}`).join(' + ');
+}
 
 /** ¿El texto de este color se lee bien sobre blanco? Si no, se oscurece un poco. */
 export function readable(hex: string): string {
@@ -72,31 +87,32 @@ export function readable(hex: string): string {
 
 const FIELDS = ['title', 'format', 'pillar', 'idea'] as const;
 
-/** Posts del calendario (tareas «subir post») de la marca en el periodo del plan, por fecha. */
 /** Posts de la marca desde el inicio del plan (sin límite de mes: el plan ocupa los N siguientes). */
-export function planSlotsAll(state: AppState, plan: ContentPlan): Task[] {
+export function planSlotsAll(state: AppState, plan: ContentPlan, kind: 'post' | 'story' = 'post'): Task[] {
   const from = planStart(plan);
-  const manual = new Set(plan.items.map((i) => i.slot).filter(Boolean) as string[]);
+  const list: { slot?: string }[] = kind === 'post' ? plan.items : plan.stories ?? [];
+  const manual = new Set(list.map((i) => i.slot).filter(Boolean) as string[]);
   return Object.values(state.tasks)
-    .filter((t) => t.clientId === plan.clientId && t.kind === 'post' && t.action === 'subir' && t.status !== 'omitida' && (t.date >= from || manual.has(t.id)))
+    .filter((t) => t.clientId === plan.clientId && t.kind === kind && t.action === 'subir' && t.status !== 'omitida' && (t.date >= from || manual.has(t.id)))
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
-    .slice(0, plan.items.length + 10);
+    .slice(0, list.length + 10);
 }
 
 /**
- * Qué post del calendario le toca a cada pieza: primero las elegidas a mano;
+ * Qué post (o historia) del calendario le toca a cada pieza: primero las elegidas a mano;
  * el resto, por orden, en los huecos libres desde «Empezar desde».
- * Nunca usa un post que ya tenga otro plan.
+ * Nunca usa uno que ya tenga otro plan.
  */
-export function planAssignment(state: AppState, plan: ContentPlan): (Task | undefined)[] {
-  const all = planSlotsAll(state, plan);
+export function planAssignment(state: AppState, plan: ContentPlan, kind: 'post' | 'story' = 'post'): (Task | undefined)[] {
+  const list: { slot?: string }[] = kind === 'post' ? plan.items : plan.stories ?? [];
+  const all = planSlotsAll(state, plan, kind);
   const takenByOther = (t: Task) => {
     const fp = state.posts[t.id]?.fromPlan;
     return !!fp && fp.planId !== plan.id;
   };
   const free = all.filter((t) => !takenByOther(t));
   const used = new Set<string>();
-  const out: (Task | undefined)[] = plan.items.map((it) => {
+  const out: (Task | undefined)[] = list.map((it) => {
     const t = it.slot ? free.find((x) => x.id === it.slot) : undefined;
     if (t && !used.has(t.id)) {
       used.add(t.id);
@@ -106,19 +122,48 @@ export function planAssignment(state: AppState, plan: ContentPlan): (Task | unde
   });
   const queue = free.filter((t) => t.date >= planStart(plan) && !used.has(t.id));
   return out.map((t, i) => {
-    if (t || plan.items[i].slot) return t; // elegida a mano (si ya no existe, se queda sin colocar)
+    if (t || list[i].slot) return t; // elegida a mano (si ya no existe, se queda sin colocar)
     const next = queue.shift();
     if (next) used.add(next.id);
     return next;
   });
 }
 
-const fieldsOf = (it: PlanItem): PlanFields => ({
-  title: it.concept,
-  format: it.format === 'Reel' ? 'Reel' : it.format === 'Estático' ? 'Estático' : 'Carrusel',
-  pillar: it.pillar,
-  idea: it.description,
-});
+const WD = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+/** «Lun 4» para una fecha ISO. */
+export const dayLabel = (iso: string) => `${WD[new Date(iso + 'T12:00:00').getDay()]} ${Number(iso.slice(8, 10))}`;
+
+/** El plan con el día de cada pack (según las historias del calendario que le tocan), para el PDF. */
+export function withDays(state: AppState, plan: ContentPlan): ContentPlan {
+  if (!plan.stories?.length) return plan;
+  const a = planAssignment(state, plan, 'story');
+  return { ...plan, stories: plan.stories.map((p, i) => ({ ...p, day: a[i] ? dayLabel(a[i]!.date) : p.day })) };
+}
+
+const stepsOf = (how?: string) => (how ?? '').split(/\n+/).map((x) => x.replace(/^\s*(\d+[.)]|[-•])\s*/, '').trim()).filter(Boolean);
+
+const fieldsOf = (it: PlanItem): PlanFields => {
+  const st = stepsOf(it.how);
+  return {
+    title: it.concept,
+    format: it.format === 'Reel' ? 'Reel' : it.format === 'Estático' ? 'Estático' : 'Carrusel',
+    pillar: it.pillar,
+    idea: st.length ? `${it.description}\n\nCómo lo haremos:\n${st.map((x, i) => `${i + 1}. ${x}`).join('\n')}` : it.description,
+  };
+};
+const packFields = (p: StoryPack): PlanFields => {
+  const st = stepsOf(p.how);
+  return {
+    title: p.concept,
+    format: '',
+    pillar: p.pillar,
+    idea: [
+      p.description,
+      p.pieces.length ? `Historias (${packSummary(p.pieces)}):\n${p.pieces.map((x, i) => `${i + 1}. ${x.kind}: ${x.desc}`).join('\n')}` : '',
+      st.length ? `Cómo lo haremos:\n${st.map((x, i) => `${i + 1}. ${x}`).join('\n')}` : '',
+    ].filter(Boolean).join('\n\n'),
+  };
+};
 
 /** Quita de una ficha lo que escribió el plan, sin tocar lo que se haya cambiado a mano después. */
 function restore(card: PostCard): PostCard {
@@ -134,19 +179,22 @@ function restore(card: PostCard): PostCard {
  * Lleva el plan al feed (idempotente): rellena las fichas asignadas, actualiza las que cambian
  * y devuelve a su estado anterior las que ya no le tocan. Lo editado a mano en la ficha se respeta.
  */
-export function syncPlanToFeed(state: AppState, plan: ContentPlan): { posts: Record<string, PostCard>; placed: number; unplaced: number } {
+export function syncPlanToFeed(state: AppState, plan: ContentPlan): { posts: Record<string, PostCard>; placed: number; unplaced: number; storiesPlaced: number; storiesUnplaced: number } {
   const posts = { ...state.posts };
-  const assign = plan.status === 'aprobado' ? planAssignment(state, plan) : plan.items.map(() => undefined);
-  const target = new Map<string, number>();
-  assign.forEach((t, i) => t && target.set(t.id, i));
+  const on = plan.status === 'aprobado';
+  const assign = on ? planAssignment(state, plan) : [];
+  const sAssign = on ? planAssignment(state, plan, 'story') : [];
+  const target = new Map<string, { i: number; story: boolean }>();
+  assign.forEach((t, i) => t && target.set(t.id, { i, story: false }));
+  sAssign.forEach((t, i) => t && target.set(t.id, { i, story: true }));
   // 1) soltar las fichas de este plan que ya no le tocan
   for (const [id, card] of Object.entries(posts)) {
     if (card.fromPlan?.planId === plan.id && !target.has(id)) posts[id] = restore(card);
   }
   // 2) escribir las que sí
-  for (const [id, i] of target) {
+  for (const [id, { i, story }] of target) {
     const cur = posts[id] ?? { id, state: 'Idea' as const };
-    const want = fieldsOf(plan.items[i]);
+    const want = story ? packFields(plan.stories![i]) : fieldsOf(plan.items[i]);
     const fp = cur.fromPlan?.planId === plan.id ? cur.fromPlan : undefined;
     const prev: PlanFields = fp ? fp.prev : { title: cur.title, format: cur.format, pillar: cur.pillar, idea: cur.idea };
     const next: PostCard = { ...cur };
@@ -154,13 +202,14 @@ export function syncPlanToFeed(state: AppState, plan: ContentPlan): { posts: Rec
       const manual = fp && (cur[f] ?? '') !== (fp.wrote[f] ?? ''); // cambiado a mano en la ficha
       if (!manual) (next as any)[f] = want[f];
     }
-    next.fromPlan = { planId: plan.id, idx: i, prev, wrote: want };
+    next.fromPlan = { planId: plan.id, idx: i, prev, wrote: want, ...(story ? { story: true } : {}) };
     // Sin cambios reales: conservar el mismo objeto (así no se reenvía a la nube)
     const same = FIELDS.every((f) => (next[f] ?? '') === (cur[f] ?? '')) && JSON.stringify(next.fromPlan) === JSON.stringify(cur.fromPlan);
     posts[id] = same ? cur : next;
   }
-  const placed = target.size;
-  return { posts, placed, unplaced: plan.items.length - placed };
+  const placed = assign.filter(Boolean).length;
+  const sPlaced = sAssign.filter(Boolean).length;
+  return { posts, placed, unplaced: plan.items.length - placed, storiesPlaced: sPlaced, storiesUnplaced: (plan.stories?.length ?? 0) - sPlaced };
 }
 
 /** Deshace todo lo que el plan escribió en el feed. */
@@ -172,8 +221,8 @@ export function unsyncPlan(state: AppState, planId: string): Record<string, Post
 
 /** Nombre que se ve en la tarea: «Reel · Soplamos las velas» si la ficha tiene título. */
 export function pieceTitle(state: AppState, t: Task): string {
-  const card = t.kind === 'post' ? state.posts[t.id] : undefined;
-  if (card?.title) return `${card.format || 'Post'} · ${card.title}`;
+  const card = t.kind === 'post' || t.kind === 'story' ? state.posts[t.id] : undefined;
+  if (card?.title) return t.kind === 'story' ? `Historia · ${card.title}` : `${card.format || 'Post'} · ${card.title}`;
   return t.title;
 }
 
@@ -193,7 +242,7 @@ export function resyncPlans(state: AppState): AppState {
 export function draftAsPlan(plan: ContentPlan): ContentPlan {
   const d = plan.draft;
   if (!d) return plan;
-  return { ...plan, items: d.items, shootingIntro: d.shootingIntro, shootingList: d.shootingList.filter((x) => x.trim()) };
+  return { ...plan, items: d.items, stories: d.stories, shootingIntro: d.shootingIntro, shootingList: d.shootingList.filter((x) => x.trim()) };
 }
 
 /** Copia el documento al plan de contenido editable (conserva colores y fechas elegidas por posición). */
@@ -203,6 +252,7 @@ export function transferDraft(plan: ContentPlan, at = new Date().toISOString()):
   return {
     ...plan,
     items: d.items.map((it, i) => ({ ...it, color: plan.items[i]?.color, slot: plan.items[i]?.slot })),
+    stories: d.stories?.length ? d.stories.map((p, i) => ({ ...p, color: plan.stories?.[i]?.color, slot: plan.stories?.[i]?.slot })) : plan.stories,
     shootingIntro: d.shootingIntro,
     shootingList: [...d.shootingList],
     draft: { ...d, transferredAt: at },

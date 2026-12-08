@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { CalendarCheck, Trash2 } from 'lucide-react';
+import { CalendarCheck, FileText, Trash2 } from 'lucide-react';
 import { CanvaButtons, openPublisher } from './Publisher';
-import { pieceTitle } from '../domain/plans';
+import { pieceTitle, withDays } from '../domain/plans';
+import { PlanSheetPage, planPageIndex } from './PlanDoc';
+import type { AppState, Client } from '../domain/types';
 import type { Assignee, Rule, Task, TaskKind } from '../domain/types';
 import { uid, useStore } from '../store/store';
 import { isBatch, isPiece, itemsOf, kindLabel, pieceState } from '../domain/selectors';
@@ -105,6 +107,7 @@ function TaskDetail({ id, onClose }: { id: string; onClose: () => void }) {
             {pieceState(t) === 'omitida' && <p className="note" style={{ margin: '10px 0 0' }}>Quitada con la ✕: no cuenta como fallo.</p>}
           </div>
         )}
+        {isPiece(t) && client && <FromPlan state={state} taskId={t.id} client={client} onClose={onClose} />}
         {!isPiece(t) && t.action === 'crear' && itemsOf(state, t).length === 1 && (
           <div className="chips-row">
             <button className="btn sm" onClick={() => openPublisher({ taskId: itemsOf(state, t)[0].id })}><CalendarCheck />Programar en Metricool</button>
@@ -272,5 +275,33 @@ export function NewTaskSheet({ onClose, date, clientId }: { onClose: () => void;
         </Field>
       </div>
     </Modal>
+  );
+}
+
+/** Si la pieza viene de un plan de contenido: su texto y el botón para ver su hoja del PDF. */
+function FromPlan({ state, taskId, client, onClose }: { state: AppState; taskId: string; client: Client; onClose: () => void }) {
+  const [show, setShow] = useState(false);
+  const card = state.posts[taskId];
+  const fp = card?.fromPlan;
+  const plan = fp ? state.plans.find((p) => p.id === fp.planId) : undefined;
+  if (!card || !fp || !plan) return null;
+  const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  return (
+    <div className="card plan-from">
+      <div className="plan-from-h">
+        <small>Plan de contenido de {meses[Number(plan.month.slice(5, 7)) - 1]} · {fp.story ? `pack ${fp.idx + 1}` : `publicación ${fp.idx + 1}`}</small>
+        <b>{card.title}</b>
+      </div>
+      {card.idea && <p className="plan-from-t">{card.idea}</p>}
+      <div className="chips-row">
+        <button className="btn sm primary" onClick={() => setShow((v) => !v)}><FileText />{show ? 'Ocultar la hoja' : 'Ver la hoja del plan'}</button>
+        <button className="btn sm ghost" onClick={() => { onClose(); go({ name: 'plan', id: plan.id }); }}>Abrir el plan</button>
+      </div>
+      {show && (
+        <div style={{ marginTop: 12 }}>
+          <PlanSheetPage plan={withDays(state, plan)} client={client} page={planPageIndex(plan, fp.idx, fp.story)} />
+        </div>
+      )}
+    </div>
   );
 }

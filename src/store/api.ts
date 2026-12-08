@@ -295,13 +295,13 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
       }),
     removePlan: (id: string) => set((s) => ({ ...s, posts: unsyncPlan(s, id), plans: s.plans.filter((d) => d.id !== id) })),
     approvePlan: (id: string) => {
-      let result = { placed: 0, unplaced: 0 };
+      let result = { placed: 0, unplaced: 0, storiesPlaced: 0, storiesUnplaced: 0 };
       set((s) => {
         const plan = s.plans.find((p) => p.id === id);
         if (!plan) return s;
         const approved: ContentPlan = { ...plan, status: 'aprobado', approvedAt: now() };
         const r = syncPlanToFeed(s, approved);
-        result = { placed: r.placed, unplaced: r.unplaced };
+        result = { placed: r.placed, unplaced: r.unplaced, storiesPlaced: r.storiesPlaced, storiesUnplaced: r.storiesUnplaced };
         return { ...s, posts: r.posts, plans: s.plans.map((p) => (p.id === id ? approved : p)) };
       });
       return result;

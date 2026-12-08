@@ -3,8 +3,8 @@ import {
   ArrowDown, ArrowLeft, ArrowUp, CalendarCheck, CalendarDays, ChevronDown, Download, FileText, Loader2, PenLine, Plus, RefreshCw, Sparkles, Trash2, Undo2, X,
 } from 'lucide-react';
 import { uid, useStore } from '../store/store';
-import type { Client, ContentPlan, PlanItem } from '../domain/types';
-import { draftAsPlan, itemColor, monthUpper, planAssignment, planImgRefs, planMain, planPalette, planSlotsAll, planStart, transferDraft } from '../domain/plans';
+import type { Client, ContentPlan, PlanItem, StoryPack, StoryPiece } from '../domain/types';
+import { dayLabel, draftAsPlan, itemColor, monthUpper, packColor, packSummary, planAssignment, planImgRefs, planMain, planPalette, planSlotsAll, planStart, transferDraft, withDays } from '../domain/plans';
 import { addMonths, capitalize, fmtShort } from '../domain/dates';
 import { quickPlan } from '../lib/assistant';
 import { cloudEnabled } from '../lib/supabase';
@@ -14,6 +14,9 @@ import { ClientChip, Field, Modal, Seg, toast } from '../components/ui';
 import { go, href } from '../router';
 
 const FORMATS: PlanItem['format'][] = ['Reel', 'Carrusel', 'Carrusel mixto', 'Estático'];
+const KINDS: StoryPiece['kind'][] = ['Vídeo', 'Foto', 'Texto', 'Encuesta'];
+const STORY_OPTS = [{ v: '0', l: 'Sin historias' }, { v: '8', l: '8' }, { v: '12', l: '12' }, { v: '16', l: '16' }];
+const blankPack = (): StoryPack => ({ concept: '', pillar: '', description: '', pieces: [{ kind: 'Vídeo', desc: '' }, { kind: 'Foto', desc: '' }], how: '' });
 const AUTO_KEY = 'sunshine.plan.auto';
 
 const monthLabel = (m: string) => `${capitalize(monthUpper(m).toLowerCase())} ${m.slice(0, 4)}`;
@@ -88,6 +91,8 @@ function NewPlan({ onClose, clientId }: { onClose: () => void; clientId?: string
   const [cid, setCid] = useState(clientId ?? clients[0]?.id ?? '');
   const [month, setMonth] = useState(addMonths(`${today.slice(0, 7)}-01`, 1).slice(0, 7));
   const [count, setCount] = useState('9');
+  const lastStories = (id: string) => [...state.plans].filter((p) => p.clientId === id).sort((a, b) => b.month.localeCompare(a.month))[0]?.storyCount ?? 0;
+  const [sCount, setSCount] = useState(String(lastStories(clientId ?? clients[0]?.id ?? '') || '0'));
   const [hints, setHints] = useState('');
   const [start, setStart] = useState('');
   const startDefault = month === today.slice(0, 7) ? today : `${month}-01`;
@@ -95,7 +100,7 @@ function NewPlan({ onClose, clientId }: { onClose: () => void; clientId?: string
   const create = (auto: boolean) => {
     if (exists) return go({ name: 'plan', id: exists.id });
     const plan: ContentPlan = {
-      id: `${cid}:${month}:${uid().slice(0, 4)}`, clientId: cid, month, status: 'borrador', items: [], count: Number(count), hints: hints.trim() || undefined,
+      id: `${cid}:${month}:${uid().slice(0, 4)}`, clientId: cid, month, status: 'borrador', items: [], count: Number(count), storyCount: Number(sCount) || undefined, hints: hints.trim() || undefined,
       shootingIntro: '', shootingList: [], createdAt: new Date().toISOString(), createdBy: state.currentUser,
       startFrom: start || startDefault,
     };
@@ -122,13 +127,17 @@ function NewPlan({ onClose, clientId }: { onClose: () => void; clientId?: string
       <div className="form">
         <div className="row2">
           <Field label="Marca">
-            <select className="select" value={cid} onChange={(e) => setCid(e.target.value)}>
+            <select className="select" value={cid} onChange={(e) => { setCid(e.target.value); setSCount(String(lastStories(e.target.value) || '0')); }}>
               {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </Field>
           <Field label="Mes"><input className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></Field>
         </div>
         <Field label="Publicaciones del feed"><Seg value={count} onChange={setCount} options={[{ v: '6', l: '6' }, { v: '9', l: '9' }, { v: '12', l: '12' }]} /></Field>
+        <Field label="Feed de historias (packs elaborados)">
+          <Seg value={sCount} onChange={setSCount} options={STORY_OPTS} />
+        </Field>
+        <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>12 packs son 3 a la semana. Para historias sencillas de cada día (como las de Sabor a Colombia), «Sin historias».</p>
         <Field label="Pistas para Banano (opcional)">
           <textarea className="textarea" value={hints} onChange={(e) => setHints(e.target.value)} placeholder="Ej.: nos han pedido un reel de Navidad con gorro; queremos dar protagonismo a los desayunos…" />
         </Field>
@@ -172,6 +181,7 @@ export function PlanEditor({ id }: { id: string }) {
   const [busy, setBusy] = useState<'' | 'gen' | 'change' | 'pdf-doc' | 'pdf-plan'>('');
   const [change, setChange] = useState('');
   const [count, setCount] = useState('');
+  const [sCount, setSCount] = useState('');
   const [showPreview, setShowPreview] = useState(false);
   const started = useRef(false);
   const planRef = useRef<HTMLElement>(null);
@@ -183,12 +193,13 @@ export function PlanEditor({ id }: { id: string }) {
     try {
       const d = plan.draft;
       const n = Number(count) || d?.items.length || plan.count || plan.items.length || 9;
+      const sn = sCount !== '' ? Number(sCount) : withChange && d ? d.stories?.length ?? 0 : plan.storyCount ?? plan.stories?.length ?? 0;
       const r = await quickPlan(state, today, {
-        clientId: plan.clientId, month: plan.month, count: n, hints: plan.hints,
-        current: withChange && d ? { items: d.items, shootingIntro: d.shootingIntro, shootingList: d.shootingList } : undefined,
+        clientId: plan.clientId, month: plan.month, count: n, stories: sn, hints: plan.hints,
+        current: withChange && d ? { items: d.items, stories: d.stories, shootingIntro: d.shootingIntro, shootingList: d.shootingList } : undefined,
         change: withChange,
       });
-      api.patchPlan(plan.id, (p) => ({ ...p, count: n, draft: { items: r.items, shootingIntro: r.shootingIntro, shootingList: r.shootingList, at: new Date().toISOString() } }));
+      api.patchPlan(plan.id, (p) => ({ ...p, count: n, storyCount: sn || undefined, draft: { items: r.items, stories: r.stories, shootingIntro: r.shootingIntro, shootingList: r.shootingList, at: new Date().toISOString() } }));
       setChange('');
       toast(withChange ? 'Banano: ¡hecho! Revisad el PDF otra vez.' : 'Banano: ¡PDF generado! ¿Qué os parece?');
     } catch (e) {
@@ -221,7 +232,7 @@ export function PlanEditor({ id }: { id: string }) {
   const download = async (which: 'doc' | 'plan') => {
     setBusy(which === 'doc' ? 'pdf-doc' : 'pdf-plan');
     try {
-      await exportPlanPdf(cleanList(which === 'doc' ? draftAsPlan(plan) : plan), client);
+      await exportPlanPdf(cleanList(withDays(state, which === 'doc' ? draftAsPlan(plan) : plan)), client);
     } catch (e) {
       toast('No se ha podido generar el PDF: ' + (e as Error).message);
     } finally {
@@ -245,7 +256,9 @@ export function PlanEditor({ id }: { id: string }) {
   };
   const exportCal = () => {
     const r = api.approvePlan(plan.id);
-    toast(`Exportado: ${r.placed} posts de ${client.name} ya tienen su pieza${r.unplaced ? `; ${r.unplaced} sin post todavía (se colocarán solas cuando el calendario llegue)` : ''}.`, () => api.unapprovePlan(plan.id));
+    const st = plan.stories?.length ? ` y ${r.storiesPlaced} historias su pack` : '';
+    const pend = r.unplaced + r.storiesUnplaced;
+    toast(`Exportado: ${r.placed} posts de ${client.name} ya tienen su pieza${st}${pend ? `; ${pend} sin hueco todavía (se colocarán solas cuando el calendario llegue)` : ''}.`, () => api.unapprovePlan(plan.id));
   };
 
   const draft = plan.draft;
@@ -254,7 +267,19 @@ export function PlanEditor({ id }: { id: string }) {
   const slots = planSlotsAll(state, plan).filter((t) => !state.posts[t.id]?.fromPlan || state.posts[t.id]!.fromPlan!.planId === plan.id);
   const assign = planAssignment(state, plan);
   const dates = assign.filter(Boolean).map((t) => t!.date).sort();
-  const unplaced = assign.filter((t) => !t).length;
+  const sSlots = planSlotsAll(state, plan, 'story').filter((t) => !state.posts[t.id]?.fromPlan || state.posts[t.id]!.fromPlan!.planId === plan.id);
+  const sAssign = planAssignment(state, plan, 'story');
+  const sDates = sAssign.filter(Boolean).map((t) => t!.date).sort();
+  const unplaced = assign.filter((t) => !t).length + sAssign.filter((t) => !t).length;
+  const packs = plan.stories ?? [];
+  const setPack = (i: number, p: Partial<StoryPack>) => up({ stories: packs.map((x, k) => (k === i ? { ...x, ...p } : x)) });
+  const movePack = (i: number, d: -1 | 1) => {
+    const j = i + d;
+    if (j < 0 || j >= packs.length) return;
+    const st = [...packs];
+    [st[i], st[j]] = [st[j], st[i]];
+    up({ stories: st });
+  };
   const noTemplate = !planImgRefs(client).logo || !planImgRefs(client).parrilla;
   const st = stage(plan);
   const aiOff = !!busy || !cloudEnabled;
@@ -285,9 +310,14 @@ export function PlanEditor({ id }: { id: string }) {
         {!draft && busy !== 'gen' && (
           <div className="form">
             <div className="row2">
-              <Field label="Publicaciones">
-                <Seg value={count || String(plan.count ?? (plan.items.length || 9))} onChange={setCount} options={[{ v: '6', l: '6' }, { v: '9', l: '9' }, { v: '12', l: '12' }]} />
-              </Field>
+              <div className="form" style={{ gap: 10 }}>
+                <Field label="Publicaciones">
+                  <Seg value={count || String(plan.count ?? (plan.items.length || 9))} onChange={setCount} options={[{ v: '6', l: '6' }, { v: '9', l: '9' }, { v: '12', l: '12' }]} />
+                </Field>
+                <Field label="Feed de historias">
+                  <Seg value={sCount || String(plan.storyCount ?? 0)} onChange={setSCount} options={STORY_OPTS} />
+                </Field>
+              </div>
               <Field label="Pistas para Banano (opcional)">
                 <textarea className="textarea" style={{ minHeight: 44 }} value={plan.hints ?? ''} onChange={(e) => up({ hints: e.target.value || undefined })} placeholder="Navidad, desayunos, una chica que pose…" />
               </Field>
@@ -310,10 +340,18 @@ export function PlanEditor({ id }: { id: string }) {
               <button className="btn sm" disabled={!!busy} onClick={() => download('doc')}>{busy === 'pdf-doc' ? <Loader2 className="spin" /> : <Download />}Descargar</button>
               <button className="icon-btn ghost" aria-label="Descartar este PDF" title="Descartar" disabled={!!busy} onClick={discard}><X /></button>
             </div>
-            <PlanPreview plan={cleanList(draftAsPlan(plan))} client={client} />
+            <PlanPreview plan={cleanList(withDays(state, draftAsPlan(plan)))} client={client} />
             <ol className="plan-doc-list">
               {draft.items.map((it, i) => <li key={i}><b>{it.format}</b> · {it.concept}<small>{it.pillar}</small></li>)}
             </ol>
+            {!!draft.stories?.length && (
+              <>
+                <p className="plan-doc-sub">Feed de historias</p>
+                <ol className="plan-doc-list">
+                  {draft.stories.map((p, i) => <li key={i}><b>Pack {i + 1}</b> · {p.concept}<small>{packSummary(p.pieces)}</small></li>)}
+                </ol>
+              </>
+            )}
             <form className="plan-change" onSubmit={(e) => { e.preventDefault(); if (change.trim()) void generate(change.trim()); }}>
               <input className="input" value={change} onChange={(e) => setChange(e.target.value)} placeholder="Pide un cambio: «cámbiame la 1 por una que diga exactamente…»" disabled={aiOff} />
               <button className="btn" disabled={aiOff || !change.trim()}>{busy === 'change' ? <Loader2 className="spin" /> : <Sparkles />}Cambiar</button>
@@ -362,10 +400,65 @@ export function PlanEditor({ id }: { id: string }) {
                       <input className="input" value={it.concept} onChange={(e) => setItem(i, { concept: e.target.value })} placeholder="Concepto (título)" />
                       <input className="input" value={it.pillar} onChange={(e) => setItem(i, { pillar: e.target.value })} placeholder="Pilar de contenido" />
                       <textarea className="textarea" style={{ minHeight: 64 }} value={it.description} onChange={(e) => setItem(i, { description: e.target.value })} placeholder="La idea: qué se graba y cómo" />
+                      <textarea className="textarea" style={{ minHeight: 80 }} value={it.how ?? ''} onChange={(e) => setItem(i, { how: e.target.value })} placeholder="Cómo lo haremos: un paso o plano por línea" />
                     </div>
                   ))}
                 </div>
                 <button className="btn sm" style={{ marginTop: 10 }} onClick={() => up({ items: [...plan.items, { format: 'Reel', concept: '', pillar: '', description: '' }] })}><Plus />Añadir pieza</button>
+
+                <h3 className="plan-sub-h">Feed de historias</h3>
+                {packs.length === 0 ? (
+                  <div className="plan-empty">
+                    <p>Sin feed de historias. Para marcas con historias elaboradas (p. ej. 3 packs a la semana).</p>
+                    <button className="btn sm" onClick={() => up({ stories: Array.from({ length: 12 }, blankPack) })}><Plus />Añadir 12 packs</button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="plan-items">
+                      {packs.map((pk, i) => (
+                        <div className="plan-item" key={i}>
+                          <div className="plan-item-h">
+                            <button className="plan-sq" style={{ background: packColor(client, pk, i + 1) }} title="Cambiar color" aria-label={`Color del pack ${i + 1}`}
+                              onClick={() => { const pal = planPalette(client); const cur = packColor(client, pk, i + 1); setPack(i, { color: pal[(pal.indexOf(cur) + 1) % pal.length] }); }}>{i + 1}</button>
+                            <span className="plan-pack-sum">{packSummary(pk.pieces) || 'Pack vacío'}</span>
+                            <select className={`select plan-when${sAssign[i] ? '' : ' none'}`} value={pk.slot ?? ''} onChange={(e) => setPack(i, { slot: e.target.value || undefined })} aria-label="Día de la historia">
+                              <option value="">{sAssign[i] && !pk.slot ? `Auto · ${dayLabel(sAssign[i]!.date)}` : 'Auto · sin historia'}</option>
+                              {sSlots.map((t) => {
+                                const other = sAssign.findIndex((x, k) => k !== i && x?.id === t.id);
+                                return <option key={t.id} value={t.id}>{dayLabel(t.date)} {fmtShort(t.date).replace(/^\S+\s/, '')}{other >= 0 ? ` (ahora es el ${other + 1})` : ''}</option>;
+                              })}
+                            </select>
+                            <span style={{ flex: 1 }} />
+                            <button className="icon-btn ghost sm" aria-label="Subir" onClick={() => movePack(i, -1)}><ArrowUp /></button>
+                            <button className="icon-btn ghost sm" aria-label="Bajar" onClick={() => movePack(i, 1)}><ArrowDown /></button>
+                            <button className="icon-btn ghost sm" aria-label="Quitar pack" onClick={() => up({ stories: packs.filter((_, k) => k !== i) })}><Trash2 /></button>
+                          </div>
+                          <input className="input" value={pk.concept} onChange={(e) => setPack(i, { concept: e.target.value })} placeholder="Título del pack" />
+                          <input className="input" value={pk.pillar} onChange={(e) => setPack(i, { pillar: e.target.value })} placeholder="Pilar de contenido" />
+                          <input className="input" value={pk.description} onChange={(e) => setPack(i, { description: e.target.value })} placeholder="Resumen del pack" />
+                          <div className="plan-pieces">
+                            {pk.pieces.map((x, j) => (
+                              <div className="plan-piece" key={j}>
+                                <span className="n">{j + 1}</span>
+                                <select className="select" value={x.kind} onChange={(e) => setPack(i, { pieces: pk.pieces.map((y, q) => (q === j ? { ...y, kind: e.target.value as StoryPiece['kind'] } : y)) })}>
+                                  {KINDS.map((k) => <option key={k}>{k}</option>)}
+                                </select>
+                                <input className="input" value={x.desc} onChange={(e) => setPack(i, { pieces: pk.pieces.map((y, q) => (q === j ? { ...y, desc: e.target.value } : y)) })} placeholder="Qué se ve en esta historia" />
+                                <button className="icon-btn ghost sm" aria-label="Quitar historia" onClick={() => setPack(i, { pieces: pk.pieces.filter((_, q) => q !== j) })}><X /></button>
+                              </div>
+                            ))}
+                            {pk.pieces.length < 5 && <button className="btn sm ghost" onClick={() => setPack(i, { pieces: [...pk.pieces, { kind: 'Vídeo', desc: '' }] })}><Plus />Añadir historia</button>}
+                          </div>
+                          <textarea className="textarea" style={{ minHeight: 60 }} value={pk.how ?? ''} onChange={(e) => setPack(i, { how: e.target.value })} placeholder="Cómo lo haremos: una indicación por línea" />
+                        </div>
+                      ))}
+                    </div>
+                    <div className="chips-row" style={{ marginTop: 10 }}>
+                      <button className="btn sm" onClick={() => up({ stories: [...packs, blankPack()] })}><Plus />Añadir pack</button>
+                      <button className="btn sm ghost" onClick={() => { const before = plan; up({ stories: undefined }); toast('Feed de historias quitado del plan.', () => api.upsertPlan(before)); }}><Trash2 />Quitar el feed de historias</button>
+                    </div>
+                  </>
+                )}
               </div>
               <div className="form">
                 <Field label="Necesidades de rodaje (texto para el cliente)">
@@ -380,7 +473,7 @@ export function PlanEditor({ id }: { id: string }) {
               <button className="btn ghost sm" onClick={() => setShowPreview((v) => !v)}><FileText />{showPreview ? 'Ocultar cómo queda' : 'Ver cómo queda'}</button>
               <button className="btn sm" disabled={!!busy || !hasPlan} onClick={() => download('plan')}>{busy === 'pdf-plan' ? <Loader2 className="spin" /> : <Download />}PDF del plan</button>
             </div>
-            {showPreview && <div style={{ marginTop: 12 }}><PlanPreview plan={cleanList(plan)} client={client} /></div>}
+            {showPreview && <div style={{ marginTop: 12 }}><PlanPreview plan={cleanList(withDays(state, plan))} client={client} /></div>}
           </>
         )}
       </section>
@@ -404,9 +497,10 @@ export function PlanEditor({ id }: { id: string }) {
             : !hasPlan
               ? 'Primero traspasad el PDF al plan de contenido (paso 2).'
               : dates.length
-                ? `Irá del ${fmtShort(dates[0])} al ${fmtShort(dates[dates.length - 1])}.`
+                ? `Irá del ${fmtShort(dates[0])} al ${fmtShort(dates[dates.length - 1])}.${sDates.length ? ` Las historias, del ${fmtShort(sDates[0])} al ${fmtShort(sDates[sDates.length - 1])}.` : ''}`
                 : 'Todavía no hay posts de la marca desde ese día.'}
-          {hasPlan && unplaced > 0 && ` ${unplaced} ${unplaced === 1 ? 'pieza no tiene' : 'piezas no tienen'} post todavía (el calendario se genera unas semanas por delante; se colocarán solas cuando existan).`}
+          {hasPlan && unplaced > 0 && ` ${unplaced} ${unplaced === 1 ? 'pieza no tiene' : 'piezas no tienen'} hueco todavía (el calendario se genera unas semanas por delante; se colocarán solas cuando existan).`}
+          {packs.length > 0 && sSlots.length === 0 && ` ${client.name} no tiene historias en el calendario: añádelas en Clientes → ${client.name} → Automatizaciones → «Regla de stories» (p. ej. lunes, miércoles y viernes) para que cada pack tenga su día.`}
         </p>
       </section>
     </>

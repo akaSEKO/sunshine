@@ -286,7 +286,7 @@ function SingleCreate({ it, t, done, showClient }: { it: Task; t: Task; done: bo
     <Swipe {...sw}>
       <div className={`trow${done ? ' is-done' : ''}${tint}`}>
         <div className="body" onClick={() => openTask(t.id)}>
-          <div className="title">{t.kind === 'story' ? `Crear ${it.title !== 'Story' ? it.title.toLowerCase() : 'story'}` : state.posts[it.id]?.title ? `Crear ${(state.posts[it.id].format || 'post').toLowerCase()} «${state.posts[it.id].title}»` : 'Crear post'} · se sube {fmtRelative(it.date, today)}</div>
+          <div className="title">{t.kind === 'story' ? (state.posts[it.id]?.title ? `Crear historia «${state.posts[it.id].title}»` : `Crear ${it.title !== 'Story' ? it.title.toLowerCase() : 'story'}`) : state.posts[it.id]?.title ? `Crear ${(state.posts[it.id].format || 'post').toLowerCase()} «${state.posts[it.id].title}»` : 'Crear post'} · se sube {fmtRelative(it.date, today)}</div>
           <Meta t={t} today={today} showClient={showClient} hideKind />
         </div>
         <RowActions t={it} />

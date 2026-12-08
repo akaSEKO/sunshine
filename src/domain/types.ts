@@ -145,7 +145,7 @@ export interface PostCard {
   showReelOnFeed?: boolean;
   scheduledAt?: string; // 'YYYY-MM-DDTHH:MM'
   /** Si esta ficha la ha rellenado un plan de contenido: qué había antes y qué escribió el plan */
-  fromPlan?: { planId: string; idx: number; prev: PlanFields; wrote: PlanFields };
+  fromPlan?: { planId: string; idx: number; prev: PlanFields; wrote: PlanFields; story?: boolean };
   metricool?: { at: string; by: UserId; ok: boolean; message?: string };
 }
 
@@ -175,8 +175,28 @@ export interface PlanItem {
   concept: string; // título corto
   pillar: string;
   description: string; // idea para el rodaje / la pieza
+  /** Cómo lo haremos: pasos o planos, uno por línea (página propia en el PDF) */
+  how?: string;
   color?: string;
   /** Post del calendario elegido a mano para esta pieza (id de la tarea «subir post») */
+  slot?: string;
+}
+
+/** Una historia dentro de un pack */
+export interface StoryPiece {
+  kind: 'Vídeo' | 'Foto' | 'Texto' | 'Encuesta';
+  desc: string;
+}
+/** Pack de historias (p. ej. el del lunes: 2 vídeos y una foto) */
+export interface StoryPack {
+  concept: string;
+  pillar: string;
+  description: string; // resumen para la lista
+  pieces: StoryPiece[];
+  how?: string;
+  /** Día orientativo (p. ej. «Lun 4») */
+  day?: string;
+  color?: string;
   slot?: string;
 }
 export interface ContentPlan {
@@ -190,10 +210,14 @@ export interface ContentPlan {
   startFrom?: string;
   shootingIntro?: string;
   shootingList?: string[];
+  /** Feed de historias (para marcas con historias elaboradas, p. ej. 3 packs a la semana) */
+  stories?: StoryPack[];
   /** Documento (PDF) que genera Banano. Se revisa aparte y, cuando gusta, se traspasa al plan. */
   draft?: PlanDraft;
   /** Publicaciones que se piden a Banano */
   count?: number;
+  /** Packs de historias que se piden a Banano (0 o sin poner: sin feed de historias) */
+  storyCount?: number;
   createdAt: string;
   createdBy: UserId;
   approvedAt?: string;
@@ -201,6 +225,7 @@ export interface ContentPlan {
 
 export interface PlanDraft {
   items: PlanItem[];
+  stories?: StoryPack[];
   shootingIntro: string;
   shootingList: string[];
   at: string;

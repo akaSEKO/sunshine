@@ -184,8 +184,31 @@ export const TOOLS: ToolDef[] = [
               concept: { type: 'string', description: 'título corto del post (máx. 60 caracteres)' },
               pillar: { type: 'string', description: 'pilar de contenido (Historia de marca, Producto, Cultura gastronómica, Conexión emocional, Humanización de marca, Experiencia de cliente, Interacción y captación…)' },
               description: { type: 'string', description: 'la idea concreta: qué se graba o fotografía y cómo (1-2 frases)' },
+              how: { type: 'string', description: 'cómo lo haremos: 3-5 pasos o planos concretos, uno por línea, realistas con el móvil' },
             },
-            required: ['format', 'concept', 'pillar', 'description'],
+            required: ['format', 'concept', 'pillar', 'description', 'how'],
+          },
+        },
+        stories: {
+          type: 'array', maxItems: 20,
+          description: 'feed de historias (solo si lo piden): packs de historias elaboradas, en orden de publicación (normalmente 3 por semana)',
+          items: {
+            type: 'object',
+            properties: {
+              concept: { type: 'string', description: 'título corto del pack (máx. 40 caracteres)' },
+              pillar: { type: 'string' },
+              description: { type: 'string', description: 'resumen del pack en una frase' },
+              pieces: {
+                type: 'array', minItems: 1, maxItems: 5,
+                items: {
+                  type: 'object',
+                  properties: { kind: { type: 'string', enum: ['Vídeo', 'Foto', 'Texto', 'Encuesta'] }, desc: { type: 'string', description: 'qué se ve en esa historia (1 frase)' } },
+                  required: ['kind', 'desc'],
+                },
+              },
+              how: { type: 'string', description: '1-3 indicaciones de cómo grabarlo, una por línea' },
+            },
+            required: ['concept', 'pillar', 'description', 'pieces'],
           },
         },
         shootingIntro: str('2 párrafos breves para el cliente explicando el enfoque del mes'),
