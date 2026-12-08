@@ -1,0 +1,210 @@
+// Planes de contenido: fechas, colores por marca y paso al feed.
+import type { AppState, Client, ContentPlan, PlanFields, PlanItem, PostCard, Task } from './types';
+import { monthName } from './dates';
+
+/** Fecha desde la que empieza el plan: la elegida o, si no, el día 1 del mes del plan. */
+export const planStart = (plan: Pick<ContentPlan, 'month' | 'startFrom'>) => plan.startFrom ?? `${plan.month}-01`;
+
+export const monthUpper = (month: string) => monthName(Number(month.slice(5, 7)) - 1).toUpperCase();
+
+const SWATCH_MAIN: Record<string, string> = {
+  peach: '#b4532f', mint: '#2f6b55', butter: '#a77a1f', pink: '#a3475f', lilac: '#5b4a8a', sky: '#2f5f8a', sand: '#7a6a55',
+};
+/** Plantillas de las marcas (de sus PDF de plan de contenido); se pueden cambiar en Ajustes. */
+const BRAND_DEFAULTS: Record<string, { main: string; palette: string[] }> = {
+  sabor: { main: '#7d1917', palette: ['#e8b85f', '#7d1a1a', '#3c4e6b', '#93aec6', '#b0563f', '#8b2316'] },
+  big: { main: '#1d5a2d', palette: ['#1d5a2d', '#d9a441', '#b4532f', '#7fa67c', '#2f3e2c'] },
+  cantons: { main: '#0f0f0f', palette: ['#8b1a1a', '#0f0f0f', '#c8622b', '#6e6259', '#c9a77c'] },
+  equilibri: { main: '#1b3848', palette: ['#1b3848', '#8fae9b', '#cdb48f', '#3f7b80', '#8eaac0'] },
+  sultan: { main: '#9e7210', palette: ['#9e7210', '#7a2430', '#e0a83a', '#2e5e5a', '#b0563f'] },
+  yokai: { main: '#2932d9', palette: ['#2932d9', '#111111', '#e04a3a', '#7d86f0', '#f1c84b', '#1c2287'] },
+};
+/** Marcas con logo y fotos de serie (carpeta public/plan/<marca>). */
+const BRAND_ASSETS = new Set(['sabor', 'big', 'cantons', 'equilibri', 'sultan', 'yokai']);
+
+export interface PlanImgRefs { logo?: string; parrilla?: string; rodaje1?: string; rodaje2?: string }
+/** Imágenes del plan: las subidas en Ajustes o, si no hay, las de serie de la marca. */
+export function planImgRefs(c: Client): PlanImgRefs {
+  const base = BRAND_ASSETS.has(c.id) ? `/plan/${c.id}/` : '';
+  return {
+    logo: c.planLogo ?? (base ? base + 'logo.png' : undefined),
+    parrilla: c.planPhotos?.parrilla ?? (base ? base + 'parrilla.jpg' : undefined),
+    rodaje1: c.planPhotos?.rodaje1 ?? (base ? base + 'rodaje1.jpg' : undefined),
+    rodaje2: c.planPhotos?.rodaje2 ?? (base ? base + 'rodaje2.jpg' : undefined),
+  };
+}
+
+function mix(hex: string, to: string, k: number) {
+  const a = hex.replace('#', '');
+  const b = to.replace('#', '');
+  const c = [0, 2, 4].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k));
+  return '#' + c.map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+export function planMain(c: Client): string {
+  return c.planColor || BRAND_DEFAULTS[c.id]?.main || SWATCH_MAIN[c.swatch] || '#7d1a1a';
+}
+export function planPalette(c: Client): string[] {
+  if (c.planPalette?.length) return c.planPalette;
+  if (BRAND_DEFAULTS[c.id]) return BRAND_DEFAULTS[c.id].palette;
+  const m = planMain(c);
+  return [m, '#d9a441', mix(m, '#000000', 0.3), '#3c4e6b', mix(m, '#ffffff', 0.35)];
+}
+
+/** Color por defecto de la pieza n (1 = abajo a la derecha), sin repetir con sus vecinas. */
+export function defaultColor(c: Client, n: number, total: number): string {
+  const p = planPalette(c);
+  const cols = 3;
+  const pos = total - n; // 0 = arriba a la izquierda
+  const r = Math.floor(pos / cols);
+  const col = pos % cols;
+  return p[(r * 2 + col) % p.length];
+}
+export const itemColor = (c: Client, it: PlanItem, n: number, total: number) => it.color || defaultColor(c, n, total);
+
+/** ¿El texto de este color se lee bien sobre blanco? Si no, se oscurece un poco. */
+export function readable(hex: string): string {
+  const h = hex.replace('#', '');
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum > 0.62 ? mix(hex, '#000000', 0.3) : hex;
+}
+
+const FIELDS = ['title', 'format', 'pillar', 'idea'] as const;
+
+/** Posts del calendario (tareas «subir post») de la marca en el periodo del plan, por fecha. */
+/** Posts de la marca desde el inicio del plan (sin límite de mes: el plan ocupa los N siguientes). */
+export function planSlotsAll(state: AppState, plan: ContentPlan): Task[] {
+  const from = planStart(plan);
+  const manual = new Set(plan.items.map((i) => i.slot).filter(Boolean) as string[]);
+  return Object.values(state.tasks)
+    .filter((t) => t.clientId === plan.clientId && t.kind === 'post' && t.action === 'subir' && t.status !== 'omitida' && (t.date >= from || manual.has(t.id)))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+    .slice(0, plan.items.length + 10);
+}
+
+/**
+ * Qué post del calendario le toca a cada pieza: primero las elegidas a mano;
+ * el resto, por orden, en los huecos libres desde «Empezar desde».
+ * Nunca usa un post que ya tenga otro plan.
+ */
+export function planAssignment(state: AppState, plan: ContentPlan): (Task | undefined)[] {
+  const all = planSlotsAll(state, plan);
+  const takenByOther = (t: Task) => {
+    const fp = state.posts[t.id]?.fromPlan;
+    return !!fp && fp.planId !== plan.id;
+  };
+  const free = all.filter((t) => !takenByOther(t));
+  const used = new Set<string>();
+  const out: (Task | undefined)[] = plan.items.map((it) => {
+    const t = it.slot ? free.find((x) => x.id === it.slot) : undefined;
+    if (t && !used.has(t.id)) {
+      used.add(t.id);
+      return t;
+    }
+    return undefined;
+  });
+  const queue = free.filter((t) => t.date >= planStart(plan) && !used.has(t.id));
+  return out.map((t, i) => {
+    if (t || plan.items[i].slot) return t; // elegida a mano (si ya no existe, se queda sin colocar)
+    const next = queue.shift();
+    if (next) used.add(next.id);
+    return next;
+  });
+}
+
+const fieldsOf = (it: PlanItem): PlanFields => ({
+  title: it.concept,
+  format: it.format === 'Reel' ? 'Reel' : it.format === 'Estático' ? 'Estático' : 'Carrusel',
+  pillar: it.pillar,
+  idea: it.description,
+});
+
+/** Quita de una ficha lo que escribió el plan, sin tocar lo que se haya cambiado a mano después. */
+function restore(card: PostCard): PostCard {
+  const fp = card.fromPlan;
+  if (!fp) return card;
+  const out: PostCard = { ...card };
+  for (const f of FIELDS) if ((card[f] ?? '') === (fp.wrote[f] ?? '')) (out as any)[f] = fp.prev[f];
+  delete out.fromPlan;
+  return out;
+}
+
+/**
+ * Lleva el plan al feed (idempotente): rellena las fichas asignadas, actualiza las que cambian
+ * y devuelve a su estado anterior las que ya no le tocan. Lo editado a mano en la ficha se respeta.
+ */
+export function syncPlanToFeed(state: AppState, plan: ContentPlan): { posts: Record<string, PostCard>; placed: number; unplaced: number } {
+  const posts = { ...state.posts };
+  const assign = plan.status === 'aprobado' ? planAssignment(state, plan) : plan.items.map(() => undefined);
+  const target = new Map<string, number>();
+  assign.forEach((t, i) => t && target.set(t.id, i));
+  // 1) soltar las fichas de este plan que ya no le tocan
+  for (const [id, card] of Object.entries(posts)) {
+    if (card.fromPlan?.planId === plan.id && !target.has(id)) posts[id] = restore(card);
+  }
+  // 2) escribir las que sí
+  for (const [id, i] of target) {
+    const cur = posts[id] ?? { id, state: 'Idea' as const };
+    const want = fieldsOf(plan.items[i]);
+    const fp = cur.fromPlan?.planId === plan.id ? cur.fromPlan : undefined;
+    const prev: PlanFields = fp ? fp.prev : { title: cur.title, format: cur.format, pillar: cur.pillar, idea: cur.idea };
+    const next: PostCard = { ...cur };
+    for (const f of FIELDS) {
+      const manual = fp && (cur[f] ?? '') !== (fp.wrote[f] ?? ''); // cambiado a mano en la ficha
+      if (!manual) (next as any)[f] = want[f];
+    }
+    next.fromPlan = { planId: plan.id, idx: i, prev, wrote: want };
+    // Sin cambios reales: conservar el mismo objeto (así no se reenvía a la nube)
+    const same = FIELDS.every((f) => (next[f] ?? '') === (cur[f] ?? '')) && JSON.stringify(next.fromPlan) === JSON.stringify(cur.fromPlan);
+    posts[id] = same ? cur : next;
+  }
+  const placed = target.size;
+  return { posts, placed, unplaced: plan.items.length - placed };
+}
+
+/** Deshace todo lo que el plan escribió en el feed. */
+export function unsyncPlan(state: AppState, planId: string): Record<string, PostCard> {
+  const posts = { ...state.posts };
+  for (const [id, card] of Object.entries(posts)) if (card.fromPlan?.planId === planId) posts[id] = restore(card);
+  return posts;
+}
+
+/** Nombre que se ve en la tarea: «Reel · Soplamos las velas» si la ficha tiene título. */
+export function pieceTitle(state: AppState, t: Task): string {
+  const card = t.kind === 'post' ? state.posts[t.id] : undefined;
+  if (card?.title) return `${card.format || 'Post'} · ${card.title}`;
+  return t.title;
+}
+
+/** Vuelve a colocar los planes aprobados (p. ej. cuando el calendario ya tiene posts nuevos). */
+export function resyncPlans(state: AppState): AppState {
+  let s = state;
+  for (const p of state.plans) {
+    if (p.status !== 'aprobado') continue;
+    const posts = syncPlanToFeed(s, p).posts;
+    const changed = Object.keys(posts).some((k) => posts[k] !== s.posts[k]) || Object.keys(s.posts).length !== Object.keys(posts).length;
+    if (changed) s = { ...s, posts };
+  }
+  return s;
+}
+
+/** El documento generado visto como un plan (para la vista previa y el PDF). */
+export function draftAsPlan(plan: ContentPlan): ContentPlan {
+  const d = plan.draft;
+  if (!d) return plan;
+  return { ...plan, items: d.items, shootingIntro: d.shootingIntro, shootingList: d.shootingList.filter((x) => x.trim()) };
+}
+
+/** Copia el documento al plan de contenido editable (conserva colores y fechas elegidas por posición). */
+export function transferDraft(plan: ContentPlan, at = new Date().toISOString()): ContentPlan {
+  const d = plan.draft;
+  if (!d) return plan;
+  return {
+    ...plan,
+    items: d.items.map((it, i) => ({ ...it, color: plan.items[i]?.color, slot: plan.items[i]?.slot })),
+    shootingIntro: d.shootingIntro,
+    shootingList: [...d.shootingList],
+    draft: { ...d, transferredAt: at },
+  };
+}

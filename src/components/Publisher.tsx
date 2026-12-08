@@ -8,6 +8,7 @@ import { apiFetch } from '../lib/notify';
 import { cloudEnabled } from '../lib/supabase';
 import { marksOf, toggleMark } from '../lib/marks';
 import { quickCopies, quickHashtags } from '../lib/assistant';
+import { plannerUrl } from '../lib/metricool';
 import { addDays, fmtShort } from '../domain/dates';
 
 export type PubType = 'POST' | 'REEL' | 'STORY';
@@ -273,7 +274,7 @@ function Publisher({ opts, onClose }: { opts: PublisherOpts; onClose: (ok: boole
     }
   };
 
-  const mcUrl = client?.metricoolBlogId ? `https://app.metricool.com/evolution/web?blogId=${encodeURIComponent(client.metricoolBlogId)}` : 'https://app.metricool.com/';
+  const mcUrl = plannerUrl(client);
 
   // Memoria del ayudante: el copy de la marca se guarda en cuanto se usa
   const rememberCopy = () => {
@@ -357,7 +358,7 @@ function Publisher({ opts, onClose }: { opts: PublisherOpts; onClose: (ok: boole
           </div>
           {manual && (
             <p className="note" style={{ margin: 0 }}>
-              Prepara aquí el copy y los hashtags. Al pulsar el botón se copian y se abre Metricool{client?.metricoolBlogId ? ` en la marca ${client.name}` : ''}: pega, sube el archivo y programa. Al volver, márcalo como Programado.
+              Prepara aquí el copy y los hashtags. Al pulsar el botón se copian y se abre el planificador de Metricool{client?.metricoolBlogId ? ` de ${client.name}` : ' (elige la marca allí: aún no tiene su número en Ajustes)'}: pulsa «Crear publicación», pega, sube el archivo y programa. Al volver, márcalo como Programado.
             </p>
           )}
           {!manual && client && !client.metricoolBlogId && (

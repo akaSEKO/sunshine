@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { AppState, ThemePref, UserId } from '../domain/types';
 import { seedState } from '../domain/seed';
 import { migrateRules, syncTasks } from '../domain/engine';
+import { migrateClients } from '../lib/metricool';
+import { resyncPlans } from '../domain/plans';
 import { todayISO, type ISODate } from '../domain/dates';
 import { supabase } from '../lib/supabase';
 import { CloudSync, type SyncStatus } from './cloud';
@@ -20,7 +22,7 @@ function load(): AppState {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw) as AppState;
-      if (s && s.version === 1) return { ...s, notes: s.notes ?? [], personal: s.personal ?? [], finance: s.finance ?? [], rules: migrateRules(s.rules) };
+      if (s && s.version === 1) return { ...s, notes: s.notes ?? [], personal: s.personal ?? [], finance: s.finance ?? [], plans: s.plans ?? [], rules: migrateRules(s.rules), clients: migrateClients(s.clients) };
     }
   } catch {
     /* sin almacenamiento: se trabaja en memoria */
@@ -66,7 +68,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>(() => {
     if (cloud) return { ...seedState(), clients: [], rules: [], projects: [], holidays: [], theme: readTheme() };
     const s = load();
-    return { ...s, tasks: syncTasks(s) };
+    return resyncPlans({ ...s, tasks: syncTasks(s) });
   });
   const ref = useRef(state);
   const [today, setToday] = useState(todayISO());
@@ -170,7 +172,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       const raw = localStorage.getItem(CACHE);
       const cached = raw ? (JSON.parse(raw) as { uid: string; state: AppState }) : null;
-      if (cached?.uid === uid && cached.state?.version === 1) commit({ ...cached.state, notes: cached.state.notes ?? [], personal: cached.state.personal ?? [], finance: cached.state.finance ?? [], theme: readTheme() });
+      if (cached?.uid === uid && cached.state?.version === 1) commit({ ...cached.state, notes: cached.state.notes ?? [], personal: cached.state.personal ?? [], finance: cached.state.finance ?? [], plans: cached.state.plans ?? [], theme: readTheme() });
     } catch {
       /* sin caché */
     }
@@ -187,8 +189,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const base: AppState = { ...seedState(), currentUser: member.name as UserId, theme: readTheme() };
       const raw = await eng.load(base, seedState());
       if (cancelled) return;
-      const loaded = { ...raw, rules: migrateRules(raw.rules) };
-      const withTasks = { ...loaded, tasks: syncTasks(loaded) };
+      const loaded = { ...raw, rules: migrateRules(raw.rules), clients: migrateClients(raw.clients) };
+      const withTasks = resyncPlans({ ...loaded, tasks: syncTasks(loaded) });
       commit(withTasks);
       engine.current = eng;
       setReadOnly(false);
@@ -234,7 +236,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const t = todayISO();
       if (t !== today) {
         setToday(t);
-        if (!roRef.current) set((s) => ({ ...s, tasks: syncTasks(s, t) }));
+        if (!roRef.current) set((s) => resyncPlans({ ...s, tasks: syncTasks(s, t) }));
       }
     }, 60000);
     return () => clearInterval(i);

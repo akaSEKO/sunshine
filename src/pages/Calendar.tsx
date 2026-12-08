@@ -43,6 +43,8 @@ function evClass(state: AppState, t: Task) {
 
 function evLabel(state: AppState, t: Task) {
   const c = state.clients.find((x) => x.id === t.clientId);
+  const card = t.kind === 'post' ? state.posts[t.id] : undefined;
+  if (isPiece(t) && card?.title) return { b: `${card.format || 'Post'} · ${c?.name ?? ''}`, s: card.title };
   if (isPiece(t)) return { b: `${t.kind === 'story' ? 'Story' : 'Post'} · ${c?.name ?? ''}`, s: t.title !== 'Story' && t.title !== 'Post' ? t.title.replace(/^Story · /, '') : t.time ? `${t.timeMode === 'antes' ? 'antes' : ''} ${t.time}` : '' };
   if (isBatch(t)) {
     const p = batchProgress(state, t);

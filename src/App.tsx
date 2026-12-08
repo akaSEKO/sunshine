@@ -1,10 +1,7 @@
-import { useEffect, useState } from 'react';
-import {
-  BookHeart, CalendarDays, Clapperboard, Euro, FolderKanban, Headphones, Home as HomeIcon, LayoutGrid, ListChecks, Menu, Settings as SettingsIcon, Users, Zap,
-} from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from './store/store';
-import { href, useRoute, type Route } from './router';
-import { Modal, SunMark, ToastHost } from './components/ui';
+import { useRoute, type Route } from './router';
+import { ToastHost } from './components/ui';
 import { TaskSheetHost } from './components/TaskSheet';
 import { FlashSheet } from './components/Flash';
 import Home from './pages/Home';
@@ -20,27 +17,17 @@ import Login from './pages/Login';
 import Journal from './pages/Journal';
 import Focus from './pages/Focus';
 import Finance from './pages/Finance';
+import PhotoEdit from './pages/PhotoEdit';
+import Plans, { PlanEditor } from './pages/Plans';
 import { Assistant } from './components/Assistant';
 import { PublisherHost } from './components/Publisher';
-import { forUser, isDone, isPiece, overdue, pieceState } from './domain/selectors';
+import { RowMenuHost } from './components/RowMenu';
+import { AppMenu, GlassNav, Hub, Splash, tabIndex, Wordmark } from './components/Shell';
+import { forUser, isDone, isPiece, pieceState } from './domain/selectors';
 import { openTask } from './components/tasks';
 import { setBadge } from './lib/push';
-
-const NAV: { r: Route; label: string; icon: typeof HomeIcon }[] = [
-  { r: { name: 'inicio' }, label: 'Inicio', icon: HomeIcon },
-  { r: { name: 'journal' }, label: 'Journal', icon: BookHeart },
-  { r: { name: 'calendario' }, label: 'Calendario', icon: CalendarDays },
-  { r: { name: 'tareas', user: 'jenni' }, label: 'Tareas de Jenni', icon: ListChecks },
-  { r: { name: 'tareas', user: 'sergio' }, label: 'Tareas de Sergio', icon: ListChecks },
-  { r: { name: 'foco' }, label: 'Modo foco', icon: Headphones },
-  { r: { name: 'clientes' }, label: 'Clientes', icon: Users },
-  { r: { name: 'rodajes' }, label: 'Rodajes y reuniones', icon: Clapperboard },
-  { r: { name: 'proyectos' }, label: 'Proyectos', icon: FolderKanban },
-  { r: { name: 'cobros' }, label: 'Cobros y gastos', icon: Euro },
-  { r: { name: 'ideas' }, label: 'Ideas Flash', icon: Zap },
-  { r: { name: 'ajustes' }, label: 'Ajustes', icon: SettingsIcon },
-];
-const nav = (name: string, user?: string) => NAV.find((n) => n.r.name === name && (!user || (n.r as any).user === user))!;
+import { anim, SOFT } from './lib/motion';
+import { ui } from './lib/uisound';
 
 function useTheme() {
   const { state } = useStore();
@@ -49,7 +36,7 @@ function useTheme() {
     const apply = () => {
       const dark = state.theme === 'dark' || (state.theme === 'system' && mq.matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#111110' : '#f2f1ee'));
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#0f0f0f' : '#ffffff'));
     };
     apply();
     mq.addEventListener('change', apply);
@@ -57,15 +44,17 @@ function useTheme() {
   }, [state.theme]);
 }
 
-function same(a: Route, b: Route) {
-  return href(a) === href(b) || (a.name === 'cliente' && b.name === 'clientes');
-}
+const pageKey = (r: Route) => (r.name === 'tareas' ? `tareas-${r.user}` : r.name === 'cliente' || r.name === 'plan' ? `${r.name}-${r.id}` : r.name);
 
 export default function App() {
-  const { state, api, today, mode, auth, sync } = useStore();
+  const { state, today, mode, auth, sync } = useStore();
   const route = useRoute();
   const [flash, setFlash] = useState(false);
-  const [more, setMore] = useState(false);
+  const [menu, setMenu] = useState(false);
+  // Arranque en frío: carga (siempre) → botones de acceso → app. Si se vuelve con la app abierta, sigue donde estaba.
+  const [boot, setBoot] = useState<'splash' | 'hub' | 'app'>('splash');
+  const [hubFirst, setHubFirst] = useState(true);
+  const skipHub = useRef(route.name === 'tarea');
   useTheme();
 
   // Al tocar una notificación: #tarea-<id> abre esa tarea sobre el inicio
@@ -84,10 +73,44 @@ export default function App() {
     setBadge(n);
   }, [state, today, mode]);
 
-  const mineToday = (u: 'jenni' | 'sergio') =>
-    Object.values(state.tasks).filter((t) => t.date === today && (t.assignee === u || t.assignee === 'ambos') && !isDone(state, t)).length;
-  const lateCount = overdue(state, today).length;
-  const inbox = state.flash.filter((f) => !f.archived && !f.clientId).length;
+  // Al iniciar sesión, también se entra por los botones de acceso
+  const wasOut = useRef(false);
+  useEffect(() => {
+    if (auth === 'fuera' || auth === 'recuperar' || auth === 'sin-alta') wasOut.current = true;
+    if (auth === 'dentro' && wasOut.current && boot === 'app') {
+      wasOut.current = false;
+      setBoot('hub');
+    }
+  }, [auth, boot]);
+
+  // Tocar «sunshine» (o «Ver los botones de acceso») vuelve a los botones de acceso
+  useEffect(() => {
+    const show = () => {
+      setHubFirst(false);
+      setBoot('hub');
+    };
+    window.addEventListener('sunshine:hub', show);
+    return () => window.removeEventListener('sunshine:hub', show);
+  }, []);
+
+  // Cambio de página con movimiento (en la dirección de la pestaña)
+  const mainRef = useRef<HTMLElement>(null);
+  const prevRoute = useRef(route);
+  useLayoutEffect(() => {
+    const a = prevRoute.current;
+    prevRoute.current = route;
+    if (pageKey(a) === pageKey(route)) return;
+    const i = tabIndex(a, state.currentUser);
+    const j = tabIndex(route, state.currentUser);
+    const dx = i >= 0 && j >= 0 ? (j > i ? 44 : -44) : 0;
+    window.scrollTo({ top: 0 });
+    anim(mainRef.current, [{ opacity: 0, translate: `${dx}px ${dx ? 0 : 18}px` }, { opacity: 1, translate: '0 0' }], SOFT);
+  }, [route, state.currentUser]);
+
+  const ready = mode !== 'nube' || (auth !== 'comprobando' && !(auth === 'dentro' && sync === 'cargando'));
+  const splashDone = useCallback(() => {
+    setBoot(skipHub.current || (mode === 'nube' && auth !== 'dentro') ? 'app' : 'hub');
+  }, [mode, auth]);
 
   const page = (() => {
     switch (route.name) {
@@ -101,129 +124,59 @@ export default function App() {
       case 'rodajes': return <Shoots />;
       case 'proyectos': return <Projects />;
       case 'ideas': return <Flash />;
+      case 'fotos': return <PhotoEdit />;
+      case 'planes': return <Plans />;
+      case 'plan': return <PlanEditor id={route.id} />;
       case 'ajustes': return <Settings />;
       default: return <Home />;
     }
   })();
 
-  const count = (r: Route) =>
-    r.name === 'tareas' ? mineToday(r.user) : r.name === 'ideas' ? inbox : r.name === 'inicio' ? lateCount : 0;
-
-  const tabs: { r: Route; label: string; icon: typeof HomeIcon }[] = [
-    nav('inicio'), nav('journal'), { ...nav('calendario'), label: 'Agenda' }, { r: { name: 'tareas', user: state.currentUser }, label: 'Tareas', icon: ListChecks },
-    { ...nav('foco'), label: 'Foco' }, nav('clientes'),
-  ];
-  const moreActive = ['rodajes', 'proyectos', 'ideas', 'ajustes', 'cobros'].includes(route.name) || (route.name === 'tareas' && route.user !== state.currentUser);
-
   const SyncDot = () =>
-    mode === 'nube' ? (
+    mode === 'nube' && sync !== 'sincronizado' ? (
       <span className={`sync ${sync}`} title="Estado de la sincronización">
         <i />
-        {sync === 'sincronizado' ? 'Al día' : sync === 'guardando' ? 'Guardando…' : sync === 'cargando' ? 'Cargando…' : sync === 'sin-conexion' ? 'Sin conexión' : 'Reintentando…'}
+        {sync === 'guardando' ? 'Guardando…' : sync === 'cargando' ? 'Cargando…' : sync === 'sin-conexion' ? 'Sin conexión' : 'Reintentando…'}
       </span>
     ) : null;
 
-  const UserSwitch = () => mode === 'nube' ? (
-    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-      <SyncDot />
-      <a href="#ajustes" className={`avatar ${state.currentUser}`} title={state.currentUser === 'jenni' ? 'Jenni' : 'Sergio'} style={{ textDecoration: 'none' }}>
-        {state.currentUser === 'jenni' ? 'J' : 'S'}
-      </a>
-    </div>
-  ) : (
-    <div style={{ display: 'flex', gap: 4 }} role="group" aria-label="Quién eres">
-      {(['jenni', 'sergio'] as const).map((u) => (
-        <button key={u} className={`avatar ${u}`} aria-pressed={state.currentUser === u} title={u === 'jenni' ? 'Jenni' : 'Sergio'} onClick={() => api.setUser(u)}>
-          {u === 'jenni' ? 'J' : 'S'}
-        </button>
-      ))}
-    </div>
-  );
+  const splash = boot === 'splash' && <Splash ready={ready} onDone={splashDone} />;
 
   if (mode === 'nube' && auth !== 'dentro')
     return (
       <>
         <Login />
+        {splash}
         <ToastHost />
       </>
     );
 
   return (
     <div className={`app${route.name === 'foco' ? ' in-focus' : ''}`}>
-      <aside className="side">
-        <a className="brand" href="#inicio">
-          <SunMark />
-          <b>Sunshine</b>
-        </a>
-        {NAV.map((n) => {
-          const Icon = n.icon;
-          const c = count(n.r);
-          return (
-            <a key={href(n.r)} className="nav-a" href={href(n.r)} aria-current={same(route, n.r) ? 'page' : undefined}>
-              <Icon />
-              {n.label}
-              {c > 0 && <span className="count">{c}</span>}
-            </a>
-          );
-        })}
-        <div className="spacer" />
-        <div className="me" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
-          <span className="muted" style={{ fontSize: 12.5, paddingLeft: 8 }}>{mode === 'nube' ? 'Sesión' : 'Usando como'}</span>
-          <UserSwitch />
-        </div>
-      </aside>
-
       <header className="topbar">
-        <a className="brand" href="#inicio">
-          <SunMark />
-          <b>Sunshine</b>
-        </a>
-        <UserSwitch />
+        <button className="brand" onClick={() => { ui('tap'); window.dispatchEvent(new Event('sunshine:hub')); }} aria-label="Botones de acceso">
+          <Wordmark />
+        </button>
+        <div className="tb-r">
+          <SyncDot />
+          <button className={`avatar ${state.currentUser}`} onClick={() => setMenu(true)} aria-label="Menú: todas las secciones" title="Todas las secciones">
+            {state.currentUser === 'jenni' ? 'J' : 'S'}
+          </button>
+        </div>
       </header>
 
-      <main className="main">{page}</main>
+      <main className="main" ref={mainRef}>{page}</main>
 
-      <nav className="tabbar" aria-label="Navegación">
-        {tabs.map((n) => {
-          const Icon = n.icon;
-          return (
-            <a key={n.label} href={href(n.r)} aria-current={same(route, n.r) && !(n.label === 'Tareas' && moreActive) ? 'page' : undefined}>
-              <Icon />
-              {n.label}
-            </a>
-          );
-        })}
-        <button onClick={() => setMore(true)} aria-current={moreActive ? 'page' : undefined}>
-          <Menu />
-          Más
-        </button>
-      </nav>
+      <GlassNav route={route} />
       <Assistant onFlash={() => setFlash(true)} />
 
-      {more && (
-        <Modal title="Más" onClose={() => setMore(false)}>
-          <div className="more-list">
-            {[nav('tareas', state.currentUser === 'jenni' ? 'sergio' : 'jenni'), nav('rodajes'), nav('proyectos'), nav('cobros'), nav('ideas'), nav('ajustes')].map((n) => {
-              const Icon = n.icon;
-              const c = count(n.r);
-              return (
-                <a key={href(n.r)} className="nav-a" href={href(n.r)} onClick={() => setMore(false)}>
-                  <Icon />
-                  {n.label}
-                  {c > 0 && <span className="count">{c}</span>}
-                </a>
-              );
-            })}
-            <a className="nav-a" href="#clientes" onClick={() => setMore(false)}>
-              <LayoutGrid />
-              Feeds de clientes
-            </a>
-          </div>
-        </Modal>
-      )}
+      {menu && <AppMenu onClose={() => setMenu(false)} />}
       {flash && <FlashSheet onClose={() => setFlash(false)} />}
       <TaskSheetHost />
       <PublisherHost />
+      <RowMenuHost />
+      {boot === 'hub' && <Hub first={hubFirst} onClose={() => setBoot('app')} />}
+      {splash}
       <ToastHost />
     </div>
   );

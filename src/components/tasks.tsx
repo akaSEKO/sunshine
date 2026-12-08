@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { CalendarCheck, Check, ChevronRight, Clock, Palette, Send, X, Star, Upload } from 'lucide-react';
 import { openPublisher } from './Publisher';
 import { celebrate } from '../lib/celebrate';
+import { pieceTitle } from '../domain/plans';
 import type { Task } from '../domain/types';
 import { useStore } from '../store/store';
 import { batchProgress, isBatch, isDone, isPiece, itemsOf, kindLabel, pieceState } from '../domain/selectors';
@@ -9,6 +10,9 @@ import { fmtRelative, fmtShort, type ISODate } from '../domain/dates';
 import { Avatar, ClientChip, toast } from './ui';
 import { NoteBadges } from './Notes';
 import { MARK_LABEL, markMany, marksOf, nextMark, toggleMark, type Mark } from '../lib/marks';
+import { RowActions } from './RowMenu';
+import { anim, POP, sparks } from '../lib/motion';
+import { ui } from '../lib/uisound';
 
 let openFn: ((id: string) => void) | null = null;
 export const openTask = (id: string) => openFn?.(id);
@@ -186,7 +190,7 @@ function Meta({ t, today, showClient = true, showDate, hideKind }: { t: Task; to
 }
 
 export function PieceRow({ t, showClient = true, showDate }: { t: Task; showClient?: boolean; showDate?: boolean }) {
-  const { today } = useStore();
+  const { today, state } = useStore();
   const st = pieceState(t);
   const sw = usePieceSwipe(t);
   const tint = useTint(t, showClient);
@@ -196,7 +200,7 @@ export function PieceRow({ t, showClient = true, showDate }: { t: Task; showClie
       <div className="body" onClick={() => openTask(t.id)}>
         <div className="title">
           {showDate ? `${fmtShort(t.date)} · ` : ''}
-          {t.title}
+          {pieceTitle(state, t)}
         </div>
         <div className="meta">
           {showClient && <Meta t={t} today={today} />}
@@ -206,7 +210,7 @@ export function PieceRow({ t, showClient = true, showDate }: { t: Task; showClie
           {!showClient && <NoteBadges t={t} />}
         </div>
       </div>
-      <PieceActions t={t} />
+      <RowActions t={t} />
     </div>
     </Swipe>
   );
@@ -275,37 +279,38 @@ export function BatchRow({ t, showClient = true, defaultOpen = false }: { t: Tas
 }
 
 function SingleCreate({ it, t, done, showClient }: { it: Task; t: Task; done: boolean; showClient: boolean }) {
-  const { today } = useStore();
+  const { today, state } = useStore();
   const sw = usePieceSwipe(it);
   const tint = useTint(t, showClient);
   return (
     <Swipe {...sw}>
       <div className={`trow${done ? ' is-done' : ''}${tint}`}>
         <div className="body" onClick={() => openTask(t.id)}>
-          <div className="title">{t.kind === 'story' ? `Crear ${it.title !== 'Story' ? it.title.toLowerCase() : 'story'}` : 'Crear post'} · se sube {fmtRelative(it.date, today)}</div>
+          <div className="title">{t.kind === 'story' ? `Crear ${it.title !== 'Story' ? it.title.toLowerCase() : 'story'}` : state.posts[it.id]?.title ? `Crear ${(state.posts[it.id].format || 'post').toLowerCase()} «${state.posts[it.id].title}»` : 'Crear post'} · se sube {fmtRelative(it.date, today)}</div>
           <Meta t={t} today={today} showClient={showClient} hideKind />
         </div>
-        <PieceActions t={it} />
+        <RowActions t={it} />
       </div>
     </Swipe>
   );
 }
 
 function BatchItem({ t }: { t: Task }) {
+  const { state } = useStore();
   const st = pieceState(t);
   const sw = usePieceSwipe(t);
   return (
     <Swipe {...sw}>
     <div className={`trow${st === 'omitida' ? ' is-omit' : ''}`}>
       <div className="body" onClick={() => openTask(t.id)}>
-        <div className="title">{fmtShort(t.date)} · {t.title}</div>
+        <div className="title">{fmtShort(t.date)} · {pieceTitle(state, t)}</div>
         <div className="meta">
           {t.priority && <span className="pill prio"><Star />Prioridad</span>}
           {timeLabel(t) && <span className="tag"><Clock />{timeLabel(t)}</span>}
           <NoteBadges t={t} />
         </div>
       </div>
-      <PieceActions t={t} />
+      <RowActions t={t} />
     </div>
     </Swipe>
   );
@@ -315,16 +320,19 @@ export function SimpleRow({ t, showClient = true, showDate }: { t: Task; showCli
   const { api, today } = useStore();
   const done = t.status === 'hecha';
   const tint = useTint(t, showClient);
+  const btn = useRef<HTMLButtonElement>(null);
   const toggleDone = () => {
     api.setStatus(t.id, done ? 'pendiente' : 'hecha');
-    if (!done) celebrate('hecha', `«${t.title}»`);
+    ui(done ? 'tap' : 'pick');
+    anim(btn.current, [{ scale: 0.5 }, { scale: 1 }], POP);
+    if (!done) {
+      sparks(btn.current, '#2fbf8a');
+      celebrate('hecha', `«${t.title}»`);
+    }
   };
   return (
     <Swipe onRight={toggleDone} rightLabel={done ? 'Pendiente' : 'Hecha'}>
     <div className={`trow${done ? ' is-done' : ''}${tint}`}>
-      <button className="check" aria-pressed={done} aria-label={done ? 'Marcar como pendiente' : 'Marcar como hecha'} onClick={toggleDone}>
-        <Check />
-      </button>
       <div className="body" onClick={() => openTask(t.id)}>
         <div className="title">{t.title}</div>
         <div className="meta">
@@ -333,6 +341,9 @@ export function SimpleRow({ t, showClient = true, showDate }: { t: Task; showCli
         </div>
       </div>
       <Avatar who={t.assignee} size="xs" />
+      <button ref={btn} className="rb st" data-l={done ? 'terminado' : ''} aria-pressed={done} aria-label={done ? 'Marcar como pendiente' : 'Marcar como hecha'} onClick={toggleDone}>
+        {done && <Check />}
+      </button>
     </div>
     </Swipe>
   );

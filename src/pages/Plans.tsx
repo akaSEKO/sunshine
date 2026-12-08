@@ -1,0 +1,416 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowDown, ArrowLeft, ArrowUp, CalendarCheck, CalendarDays, ChevronDown, Download, FileText, Loader2, PenLine, Plus, RefreshCw, Sparkles, Trash2, Undo2, X,
+} from 'lucide-react';
+import { uid, useStore } from '../store/store';
+import type { Client, ContentPlan, PlanItem } from '../domain/types';
+import { draftAsPlan, itemColor, monthUpper, planAssignment, planImgRefs, planMain, planPalette, planSlotsAll, planStart, transferDraft } from '../domain/plans';
+import { addMonths, capitalize, fmtShort } from '../domain/dates';
+import { quickPlan } from '../lib/assistant';
+import { cloudEnabled } from '../lib/supabase';
+import { missingTables } from '../store/cloud';
+import { exportPlanPdf, PlanPreview } from '../components/PlanDoc';
+import { ClientChip, Field, Modal, Seg, toast } from '../components/ui';
+import { go, href } from '../router';
+
+const FORMATS: PlanItem['format'][] = ['Reel', 'Carrusel', 'Carrusel mixto', 'Estático'];
+const AUTO_KEY = 'sunshine.plan.auto';
+
+const monthLabel = (m: string) => `${capitalize(monthUpper(m).toLowerCase())} ${m.slice(0, 4)}`;
+const blankItems = (n: number): PlanItem[] => Array.from({ length: n }, (_, i) => ({ format: i % 2 ? 'Carrusel' : 'Reel', concept: '', pillar: '', description: '' }));
+const stamp = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`;
+};
+const cleanList = (p: ContentPlan): ContentPlan => ({ ...p, shootingList: (p.shootingList ?? []).filter((x) => x.trim()) });
+
+/** En qué punto está un plan (para la lista y la cabecera). */
+function stage(p: ContentPlan): { label: string; tone: 'ok' | 'warn' | '' } {
+  if (p.status === 'aprobado') return { label: '✓ En el calendario', tone: 'ok' };
+  if (p.items.some((i) => i.concept)) return { label: 'Plan listo para exportar', tone: 'warn' };
+  if (p.draft) return { label: 'PDF generado', tone: '' };
+  return { label: 'Vacío', tone: '' };
+}
+
+function SetupNotice() {
+  if (!missingTables.has('plans')) return null;
+  return (
+    <p className="note warn">
+      Los planes se guardan de momento solo en este dispositivo. Para compartirlos entre los dos, ejecutad <code>0006_planes_de_contenido.sql</code> en Supabase.
+    </p>
+  );
+}
+
+export default function Plans() {
+  const { state } = useStore();
+  const [creating, setCreating] = useState(false);
+  const [brand, setBrand] = useState<string>('todas');
+  const clients = state.clients.filter((c) => !c.archived);
+  const plans = state.plans.filter((p) => brand === 'todas' || p.clientId === brand).sort((a, b) => b.month.localeCompare(a.month) || a.clientId.localeCompare(b.clientId));
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <p className="kicker">Banano genera el PDF, lo traspasáis al plan y lo exportáis al calendario</p>
+          <h1>Planes de contenido</h1>
+        </div>
+        <button className="btn primary" onClick={() => setCreating(true)}><Plus />Nuevo plan</button>
+      </div>
+      <SetupNotice />
+      <div className="chips-row" style={{ marginBottom: 14 }}>
+        <button className="chip-btn" aria-pressed={brand === 'todas'} onClick={() => setBrand('todas')}>Todas</button>
+        {clients.map((c) => <button key={c.id} className="chip-btn" aria-pressed={brand === c.id} onClick={() => setBrand(c.id)}>{c.name}</button>)}
+      </div>
+      {plans.length === 0 && <section className="card"><p style={{ margin: 0 }}>Todavía no hay planes. Pulsa «Nuevo plan» o pídeselo a Banano: «plan de febrero de BIG».</p></section>}
+      <div className="plan-grid">
+        {plans.map((p) => {
+          const c = state.clients.find((x) => x.id === p.clientId);
+          if (!c) return null;
+          const items = p.items.length ? p.items : p.draft?.items ?? [];
+          return (
+            <a key={p.id} className="plan-card" href={href({ name: 'plan', id: p.id })} style={{ background: planMain(c) }}>
+              <small>{c.name.toUpperCase()}</small>
+              <b>PLAN {monthUpper(p.month)}</b>
+              <span className="plan-dots">{items.map((it, i) => <i key={i} style={{ background: itemColor(c, it, i + 1, items.length) }} />)}</span>
+              <em>{stage(p).label}{items.length ? ` · ${items.length} posts` : ''}</em>
+            </a>
+          );
+        })}
+      </div>
+      {creating && <NewPlan onClose={() => setCreating(false)} />}
+    </>
+  );
+}
+
+function NewPlan({ onClose, clientId }: { onClose: () => void; clientId?: string }) {
+  const { state, api, today } = useStore();
+  const clients = state.clients.filter((c) => !c.archived);
+  const [cid, setCid] = useState(clientId ?? clients[0]?.id ?? '');
+  const [month, setMonth] = useState(addMonths(`${today.slice(0, 7)}-01`, 1).slice(0, 7));
+  const [count, setCount] = useState('9');
+  const [hints, setHints] = useState('');
+  const [start, setStart] = useState('');
+  const startDefault = month === today.slice(0, 7) ? today : `${month}-01`;
+  const exists = state.plans.find((p) => p.clientId === cid && p.month === month);
+  const create = (auto: boolean) => {
+    if (exists) return go({ name: 'plan', id: exists.id });
+    const plan: ContentPlan = {
+      id: `${cid}:${month}:${uid().slice(0, 4)}`, clientId: cid, month, status: 'borrador', items: [], count: Number(count), hints: hints.trim() || undefined,
+      shootingIntro: '', shootingList: [], createdAt: new Date().toISOString(), createdBy: state.currentUser,
+      startFrom: start || startDefault,
+    };
+    api.upsertPlan(plan);
+    if (auto) sessionStorage.setItem(AUTO_KEY, plan.id);
+    onClose();
+    go({ name: 'plan', id: plan.id });
+  };
+  return (
+    <Modal
+      title="Nuevo plan de contenido"
+      onClose={onClose}
+      footer={
+        exists ? (
+          <button className="btn primary" onClick={() => create(false)}>Abrir el plan que ya existe</button>
+        ) : (
+          <>
+            <button className="btn" onClick={() => create(false)}>Crear sin generar</button>
+            <button className="btn primary" disabled={!cloudEnabled} onClick={() => create(true)}><Sparkles />Generar el PDF con Banano</button>
+          </>
+        )
+      }
+    >
+      <div className="form">
+        <div className="row2">
+          <Field label="Marca">
+            <select className="select" value={cid} onChange={(e) => setCid(e.target.value)}>
+              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </Field>
+          <Field label="Mes"><input className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></Field>
+        </div>
+        <Field label="Publicaciones del feed"><Seg value={count} onChange={setCount} options={[{ v: '6', l: '6' }, { v: '9', l: '9' }, { v: '12', l: '12' }]} /></Field>
+        <Field label="Pistas para Banano (opcional)">
+          <textarea className="textarea" value={hints} onChange={(e) => setHints(e.target.value)} placeholder="Ej.: nos han pedido un reel de Navidad con gorro; queremos dar protagonismo a los desayunos…" />
+        </Field>
+        <Field label="Se exportará a partir del día">
+          <input className="input" type="date" value={start || startDefault} onChange={(e) => setStart(e.target.value)} />
+        </Field>
+        <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Por ejemplo, el día después de grabar. Se puede cambiar al final, antes de exportar.</p>
+        {exists && <p className="note warn" style={{ margin: 0 }}>Ya hay un plan de {monthLabel(month)} para esta marca.</p>}
+        {!cloudEnabled && <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>En la vista previa Banano no puede generar: créalo sin generar y escríbelo a mano.</p>}
+      </div>
+    </Modal>
+  );
+}
+
+function ColorDot({ client, item, n, total, onPick }: { client: Client; item: PlanItem; n: number; total: number; onPick: (c?: string) => void }) {
+  const pal = planPalette(client);
+  const cur = itemColor(client, item, n, total);
+  const next = () => {
+    const i = pal.indexOf(cur);
+    onPick(pal[(i + 1) % pal.length]);
+  };
+  return <button className="plan-sq" style={{ background: cur }} onClick={next} title="Cambiar color" aria-label={`Color de la pieza ${n}`}>{n}</button>;
+}
+
+function StepHead({ n, title, sub, done }: { n: number; title: string; sub?: string; done?: boolean }) {
+  return (
+    <div className="plan-step-h">
+      <span className={`plan-step-n${done ? ' done' : ''}`}>{n}</span>
+      <div>
+        <h2>{title}</h2>
+        {sub && <p>{sub}</p>}
+      </div>
+    </div>
+  );
+}
+
+export function PlanEditor({ id }: { id: string }) {
+  const { state, api, today } = useStore();
+  const plan = state.plans.find((p) => p.id === id);
+  const client = plan && state.clients.find((c) => c.id === plan.clientId);
+  const [busy, setBusy] = useState<'' | 'gen' | 'change' | 'pdf-doc' | 'pdf-plan'>('');
+  const [change, setChange] = useState('');
+  const [count, setCount] = useState('');
+  const [showPreview, setShowPreview] = useState(false);
+  const started = useRef(false);
+  const planRef = useRef<HTMLElement>(null);
+
+  /** Genera el documento (nuevo, o el actual con un cambio). */
+  const generate = async (withChange?: string) => {
+    if (!plan || !client) return;
+    setBusy(withChange ? 'change' : 'gen');
+    try {
+      const d = plan.draft;
+      const n = Number(count) || d?.items.length || plan.count || plan.items.length || 9;
+      const r = await quickPlan(state, today, {
+        clientId: plan.clientId, month: plan.month, count: n, hints: plan.hints,
+        current: withChange && d ? { items: d.items, shootingIntro: d.shootingIntro, shootingList: d.shootingList } : undefined,
+        change: withChange,
+      });
+      api.patchPlan(plan.id, (p) => ({ ...p, count: n, draft: { items: r.items, shootingIntro: r.shootingIntro, shootingList: r.shootingList, at: new Date().toISOString() } }));
+      setChange('');
+      toast(withChange ? 'Banano: ¡hecho! Revisad el PDF otra vez.' : 'Banano: ¡PDF generado! ¿Qué os parece?');
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  useEffect(() => {
+    if (started.current || !plan) return;
+    if (sessionStorage.getItem(AUTO_KEY) === plan.id) {
+      started.current = true;
+      sessionStorage.removeItem(AUTO_KEY);
+      void generate();
+    }
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!plan || !client) return <section className="card"><p>Este plan no existe. <a href="#planes">Volver a los planes</a></p></section>;
+
+  const up = (p: Partial<ContentPlan>) => api.upsertPlan({ ...plan, ...p });
+  const setItem = (i: number, p: Partial<PlanItem>) => up({ items: plan.items.map((it, k) => (k === i ? { ...it, ...p } : it)) });
+  const move = (i: number, d: -1 | 1) => {
+    const j = i + d;
+    if (j < 0 || j >= plan.items.length) return;
+    const items = [...plan.items];
+    [items[i], items[j]] = [items[j], items[i]];
+    up({ items });
+  };
+  const download = async (which: 'doc' | 'plan') => {
+    setBusy(which === 'doc' ? 'pdf-doc' : 'pdf-plan');
+    try {
+      await exportPlanPdf(cleanList(which === 'doc' ? draftAsPlan(plan) : plan), client);
+    } catch (e) {
+      toast('No se ha podido generar el PDF: ' + (e as Error).message);
+    } finally {
+      setBusy('');
+    }
+  };
+  const discard = () => {
+    const before = plan;
+    api.patchPlan(plan.id, (p) => ({ ...p, draft: undefined }));
+    toast('PDF descartado.', () => api.upsertPlan(before));
+  };
+  const transfer = () => {
+    const before = plan;
+    const had = plan.items.some((i) => i.concept);
+    api.patchPlan(plan.id, (p) => transferDraft(p));
+    toast(
+      plan.status === 'aprobado' ? 'Traspasado: el calendario ya muestra el plan nuevo.' : had ? 'Traspasado: el plan de abajo se ha sustituido por el del PDF.' : 'Traspasado al plan de contenido.',
+      () => api.upsertPlan(before),
+    );
+    setTimeout(() => planRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  };
+  const exportCal = () => {
+    const r = api.approvePlan(plan.id);
+    toast(`Exportado: ${r.placed} posts de ${client.name} ya tienen su pieza${r.unplaced ? `; ${r.unplaced} sin post todavía (se colocarán solas cuando el calendario llegue)` : ''}.`, () => api.unapprovePlan(plan.id));
+  };
+
+  const draft = plan.draft;
+  const hasPlan = plan.items.some((i) => i.concept);
+  const transferred = !!draft?.transferredAt;
+  const slots = planSlotsAll(state, plan).filter((t) => !state.posts[t.id]?.fromPlan || state.posts[t.id]!.fromPlan!.planId === plan.id);
+  const assign = planAssignment(state, plan);
+  const dates = assign.filter(Boolean).map((t) => t!.date).sort();
+  const unplaced = assign.filter((t) => !t).length;
+  const noTemplate = !planImgRefs(client).logo || !planImgRefs(client).parrilla;
+  const st = stage(plan);
+  const aiOff = !!busy || !cloudEnabled;
+
+  return (
+    <>
+      <a className="btn ghost sm" style={{ marginBottom: 10 }} href="#planes"><ArrowLeft />Planes de contenido</a>
+      <div className="page-head">
+        <div>
+          <p className="kicker" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><ClientChip client={client} /> {plan.items.length || draft?.items.length || plan.count || 9} publicaciones</p>
+          <h1>Plan de {monthLabel(plan.month).toLowerCase()}</h1>
+        </div>
+        <div className="chips-row">
+          <span className={`pill ${st.tone}`}>{st.label}</span>
+          <button className="icon-btn ghost danger" aria-label="Eliminar el plan" onClick={() => { if (confirm('¿Eliminar este plan? Si está en el calendario, se quita también de allí.')) { api.removePlan(plan.id); go({ name: 'planes' }); } }}><Trash2 /></button>
+        </div>
+      </div>
+      <SetupNotice />
+      {noTemplate && (
+        <p className="note warn">
+          Falta el logo o las fotos fijas de {client.name}: súbelos en Ajustes → Clientes: plantillas y enlaces → {client.name} → Plan de contenido.
+        </p>
+      )}
+
+      {/* 1 · Documento */}
+      <section className="card plan-step">
+        <StepHead n={1} title="Documento" sub="Banano genera el PDF. Si no os gusta, lo quitáis con la X; si casi, le pedís el cambio." done={transferred} />
+        {!draft && busy !== 'gen' && (
+          <div className="form">
+            <div className="row2">
+              <Field label="Publicaciones">
+                <Seg value={count || String(plan.count ?? (plan.items.length || 9))} onChange={setCount} options={[{ v: '6', l: '6' }, { v: '9', l: '9' }, { v: '12', l: '12' }]} />
+              </Field>
+              <Field label="Pistas para Banano (opcional)">
+                <textarea className="textarea" style={{ minHeight: 44 }} value={plan.hints ?? ''} onChange={(e) => up({ hints: e.target.value || undefined })} placeholder="Navidad, desayunos, una chica que pose…" />
+              </Field>
+            </div>
+            <div className="chips-row">
+              <button className="btn primary" disabled={aiOff} onClick={() => generate()}><Sparkles />Generar PDF</button>
+              {!cloudEnabled && <span className="muted" style={{ fontSize: 12.5 }}>En la vista previa Banano no puede generar.</span>}
+            </div>
+          </div>
+        )}
+        {busy === 'gen' && <p className="note" style={{ margin: 0 }}><Loader2 className="spin" /> Banano está preparando el PDF… (unos segundos)</p>}
+        {draft && busy !== 'gen' && (
+          <>
+            <div className="plan-doc-bar">
+              <FileText />
+              <div className="grow">
+                <b>PDF generado</b>
+                <small>{stamp(draft.at)}{transferred ? ` · traspasado al plan el ${stamp(draft.transferredAt!)}` : ''}</small>
+              </div>
+              <button className="btn sm" disabled={!!busy} onClick={() => download('doc')}>{busy === 'pdf-doc' ? <Loader2 className="spin" /> : <Download />}Descargar</button>
+              <button className="icon-btn ghost" aria-label="Descartar este PDF" title="Descartar" disabled={!!busy} onClick={discard}><X /></button>
+            </div>
+            <PlanPreview plan={cleanList(draftAsPlan(plan))} client={client} />
+            <ol className="plan-doc-list">
+              {draft.items.map((it, i) => <li key={i}><b>{it.format}</b> · {it.concept}<small>{it.pillar}</small></li>)}
+            </ol>
+            <form className="plan-change" onSubmit={(e) => { e.preventDefault(); if (change.trim()) void generate(change.trim()); }}>
+              <input className="input" value={change} onChange={(e) => setChange(e.target.value)} placeholder="Pide un cambio: «cámbiame la 1 por una que diga exactamente…»" disabled={aiOff} />
+              <button className="btn" disabled={aiOff || !change.trim()}>{busy === 'change' ? <Loader2 className="spin" /> : <Sparkles />}Cambiar</button>
+            </form>
+            {busy === 'change' && <p className="note" style={{ margin: '8px 0 0' }}>Banano está aplicando el cambio…</p>}
+            <div className="plan-step-foot">
+              <button className="btn ghost sm" disabled={aiOff} onClick={() => { if (confirm('¿Descartar este PDF y generar otro desde cero?')) void generate(); }}><RefreshCw />Generar otro</button>
+              <button className="btn primary" disabled={!!busy} onClick={transfer}><ChevronDown />{transferred ? 'Volver a traspasar' : 'Traspasar al plan de contenido'}</button>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* 2 · Plan de contenido */}
+      <section className="card plan-step" ref={planRef}>
+        <StepHead n={2} title="Plan de contenido" sub="Lo que se exporta al calendario. Aquí lo podéis retocar a mano: cambiar un reel por un carrusel, un texto, el orden…" done={plan.status === 'aprobado'} />
+        {!hasPlan && plan.items.length === 0 ? (
+          <div className="plan-empty">
+            <p>{draft ? 'Cuando os guste el PDF, pulsad «Traspasar al plan de contenido» y aparecerá aquí.' : 'Genera el PDF arriba y traspásalo, o escribe el plan a mano.'}</p>
+            <button className="btn sm" onClick={() => up({ items: blankItems(Number(count) || plan.count || 9) })}><PenLine />Escribirlo a mano</button>
+          </div>
+        ) : (
+          <>
+            <div className="plan-layout">
+              <div>
+                <div className="plan-items">
+                  {plan.items.map((it, i) => (
+                    <div className="plan-item" key={i}>
+                      <div className="plan-item-h">
+                        <ColorDot client={client} item={it} n={i + 1} total={plan.items.length} onPick={(color) => setItem(i, { color })} />
+                        <select className="select" value={it.format} onChange={(e) => setItem(i, { format: e.target.value as PlanItem['format'] })}>
+                          {FORMATS.map((f) => <option key={f}>{f}</option>)}
+                        </select>
+                        <select className={`select plan-when${assign[i] ? '' : ' none'}`} value={it.slot ?? ''} onChange={(e) => setItem(i, { slot: e.target.value || undefined })} aria-label="Fecha del post">
+                          <option value="">{assign[i] && !it.slot ? `Auto · ${fmtShort(assign[i]!.date)}` : 'Auto · sin post'}</option>
+                          {slots.map((t) => {
+                            const other = assign.findIndex((x, k) => k !== i && x?.id === t.id);
+                            return <option key={t.id} value={t.id}>{fmtShort(t.date)}{other >= 0 ? ` (ahora es la ${other + 1})` : ''}</option>;
+                          })}
+                        </select>
+                        <span style={{ flex: 1 }} />
+                        <button className="icon-btn ghost sm" aria-label="Subir" onClick={() => move(i, -1)}><ArrowUp /></button>
+                        <button className="icon-btn ghost sm" aria-label="Bajar" onClick={() => move(i, 1)}><ArrowDown /></button>
+                        <button className="icon-btn ghost sm" aria-label="Quitar pieza" onClick={() => up({ items: plan.items.filter((_, k) => k !== i) })}><Trash2 /></button>
+                      </div>
+                      <input className="input" value={it.concept} onChange={(e) => setItem(i, { concept: e.target.value })} placeholder="Concepto (título)" />
+                      <input className="input" value={it.pillar} onChange={(e) => setItem(i, { pillar: e.target.value })} placeholder="Pilar de contenido" />
+                      <textarea className="textarea" style={{ minHeight: 64 }} value={it.description} onChange={(e) => setItem(i, { description: e.target.value })} placeholder="La idea: qué se graba y cómo" />
+                    </div>
+                  ))}
+                </div>
+                <button className="btn sm" style={{ marginTop: 10 }} onClick={() => up({ items: [...plan.items, { format: 'Reel', concept: '', pillar: '', description: '' }] })}><Plus />Añadir pieza</button>
+              </div>
+              <div className="form">
+                <Field label="Necesidades de rodaje (texto para el cliente)">
+                  <textarea className="textarea" style={{ minHeight: 120 }} value={plan.shootingIntro ?? ''} onChange={(e) => up({ shootingIntro: e.target.value })} />
+                </Field>
+                <Field label="Lista (una cosa por línea)">
+                  <textarea className="textarea" style={{ minHeight: 140 }} value={(plan.shootingList ?? []).join('\n')} onChange={(e) => up({ shootingList: e.target.value.split('\n') })} />
+                </Field>
+              </div>
+            </div>
+            <div className="plan-step-foot">
+              <button className="btn ghost sm" onClick={() => setShowPreview((v) => !v)}><FileText />{showPreview ? 'Ocultar cómo queda' : 'Ver cómo queda'}</button>
+              <button className="btn sm" disabled={!!busy || !hasPlan} onClick={() => download('plan')}>{busy === 'pdf-plan' ? <Loader2 className="spin" /> : <Download />}PDF del plan</button>
+            </div>
+            {showPreview && <div style={{ marginTop: 12 }}><PlanPreview plan={cleanList(plan)} client={client} /></div>}
+          </>
+        )}
+      </section>
+
+      {/* 3 · Calendario */}
+      <section className="card plan-step">
+        <StepHead n={3} title="Exportar al calendario" sub={`Cada pieza va al siguiente post de ${client.name} desde ese día; en el calendario se verá «Reel · concepto» con todo dentro.`} done={plan.status === 'aprobado'} />
+        <div className="plan-dates-row">
+          <CalendarDays />
+          <span>A partir del día</span>
+          <input className="input" type="date" style={{ width: 'auto' }} value={planStart(plan)} onChange={(e) => e.target.value && up({ startFrom: e.target.value })} />
+          {plan.status === 'aprobado' ? (
+            <button className="btn" onClick={() => { api.unapprovePlan(plan.id); toast('Quitado del calendario: los posts vuelven a como estaban.', () => api.approvePlan(plan.id)); }}><Undo2 />Quitar del calendario</button>
+          ) : (
+            <button className="btn primary" disabled={!hasPlan} onClick={exportCal}><CalendarCheck />Exportar a partir del {fmtShort(planStart(plan))}</button>
+          )}
+        </div>
+        <p className="muted" style={{ fontSize: 12.5, margin: '8px 0 0' }}>
+          {plan.status === 'aprobado'
+            ? `En el calendario${dates.length ? ` del ${fmtShort(dates[0])} al ${fmtShort(dates[dates.length - 1])}` : ''}. Lo que cambiéis en el plan (o un nuevo traspaso) se aplica al momento; «Quitar del calendario» lo deshace todo.`
+            : !hasPlan
+              ? 'Primero traspasad el PDF al plan de contenido (paso 2).'
+              : dates.length
+                ? `Irá del ${fmtShort(dates[0])} al ${fmtShort(dates[dates.length - 1])}.`
+                : 'Todavía no hay posts de la marca desde ese día.'}
+          {hasPlan && unplaced > 0 && ` ${unplaced} ${unplaced === 1 ? 'pieza no tiene' : 'piezas no tienen'} post todavía (el calendario se genera unas semanas por delante; se colocarán solas cuando existan).`}
+        </p>
+      </section>
+    </>
+  );
+}
+
+export { NewPlan };

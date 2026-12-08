@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CalendarCheck, Trash2 } from 'lucide-react';
 import { CanvaButtons, openPublisher } from './Publisher';
+import { pieceTitle } from '../domain/plans';
 import type { Assignee, Rule, Task, TaskKind } from '../domain/types';
 import { uid, useStore } from '../store/store';
 import { isBatch, isPiece, itemsOf, kindLabel, pieceState } from '../domain/selectors';
@@ -58,7 +59,7 @@ function TaskDetail({ id, onClose }: { id: string; onClose: () => void }) {
 
   return (
     <Modal
-      title={t.title}
+      title={pieceTitle(state, t)}
       sub={`${kindLabel(t)}${client ? ' · ' + client.name : ''} · ${capitalize(fmtLong(t.date))}`}
       onClose={onClose}
       footer={

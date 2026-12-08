@@ -4,6 +4,8 @@ import type { AssistantContext } from '../domain/assistant';
 import { capitalize, weekdayName, weekday, type ISODate } from '../domain/dates';
 import { forUser, isPiece, kindLabel, pieceState } from '../domain/selectors';
 import { apiFetch } from './notify';
+import { pieceTitle } from '../domain/plans';
+import { PLAN_EXAMPLE } from '../domain/planExamples';
 import { cloudEnabled } from './supabase';
 
 export type Block =
@@ -15,7 +17,7 @@ export interface Msg { role: 'user' | 'assistant'; content: string | Block[] }
 export function taskLine(state: AppState, t: Task) {
   const c = state.clients.find((x) => x.id === t.clientId)?.name;
   const st = isPiece(t) ? pieceState(t) : t.status;
-  return `${t.id} · ${c ? c + ' · ' : ''}${t.title} (${kindLabel(t)}) · ${t.assignee} · ${st}${t.time ? ` · ${t.time}` : ''}`;
+  return `${t.id} · ${c ? c + ' · ' : ''}${pieceTitle(state, t)} (${kindLabel(t)}) · ${t.assignee} · ${st}${t.time ? ` · ${t.time}` : ''}`;
 }
 
 export function buildContext(state: AppState, today: ISODate, screen?: string): AssistantContext {
@@ -42,6 +44,35 @@ export async function callAssistant(messages: Msg[], ctx: AssistantContext, forc
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error ?? `Error ${r.status}`);
   return j;
+}
+
+export interface PlanProposal {
+  items: import('../domain/types').PlanItem[];
+  shootingIntro: string;
+  shootingList: string[];
+}
+
+/** Propone (o revisa) el plan de contenido de una marca para un mes. */
+export async function quickPlan(state: AppState, today: ISODate, opts: { clientId: string; month: string; count: number; hints?: string; current?: PlanProposal; change?: string }) {
+  const c = state.clients.find((x) => x.id === opts.clientId);
+  const mesNum = Number(opts.month.slice(5, 7)) - 1;
+  const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const prev = state.plans
+    .filter((p) => p.clientId === opts.clientId && p.month < opts.month)
+    .sort((a, b) => b.month.localeCompare(a.month))[0];
+  let ask = `Plan de contenido de ${meses[mesNum]} ${opts.month.slice(0, 4)} para ${c?.name} (id ${opts.clientId}, mes ${opts.month}). ${opts.count} piezas para el feed.`;
+  if (opts.hints) ask += `\nPistas del cliente y nuestras: ${opts.hints}`;
+  ask += `\nEjemplo real de cómo escribimos los planes (imita el estilo, el tono hacia el cliente y el nivel de detalle; NO copies las ideas${opts.clientId === PLAN_EXAMPLE.clientId ? ', que además ya se usaron en diciembre' : ''}):\n${PLAN_EXAMPLE.items.map((i, k) => `${k + 1}. ${i.format} · ${i.concept} · ${i.pillar} · ${i.description}`).join('\n')}\nNecesidades: ${PLAN_EXAMPLE.shootingIntro}\nLista: ${PLAN_EXAMPLE.shootingList.join(', ')}`;
+  const prevItems = prev ? (prev.items.some((i) => i.concept) ? prev.items : prev.draft?.items ?? []) : [];
+  if (prevItems.length) ask += `\nEl mes anterior ya se hizo (no repetir): ${prevItems.map((i) => `${i.format}: ${i.concept}`).join(' · ')}`;
+  if (opts.current) {
+    ask += `\nBorrador actual:\n${opts.current.items.map((i, k) => `${k + 1}. ${i.format} · ${i.concept} · ${i.pillar} · ${i.description}`).join('\n')}\nNecesidades: ${opts.current.shootingIntro}\nLista: ${opts.current.shootingList.join(', ')}`;
+    ask += `\nCambios que piden: ${opts.change || 'mejóralo'}. Devuelve el plan completo con los cambios aplicados y deja exactamente igual lo que no piden cambiar. Si dan un texto entre comillas o dicen «exactamente», úsalo literal, sin reescribirlo. Las piezas se numeran en orden de publicación (la 1 es la primera).`;
+  }
+  const r = await callAssistant([{ role: 'user', content: ask }], buildContext(state, today), 'propose_plan');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  if (!tu?.input?.items?.length) throw new Error('Banano no ha devuelto un plan. Prueba otra vez.');
+  return { items: tu.input.items, shootingIntro: tu.input.shootingIntro ?? '', shootingList: tu.input.shootingList ?? [] } as PlanProposal;
 }
 
 /** Pide 3 copys directamente (sin conversación). */

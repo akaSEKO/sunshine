@@ -1,11 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronDown, ExternalLink, Plus, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown, ExternalLink, ImagePlus, Plus, X } from 'lucide-react';
+import { planImgRefs, planMain, planPalette } from '../domain/plans';
+import { uploadMedia, useMedia } from '../lib/media';
 import { useStore } from '../store/store';
 import type { Client } from '../domain/types';
 import { Field, toast } from './ui';
 import { apiFetch } from '../lib/notify';
 import { cloudEnabled } from '../lib/supabase';
 import { Diagnostics } from './NotificationsCard';
+import { plannerUrl } from '../lib/metricool';
 import { loadCelebrate, playSfx, saveCelebrate, type CelebrateCfg } from '../lib/celebrate';
 
 export function Section({ title, sub, children, defaultOpen }: { title: ReactNode; sub?: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
@@ -67,14 +70,14 @@ function useBrands() {
       .then(async (r) => {
         const j = await r?.json().catch(() => ({}));
         if (r?.ok) setBrands(j.brands ?? []);
-        else setErr(j?.error ?? '');
+        else if (r?.status !== 503) setErr(j?.error ?? '');
       })
       .catch(() => undefined);
   }, []);
   return { brands, err };
 }
 
-function Url({ c, up, k, label, ph }: { c: Client; up: (p: Partial<Client>) => void; k: 'canvaFeed' | 'canvaStories'; label: string; ph: string }) {
+function Url({ c, up, k, label, ph }: { c: Client; up: (p: Partial<Client>) => void; k: 'canvaFeed' | 'canvaStories' | 'chatgptPhotoUrl'; label: string; ph: string }) {
   const [v, setV] = useState(c[k] ?? '');
   return (
     <Field label={label}>
@@ -86,30 +89,107 @@ function Url({ c, up, k, label, ph }: { c: Client; up: (p: Partial<Client>) => v
   );
 }
 
+/** Enlace al planificador de Metricool de la marca (se saca el blogId automáticamente). */
+function McUrl({ c, up }: { c: Client; up: (p: Partial<Client>) => void }) {
+  const [v, setV] = useState(c.metricoolBlogId ? plannerUrl(c) : '');
+  const save = () => {
+    const txt = v.trim();
+    if (!txt) {
+      if (c.metricoolBlogId) { up({ metricoolBlogId: undefined }); toast('Enlace de Metricool quitado'); }
+      return;
+    }
+    const id = /^\d+$/.test(txt) ? txt : txt.match(/blogId=(\d+)/)?.[1];
+    if (!id) return toast('Pega la dirección del planificador de Metricool de esta marca (lleva «blogId=»)');
+    if (id !== c.metricoolBlogId) { up({ metricoolBlogId: id }); toast(`Metricool enlazado con ${c.name}`); }
+    setV(plannerUrl({ metricoolBlogId: id }));
+  };
+  return (
+    <Field label="Metricool · planificador de la marca">
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input className="input" inputMode="url" value={v} placeholder={`Pega la dirección del planificador de ${c.name}`} onChange={(e) => setV(e.target.value)} onBlur={save} />
+        {c.metricoolBlogId && <a className="icon-btn" href={plannerUrl(c)} target="_blank" rel="noopener noreferrer" aria-label="Probar enlace"><ExternalLink /></a>}
+      </div>
+    </Field>
+  );
+}
+
+function PlanPhoto({ label, value, onChange, keep, fallback }: { label: string; value?: string; onChange: (v?: string) => void; keep?: boolean; fallback?: string }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const url = useMedia(value ?? fallback);
+  return (
+    <div className="tpl-photo">
+      <button type="button" className="tpl-photo-b" onClick={() => ref.current?.click()} aria-label={`Subir ${label}`}>
+        {busy ? <span className="muted">Subiendo…</span> : url ? <img src={url} alt="" /> : <span><ImagePlus />{label}</span>}
+      </button>
+      {value && <button type="button" className="tpl-photo-x" aria-label={`Quitar ${label}`} onClick={() => onChange(undefined)}><X /></button>}
+      <input ref={ref} type="file" accept="image/*" hidden onChange={async (e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (!f) return;
+        setBusy(true);
+        try { onChange(await uploadMedia(f, 1800, keep)); } catch { toast('No se ha podido subir'); } finally { setBusy(false); }
+      }} />
+      <small>{label}{!value && fallback ? ' · de serie' : ''}</small>
+    </div>
+  );
+}
+
+function PlanTemplate({ c, up }: { c: Client; up: (p: Partial<Client>) => void }) {
+  const pal = planPalette(c);
+  const def = planImgRefs({ ...c, planLogo: undefined, planPhotos: undefined });
+  const setPal = (p: string[]) => up({ planPalette: p });
+  return (
+    <div className="tpl-plan">
+      <div className="label">Plan de contenido</div>
+      <div className="tpl-colors">
+        <label className="tpl-color"><input type="color" value={planMain(c)} onChange={(e) => up({ planColor: e.target.value })} /><span>Color principal</span></label>
+      </div>
+      <div className="label" style={{ marginTop: 10 }}>Colores del feed</div>
+      <div className="tpl-colors">
+        {pal.map((col, i) => (
+          <span key={i} className="tpl-color sm">
+            <input type="color" value={col} onChange={(e) => setPal(pal.map((x, k) => (k === i ? e.target.value : x)))} />
+            {pal.length > 2 && <button type="button" aria-label="Quitar color" onClick={() => setPal(pal.filter((_, k) => k !== i))}><X /></button>}
+          </span>
+        ))}
+        {pal.length < 8 && <button type="button" className="chip-btn" onClick={() => setPal([...pal, '#888888'])}><Plus />Color</button>}
+      </div>
+      <div className="tpl-photos">
+        <PlanPhoto keep label="Logo" value={c.planLogo} fallback={def.logo} onChange={(v) => up({ planLogo: v })} />
+        <PlanPhoto label="Foto parrilla" value={c.planPhotos?.parrilla} fallback={def.parrilla} onChange={(v) => up({ planPhotos: { ...c.planPhotos, parrilla: v } })} />
+        <PlanPhoto label="Foto rodaje 1" value={c.planPhotos?.rodaje1} fallback={def.rodaje1} onChange={(v) => up({ planPhotos: { ...c.planPhotos, rodaje1: v } })} />
+        <PlanPhoto label="Foto rodaje 2" value={c.planPhotos?.rodaje2} fallback={def.rodaje2} onChange={(v) => up({ planPhotos: { ...c.planPhotos, rodaje2: v } })} />
+      </div>
+      <p className="muted" style={{ fontSize: 12, margin: '6px 0 0' }}>El logo mejor en PNG con fondo transparente y en blanco (va sobre el color principal).</p>
+    </div>
+  );
+}
+
 function ClientTpl({ c, brands }: { c: Client; brands: { blogId: string; name: string; instagram?: string }[] | null }) {
   const { api } = useStore();
   const up = (p: Partial<Client>) => api.updateClient(c.id, p);
   const [ig, setIg] = useState(c.igUsername ?? '');
-  const [blog, setBlog] = useState(c.metricoolBlogId ?? '');
   return (
-    <Section title={<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className={`dot-sw sw-${c.swatch}`} />{c.name}</span>} sub={[c.hashtags?.length && `${c.hashtags.length} hashtags`, c.ctas?.length && `${c.ctas.length} CTAs`, c.metricoolBlogId && 'Metricool ✓', (c.canvaFeed || c.canvaStories) && 'Canva ✓'].filter(Boolean).join(' · ') || 'Sin plantillas'}>
+    <Section title={<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className={`dot-sw sw-${c.swatch}`} />{c.name}</span>} sub={[planImgRefs(c).logo && 'Plan ✓', c.hashtags?.length && `${c.hashtags.length} hashtags`, c.ctas?.length && `${c.ctas.length} CTAs`, c.metricoolBlogId && 'Metricool ✓', (c.canvaFeed || c.canvaStories) && 'Canva ✓'].filter(Boolean).join(' · ') || 'Sin plantillas'}>
       <div className="form">
         <div className="row2">
           <Field label="Usuario de Instagram">
             <input className="input" value={ig} onChange={(e) => setIg(e.target.value)} onBlur={() => ig !== (c.igUsername ?? '') && up({ igUsername: ig.replace(/^@/, '') || undefined })} placeholder="big_laverapizza" />
           </Field>
-          <Field label="Nº de marca en Metricool (blogId=… en la dirección)">
-            {brands?.length ? (
+          {brands?.length ? (
+            <Field label="Marca en Metricool">
               <select className="select" value={c.metricoolBlogId ?? ''} onChange={(e) => up({ metricoolBlogId: e.target.value || undefined })}>
                 <option value="">Sin asociar</option>
                 {brands.map((b) => <option key={b.blogId} value={b.blogId}>{b.name}{b.instagram ? ` · @${b.instagram}` : ''}</option>)}
               </select>
-            ) : (
-              <input className="input" inputMode="numeric" value={blog} onChange={(e) => setBlog(e.target.value)} onBlur={() => blog !== (c.metricoolBlogId ?? '') && up({ metricoolBlogId: blog.trim() || undefined })} placeholder="Opcional: abre Metricool en esta marca" />
-            )}
-          </Field>
+            </Field>
+          ) : <span />}
         </div>
+        <McUrl c={c} up={up} />
+        <PlanTemplate c={c} up={up} />
         <Url c={c} up={up} k="canvaFeed" label="Canva · carpeta o diseño del feed" ph={`Enlace de «feed ${c.name}»`} />
+        <Url c={c} up={up} k="chatgptPhotoUrl" label="ChatGPT · conversación de edición de fotos" ph={`Enlace de la conversación «Edición de foto» de ${c.name}`} />
         <Url c={c} up={up} k="canvaStories" label="Canva · historias" ph={`Enlace de «historias ${c.name}»`} />
         <Field label="Hashtags guardados"><ListEditor chips items={c.hashtags ?? []} onChange={(hashtags) => up({ hashtags })} placeholder="#onda #pizzanapoletana…" /></Field>
         <Field label="CTAs"><ListEditor items={c.ctas ?? []} onChange={(ctas) => up({ ctas })} placeholder="Reserva por DM 📩" /></Field>
@@ -125,7 +205,7 @@ export function ClientTemplates() {
     <div className="sections nested">
       <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
         Hashtags y CTAs para preparar las publicaciones. Los enlaces de Canva abren la app de Canva en el móvil.
-        {err && <><br />Metricool: {err}</>}
+        {err ? <><br />Metricool: {err}</> : !brands && <><br />Metricool va en modo manual (plan Starter): «Programar» copia el texto y abre el planificador de la marca. Para enlazarlo, abrid en Metricool la Planificación de la marca, copiad la dirección y pegadla aquí.</>}
       </p>
       {state.clients.filter((c) => !c.archived).map((c) => <ClientTpl key={c.id} c={c} brands={brands} />)}
     </div>

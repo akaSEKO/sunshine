@@ -72,6 +72,13 @@ export interface Client {
   knowledge?: string[];
   canvaFeed?: string;
   canvaStories?: string;
+  /** Conversación de ChatGPT donde se editan las fotos de esta marca */
+  chatgptPhotoUrl?: string;
+  /** Plantilla del plan de contenido */
+  planColor?: string; // color principal (portada y lista)
+  planPalette?: string[]; // colores de la cuadrícula del feed
+  planLogo?: string; // ref de archivo
+  planPhotos?: { parrilla?: string; rodaje1?: string; rodaje2?: string };
   metricoolBlogId?: string;
   igUsername?: string;
   /** Últimos copys publicados (para no repetirse) */
@@ -137,6 +144,8 @@ export interface PostCard {
   collaborators?: string;
   showReelOnFeed?: boolean;
   scheduledAt?: string; // 'YYYY-MM-DDTHH:MM'
+  /** Si esta ficha la ha rellenado un plan de contenido: qué había antes y qué escribió el plan */
+  fromPlan?: { planId: string; idx: number; prev: PlanFields; wrote: PlanFields };
   metricool?: { at: string; by: UserId; ok: boolean; message?: string };
 }
 
@@ -157,6 +166,46 @@ export interface FlashNote {
   attachments: Attachment[];
   archived?: boolean;
   convertedTo?: 'tarea' | 'idea';
+}
+
+export interface PlanFields { title?: string; format?: PostCard['format']; pillar?: string; idea?: string }
+
+export interface PlanItem {
+  format: 'Reel' | 'Carrusel' | 'Carrusel mixto' | 'Estático';
+  concept: string; // título corto
+  pillar: string;
+  description: string; // idea para el rodaje / la pieza
+  color?: string;
+  /** Post del calendario elegido a mano para esta pieza (id de la tarea «subir post») */
+  slot?: string;
+}
+export interface ContentPlan {
+  id: string;
+  clientId: string;
+  month: string; // 'YYYY-MM'
+  status: 'borrador' | 'aprobado';
+  items: PlanItem[];
+  hints?: string;
+  /** Empezar a colocar las piezas desde esta fecha (por defecto, el inicio del periodo) */
+  startFrom?: string;
+  shootingIntro?: string;
+  shootingList?: string[];
+  /** Documento (PDF) que genera Banano. Se revisa aparte y, cuando gusta, se traspasa al plan. */
+  draft?: PlanDraft;
+  /** Publicaciones que se piden a Banano */
+  count?: number;
+  createdAt: string;
+  createdBy: UserId;
+  approvedAt?: string;
+}
+
+export interface PlanDraft {
+  items: PlanItem[];
+  shootingIntro: string;
+  shootingList: string[];
+  at: string;
+  /** Cuándo se traspasó al plan de contenido (si se ha hecho) */
+  transferredAt?: string;
 }
 
 export interface ContentIdea {
@@ -335,4 +384,5 @@ export interface AppState {
   notes: Note[];
   personal: PersonalDoc[];
   finance: FinanceDoc[];
+  plans: ContentPlan[];
 }

@@ -53,14 +53,18 @@ export function useBlink() {
 }
 
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
-const SALUDOS = ['buenos días', 'buenas', 'hola', 'ey', 'qué pasó', 'hellooo', 'bonjour'];
-const APODOS = ['shanshan', 'shandy', 'banana', 'banano', 'babanero', 'osito', 'polola', 'shashandyy', 'sansaiiiiin'];
+export const SALUDOS = ['buenos días', 'buenas', 'hola', 'ey', 'qué pasó', 'hellooo', 'bonjour'];
+export const APODOS = ['shanshan', 'shandy', 'banana', 'banano', 'babanero', 'osito', 'polola', 'shashandyy', 'sansaiiiiin'];
 const PREGUNTAS = ['¿Qué tal?', '¿Cómo estás?', '¿Qué tal va el día?', '¿Cómo va todo?', '¿Cómo vamos?'];
 
-export function greeting(hour = new Date().getHours()): string {
+export function greeting(hour = new Date().getHours(), avoid?: string): string {
   const opts = SALUDOS.filter((s) => !(s === 'buenos días' && hour >= 14));
-  const s = pick(opts);
-  const a = pick(APODOS);
+  let s = pick(opts);
+  let a = pick(APODOS);
+  for (let i = 0; i < 8 && avoid && (avoid === `${s}|${a}` || avoid.endsWith(`|${a}`)); i++) {
+    s = pick(opts);
+    a = pick(APODOS);
+  }
   const head = s === 'qué pasó' ? `¿Qué pasó, ${a}?` : `¡${s[0].toUpperCase()}${s.slice(1)}, ${a}!`;
   return `${head} ${pick(PREGUNTAS)}`;
 }
@@ -107,7 +111,15 @@ export function BananoFab({ onOpen, pending }: { onOpen: () => void; pending: nu
       setSay(text);
       setTimeout(() => setSay((cur) => (cur === text ? null : cur)), 7000);
     };
-    const first = setTimeout(() => show(greeting()), 1200);
+    // El saludo llega al entrar desde los botones de acceso (evento «sunshine:hello»)
+    let first: ReturnType<typeof setTimeout> | undefined;
+    const onHello = (e: Event) => {
+      clearTimeout(first);
+      first = setTimeout(() => show(greeting(undefined, (e as CustomEvent).detail?.avoid)), 650);
+    };
+    const onSay = (e: Event) => show(String((e as CustomEvent).detail));
+    window.addEventListener('sunshine:hello', onHello);
+    window.addEventListener('sunshine:say', onSay);
     let next: ReturnType<typeof setTimeout>;
     const schedule = () => {
       next = setTimeout(() => {
@@ -119,6 +131,8 @@ export function BananoFab({ onOpen, pending }: { onOpen: () => void; pending: nu
     return () => {
       clearTimeout(first);
       clearTimeout(next);
+      window.removeEventListener('sunshine:hello', onHello);
+      window.removeEventListener('sunshine:say', onSay);
     };
   }, []);
 

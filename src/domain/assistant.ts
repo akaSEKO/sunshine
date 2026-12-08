@@ -168,6 +168,33 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'propose_plan',
+    description: 'Propone el plan de contenido mensual de una marca: las piezas del feed (alternando reels y carruseles salvo que pidan otra cosa), cada una con formato, concepto corto (título atractivo, como un titular), pilar de contenido e idea de rodaje concreta y realista para un negocio local; más el texto de necesidades de rodaje y la lista de cosas que hay que preparar. Usa lo que sabes de la marca, la época del año y las pistas que te den. Se guarda como documento (PDF generado) en la página del plan; allí lo revisan y lo traspasan al plan de contenido y luego al calendario. Si ya hay uno, lo sustituye: para pedir un cambio, devuelve el plan entero con el cambio aplicado.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        clientId: str('id de la marca'),
+        month: str('mes YYYY-MM'),
+        items: {
+          type: 'array', minItems: 3, maxItems: 12,
+          items: {
+            type: 'object',
+            properties: {
+              format: { type: 'string', enum: ['Reel', 'Carrusel', 'Carrusel mixto', 'Estático'] },
+              concept: { type: 'string', description: 'título corto del post (máx. 60 caracteres)' },
+              pillar: { type: 'string', description: 'pilar de contenido (Historia de marca, Producto, Cultura gastronómica, Conexión emocional, Humanización de marca, Experiencia de cliente, Interacción y captación…)' },
+              description: { type: 'string', description: 'la idea concreta: qué se graba o fotografía y cómo (1-2 frases)' },
+            },
+            required: ['format', 'concept', 'pillar', 'description'],
+          },
+        },
+        shootingIntro: str('2 párrafos breves para el cliente explicando el enfoque del mes'),
+        shootingList: { type: 'array', items: { type: 'string' }, description: 'lo que hay que preparar para el rodaje (atrezo, platos, personas…)' },
+      },
+      required: ['clientId', 'month', 'items', 'shootingIntro', 'shootingList'],
+    },
+  },
+  {
     name: 'add_idea',
     description: 'Guarda una idea flash.',
     input_schema: { type: 'object', properties: { text: str('la idea'), clientId: str('cliente opcional') }, required: ['text'] },

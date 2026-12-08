@@ -1,3 +1,4 @@
+import { migrateClients } from '../lib/metricool';
 import type { AppState, Client, Project, Rule } from './types';
 import { todayISO } from './dates';
 import { migrateRules } from './engine';
@@ -129,7 +130,7 @@ export function seedState(): AppState {
     version: 1,
     currentUser: 'jenni',
     theme: 'system',
-    clients: SEED_CLIENTS.map((c) => ({ ...c, createdAt: todayISO() })).sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true })),
+    clients: migrateClients(SEED_CLIENTS.map((c) => ({ ...c, createdAt: todayISO() }))).sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true })),
     rules: migrateRules([...SEED_RULES]),
     tasks: {},
     deleted: [],
@@ -143,5 +144,6 @@ export function seedState(): AppState {
     notes: [],
     personal: [],
     finance: [],
+    plans: [],
   };
 }

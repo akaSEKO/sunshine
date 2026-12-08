@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BananoFab, BananoSvg, greeting, useBlink } from './Banano';
+import { pieceTitle } from '../domain/plans';
 import { ArrowUp, CalendarCheck, Clapperboard, Copy, Film, Headphones, Loader2, Mic, MicOff, RotateCcw, Sparkles, X, Zap } from 'lucide-react';
 import { uid, useStore } from '../store/store';
 import type { Client, Expense, Fee, RoutineBlock, Rule, Swatch, Task } from '../domain/types';
@@ -223,6 +224,24 @@ export function Assistant({ onFlash }: { onFlash: () => void }) {
         api.upsertFinance(e);
         return { result: `Gasto apuntado: ${e.name}.` };
       }
+      case 'propose_plan': {
+        const c = client(inp.clientId);
+        if (!c || !/^\d{4}-\d{2}$/.test(inp.month ?? '') || !Array.isArray(inp.items)) return { result: 'Faltan la marca, el mes o las piezas.' };
+        const prev = s.plans.find((p) => p.clientId === c.id && p.month === inp.month);
+        const items = inp.items.map((it: any) => ({ format: it.format ?? 'Reel', concept: it.concept ?? '', pillar: it.pillar ?? '', description: it.description ?? '' }));
+        const draft = { items, shootingIntro: inp.shootingIntro ?? '', shootingList: inp.shootingList ?? [], at: new Date().toISOString() };
+        const id = prev?.id ?? `${c.id}:${inp.month}:${uid().slice(0, 4)}`;
+        if (prev) api.patchPlan(prev.id, (p) => ({ ...p, count: items.length, draft }));
+        else
+          api.upsertPlan({
+            id, clientId: c.id, month: inp.month, status: 'borrador', items: [], count: items.length, draft, shootingIntro: '', shootingList: [],
+            createdAt: new Date().toISOString(), createdBy: me,
+          });
+        return {
+          result: `PDF generado (${items.length} piezas) y guardado en el plan. Diles que lo revisen ahí: si les gusta, «Traspasar al plan de contenido»; si no, que te pidan cambios.`,
+          card: { kind: 'results', items: [{ label: `PDF generado · ${c.name} · ${inp.month}`, sub: items.map((it: any, i: number) => `${i + 1}. ${it.format}: ${it.concept}`).join(' · ').slice(0, 220), go: { name: 'plan', id } }] },
+        };
+      }
       case 'add_idea': {
         api.addFlash(String(inp.text), [], client(inp.clientId)?.id);
         return { result: 'Idea guardada.' };
@@ -340,7 +359,7 @@ export function Assistant({ onFlash }: { onFlash: () => void }) {
     const done = isDone(state, t);
     return (
       <button className={`tbub sw-${c?.swatch ?? 'sand'}${done ? ' done' : ''}`} onClick={() => { openTask(t.id); }}>
-        <b>{t.title}</b>
+        <b>{pieceTitle(state, t)}</b>
         <small>{[c?.name, kindLabel(t), t.date !== today ? fmtRelative(t.date, today) : t.time, isPiece(t) ? pieceState(t).replace('-', ' ') : p.length ? `${p.length} piezas` : ''].filter(Boolean).join(' · ')}</small>
       </button>
     );

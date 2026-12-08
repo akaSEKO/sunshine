@@ -24,7 +24,15 @@ const ext = (type: string, name: string) =>
 /** Sube un archivo (las imágenes se comprimen antes). Devuelve la referencia a guardar. */
 export async function uploadMedia(file: File, maxSide = 1080, original = false): Promise<string> {
   const isImg = !original && file.type.startsWith('image/') && file.type !== 'image/svg+xml' && file.type !== 'image/gif';
-  if (!supabase) return fileToDataURL(file, maxSide);
+  if (!supabase)
+    return original
+      ? new Promise<string>((res, rej) => {
+          const r = new FileReader();
+          r.onload = () => res(r.result as string);
+          r.onerror = rej;
+          r.readAsDataURL(file);
+        })
+      : fileToDataURL(file, maxSide);
   let blob: Blob = file;
   let type = file.type || 'application/octet-stream';
   if (isImg) {

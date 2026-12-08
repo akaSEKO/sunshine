@@ -1,3 +1,4 @@
+import { setUiSound, ui, uiSoundOn } from '../lib/uisound';
 import { useState } from 'react';
 import { Copy, Download, Plus, Trash2 } from 'lucide-react';
 import { uid, useStore } from '../store/store';
@@ -70,7 +71,7 @@ export default function Settings() {
         <Section title="Ayudante: memoria" sub="Lo que sabe de cada marca y sus copys">
           <AssistantMemory />
         </Section>
-        <Section title="Clientes: plantillas y enlaces" sub="Hashtags, CTAs, Canva y Metricool">
+        <Section title="Clientes: plantillas y enlaces" sub="Hashtags, CTAs, Canva, Metricool y ChatGPT">
           <ClientTemplates />
         </Section>
         <Section title="Automatizaciones" sub="Días de stories, posts y tareas recurrentes">
@@ -137,6 +138,7 @@ export default function Settings() {
         <Section title="Apariencia y cuenta">
             <Seg value={state.theme} onChange={api.setTheme} options={[{ v: 'system', l: 'Automático' }, { v: 'light', l: 'Claro' }, { v: 'dark', l: 'Oscuro' }]} />
             <p className="muted" style={{ fontSize: 12.5 }}>El tema se guarda en cada dispositivo.</p>
+            <UiSoundToggle />
             {mode === 'demo' ? (
               <>
                 <div className="label">Quién está usando este dispositivo</div>
@@ -186,5 +188,15 @@ export default function Settings() {
         </Section>
       </div>
     </>
+  );
+}
+
+function UiSoundToggle() {
+  const [on, setOn] = useState(uiSoundOn());
+  return (
+    <label className="check-line" style={{ marginTop: 4 }}>
+      <input type="checkbox" checked={on} onChange={(e) => { setUiSound(e.target.checked); setOn(e.target.checked); if (e.target.checked) ui('pick'); }} />
+      Sonidos suaves al moverte por la app (pestañas, menús…)
+    </label>
   );
 }

@@ -42,7 +42,7 @@ export function Diagnostics() {
           </li>
           <li className={(h.devices ?? 0) > 0 ? 'ok' : 'bad'}>Dispositivos registrados (los dos): {h.devices ?? 0}</li>
           <li className={h.secrets.ANTHROPIC_API_KEY ? 'ok' : 'warn'}>Ayudante (ANTHROPIC_API_KEY): {h.secrets.ANTHROPIC_API_KEY ? 'conectado' : 'falta la clave'}</li>
-          <li className={h.secrets.METRICOOL_TOKEN && h.secrets.METRICOOL_USER_ID ? 'ok' : 'warn'}>Metricool: {h.secrets.METRICOOL_TOKEN && h.secrets.METRICOOL_USER_ID ? 'conectado' : 'faltan METRICOOL_TOKEN y METRICOOL_USER_ID'}</li>
+          <li className="ok">Metricool: {h.secrets.METRICOOL_TOKEN && h.secrets.METRICOOL_USER_ID ? 'conectado por API (programa directamente)' : 'modo manual (plan Starter): copia el texto y abre Metricool'}</li>
           {devices && devices.map((d, i) => <li key={i} className="ok">Tu {d.device || 'dispositivo'} · alta {fmt(d.created_at)} · último aviso entregado {fmt(d.last_ok)}</li>)}
         </ul>
       )}

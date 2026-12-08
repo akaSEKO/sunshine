@@ -1,5 +1,5 @@
 import type {
-  AppState, Assignee, Attachment, Client, ContentIdea, FinanceDoc, FlashNote, Holiday, Meeting, Note, PersonalDoc, PostCard, PostState,
+  AppState, Assignee, Attachment, Client, ContentIdea, ContentPlan, FinanceDoc, FlashNote, Holiday, Meeting, Note, PersonalDoc, PostCard, PostState,
   Prep, Project, Rule, Shoot, Task, TaskStatus, ThemePref, UserId,
 } from '../domain/types';
 import { seedState } from '../domain/seed';
@@ -7,8 +7,16 @@ import { syncTasks } from '../domain/engine';
 import type { ISODate } from '../domain/dates';
 import { isPiece, isUnread, itemsOf, noteTarget, notesOf, slotOf } from '../domain/selectors';
 import { sorted } from './sync';
+import { resyncPlans, syncPlanToFeed, unsyncPlan } from '../domain/plans';
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+function putPlan(s: AppState, plan: ContentPlan): AppState {
+  const plans = s.plans.some((d) => d.id === plan.id) ? s.plans.map((d) => (d.id === plan.id ? plan : d)) : sorted('plans', [...s.plans, plan]);
+  const next = { ...s, plans };
+  if (plan.status === 'aprobado') return { ...next, posts: syncPlanToFeed(next, plan).posts };
+  return s.plans.some((d) => d.id === plan.id && d.status === 'aprobado') ? { ...next, posts: unsyncPlan(s, plan.id) } : next;
+}
 
 function stateForPrep(prep: Prep, status: TaskStatus, current?: PostState): PostState {
   if (status === 'hecha') return 'Publicado';
@@ -37,7 +45,7 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
     return { ...s, posts: { ...s.posts, [id]: { ...card, state } } };
   };
 
-  const resync = (s: AppState): AppState => ({ ...s, tasks: syncTasks(s) });
+  const resync = (s: AppState): AppState => resyncPlans({ ...s, tasks: syncTasks(s) });
 
   return {
     setUser: (u: UserId) => set((s) => ({ ...s, currentUser: u })),
@@ -276,6 +284,31 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
         ...s,
         personal: s.personal.map((d) => (d.kind === 'bloque' && ids.includes(d.id) && d.order !== ids.indexOf(d.id) ? { ...d, order: ids.indexOf(d.id) } : d)),
       })),
+
+    // Planes de contenido (si está aprobado, cada cambio se refleja en el feed)
+    upsertPlan: (plan: ContentPlan) => set((s) => putPlan(s, plan)),
+    /** Cambia un plan a partir de su versión más reciente (para respuestas de Banano que llegan tarde). */
+    patchPlan: (id: string, fn: (p: ContentPlan) => ContentPlan) =>
+      set((s) => {
+        const cur = s.plans.find((d) => d.id === id);
+        return cur ? putPlan(s, fn(cur)) : s;
+      }),
+    removePlan: (id: string) => set((s) => ({ ...s, posts: unsyncPlan(s, id), plans: s.plans.filter((d) => d.id !== id) })),
+    approvePlan: (id: string) => {
+      let result = { placed: 0, unplaced: 0 };
+      set((s) => {
+        const plan = s.plans.find((p) => p.id === id);
+        if (!plan) return s;
+        const approved: ContentPlan = { ...plan, status: 'aprobado', approvedAt: now() };
+        const r = syncPlanToFeed(s, approved);
+        result = { placed: r.placed, unplaced: r.unplaced };
+        return { ...s, posts: r.posts, plans: s.plans.map((p) => (p.id === id ? approved : p)) };
+      });
+      return result;
+    },
+    /** Quita el plan del feed (las fichas vuelven a como estaban) y lo deja en borrador. */
+    unapprovePlan: (id: string) =>
+      set((s) => ({ ...s, posts: unsyncPlan(s, id), plans: s.plans.map((p) => (p.id === id ? { ...p, status: 'borrador' as const, approvedAt: undefined } : p)) })),
 
     // Cobros y gastos
     upsertFinance: (doc: FinanceDoc) =>

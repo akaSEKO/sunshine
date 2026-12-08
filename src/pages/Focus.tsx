@@ -9,6 +9,7 @@ import { fmtRelative } from '../domain/dates';
 import { chime, startScene, startSound, THEMES, type Ambience, type Theme, type Variant } from '../lib/ambience';
 import { marksOf, toggleMark, type Mark } from '../lib/marks';
 import { celebrate } from '../lib/celebrate';
+import { pieceTitle } from '../domain/plans';
 import { openTask } from '../components/tasks';
 import { CanvaButtons, openPublisher } from '../components/Publisher';
 import { Field, Modal, Seg } from '../components/ui';
@@ -257,7 +258,7 @@ export default function Focus() {
                 <span className="tag">{kindLabel(t)}</span>
                 <span className="tag">{fmtRelative(t.date, today)}{t.time ? ` · ${t.time}` : ''}</span>
               </div>
-              <h2 onClick={() => openTask(t.id)}>{state.posts[t.id]?.title || (isPiece(t) ? `${t.title} · ${client?.name ?? ''}` : t.title)}</h2>
+              <h2 onClick={() => openTask(t.id)}>{state.posts[t.id]?.title ? pieceTitle(state, t) : isPiece(t) ? `${t.title} · ${client?.name ?? ''}` : t.title}</h2>
               {t.note && <p className="fc-note">{t.note}</p>}
               {isPiece(t) && m ? (
                 <div className="fc-actions">

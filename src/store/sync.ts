@@ -3,13 +3,13 @@
 
 import type { AppState } from '../domain/types';
 
-export const TABLES = ['clients', 'rules', 'tasks', 'posts', 'ideas', 'flash', 'shoots', 'meetings', 'projects', 'holidays', 'notes', 'personal', 'finance', 'deleted'] as const;
+export const TABLES = ['clients', 'rules', 'tasks', 'posts', 'ideas', 'flash', 'shoots', 'meetings', 'projects', 'holidays', 'notes', 'personal', 'finance', 'plans', 'deleted'] as const;
 export type Table = (typeof TABLES)[number];
 
 export type Row = { id: string; data: unknown; date?: string; client_id?: string | null; owner?: string };
 export type Snapshot = Record<Table, Map<string, unknown>>;
 
-const ARRAYS: Table[] = ['clients', 'rules', 'ideas', 'flash', 'shoots', 'meetings', 'projects', 'holidays', 'notes', 'personal', 'finance'];
+const ARRAYS: Table[] = ['clients', 'rules', 'ideas', 'flash', 'shoots', 'meetings', 'projects', 'holidays', 'notes', 'personal', 'finance', 'plans'];
 const RECORDS: Table[] = ['tasks', 'posts'];
 
 /** Entradas (id → objeto) de una colección del estado. */
@@ -96,6 +96,7 @@ const SORTERS: Partial<Record<Table, (a: any, b: any) => number>> = {
   notes: (a, b) => String(a.createdAt).localeCompare(String(b.createdAt)),
   personal: (a, b) => a.id.localeCompare(b.id),
   finance: (a, b) => a.id.localeCompare(b.id),
+  plans: (a, b) => a.id.localeCompare(b.id),
 };
 /** Orden estable de las listas, igual en todos los dispositivos. */
 export function sorted<T>(t: Table, list: T[]): T[] {

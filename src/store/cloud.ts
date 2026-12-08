@@ -11,6 +11,12 @@ import {
   TABLES, type Table, type Snapshot, applyRemote, diff, emptySnapshot, entries, fromRow, sameJSON, snapshot, stateFromRows,
 } from './sync';
 
+/** Tablas nuevas que pueden no existir todavía si no se ha ejecutado su SQL. */
+const OPTIONAL = new Set<string>(['plans']);
+export const missingTables = new Set<string>();
+const isMissing = (e: { code?: string; message?: string }) =>
+  e.code === '42P01' || e.code === 'PGRST205' || /does not exist|could not find the table/i.test(e.message ?? '');
+
 export type SyncStatus = 'cargando' | 'sincronizado' | 'guardando' | 'sin-conexion' | 'error';
 
 type Get = () => AppState;
@@ -55,6 +61,10 @@ export class CloudSync {
         const rows: { id: string; data: unknown }[] = [];
         for (let from = 0; ; from += PAGE) {
           const { data, error } = await this.db.from(t).select('id,data').order('id').range(from, from + PAGE - 1);
+          if (error && OPTIONAL.has(t) && isMissing(error)) {
+            missingTables.add(t);
+            break;
+          }
           if (error) throw error;
           rows.push(...((data ?? []) as { id: string; data: unknown }[]));
           if (!data || data.length < PAGE) break;
@@ -105,6 +115,7 @@ export class CloudSync {
     this.setStatus('guardando');
     try {
       for (const t of TABLES) {
+        if (missingTables.has(t)) continue; // tabla aún no creada en Supabase: se queda en este dispositivo
         const del = d.deletes[t];
         if (del?.length) {
           const { error } = await this.db.from(t).delete().in('id', del);
@@ -121,7 +132,7 @@ export class CloudSync {
           if (error) throw error;
         }
       }
-      for (const t of TABLES) if (d.next[t]) this.server[t] = d.next[t]!;
+      for (const t of TABLES) if (d.next[t] && !missingTables.has(t)) this.server[t] = d.next[t]!;
       // Altas que ya existían (p. ej. la misma tarea generada en el otro dispositivo): traer la versión del servidor
       const insTasks = d.inserts.tasks?.map((r) => r.id) ?? [];
       if (insTasks.length) await this.reconcile('tasks', insTasks);

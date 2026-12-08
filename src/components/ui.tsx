@@ -176,12 +176,9 @@ export function fileToDataURL(file: File, max = 1080): Promise<string> {
 
 export function SunMark() {
   return (
-    <svg viewBox="0 0 32 32" aria-hidden="true">
-      <circle cx="16" cy="16" r="15" fill="var(--sw-butter)" />
-      <circle cx="16" cy="16" r="5.5" fill="var(--ink)" />
-      <g stroke="var(--ink)" strokeWidth="1.8" strokeLinecap="round">
-        <path d="M16 4.5v3M16 24.5v3M4.5 16h3M24.5 16h3M7.9 7.9l2.1 2.1M22 22l2.1 2.1M7.9 24.1l2.1-2.1M22 10l2.1-2.1" />
-      </g>
+    <svg viewBox="-50 -50 100 100" aria-hidden="true">
+      <circle r="30" fill="#ffb020" />
+      <circle r="30" fill="none" stroke="#ffb020" strokeWidth="6" strokeDasharray="4 10" transform="scale(1.45)" strokeLinecap="round" />
     </svg>
   );
 }
