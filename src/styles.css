@@ -1360,3 +1360,4 @@ html.locked, html.locked body, html.locked-menu, html.locked-menu body { overflo
 .fx-after i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .fx-after span { flex: 1; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-after small { font-size: 12px; color: rgba(255, 255, 255, 0.55); }
+.app.in-focus .topbar { display: none !important; }

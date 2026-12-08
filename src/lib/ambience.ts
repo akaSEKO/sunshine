@@ -51,6 +51,18 @@ export function startScene(canvas: HTMLCanvasElement, theme: Theme, variant: Var
   };
   resize();
   window.addEventListener('resize', resize);
+  // Si el lienzo cambia de tamaño (al entrar en la página, girar el móvil…), se vuelve a dibujar a su medida
+  let lastW = w, lastH = h;
+  const ro = typeof ResizeObserver !== 'undefined'
+    ? new ResizeObserver(() => {
+        if (canvas.clientWidth !== lastW || canvas.clientHeight !== lastH) {
+          resize();
+          lastW = w;
+          lastH = h;
+        }
+      })
+    : null;
+  ro?.observe(canvas);
 
   const fill = (stops: [number, string][], y0 = 0, y1 = h) => {
     const g = ctx.createLinearGradient(0, y0, 0, y1);
@@ -302,6 +314,7 @@ export function startScene(canvas: HTMLCanvasElement, theme: Theme, variant: Var
   return () => {
     cancelAnimationFrame(raf);
     window.removeEventListener('resize', resize);
+    ro?.disconnect();
   };
 }
 

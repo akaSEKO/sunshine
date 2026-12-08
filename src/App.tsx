@@ -105,7 +105,9 @@ export default function App() {
     const j = tabIndex(route, state.currentUser);
     const dx = i >= 0 && j >= 0 ? (j > i ? 44 : -44) : 0;
     window.scrollTo({ top: 0 });
-    anim(mainRef.current, [{ opacity: 0, translate: `${dx}px ${dx ? 0 : 18}px` }, { opacity: 1, translate: '0 0' }], SOFT);
+    // El modo foco ocupa toda la pantalla: solo fundido (moverlo lo encogería dentro de la página un instante)
+    if (a.name === 'foco' || route.name === 'foco') anim(mainRef.current, [{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
+    else anim(mainRef.current, [{ opacity: 0, translate: `${dx}px ${dx ? 0 : 18}px` }, { opacity: 1, translate: '0 0' }], SOFT);
   }, [route, state.currentUser]);
 
   const ready = mode !== 'nube' || (auth !== 'comprobando' && !(auth === 'dentro' && sync === 'cargando'));
