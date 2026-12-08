@@ -85,7 +85,6 @@ export function playSfx(kind: Kind) {
 
 const COLORS = ['#f7a46b', '#ffd27a', '#9fd8c4', '#c9b8ef', '#f4b6c9', '#9ccbf2'];
 function confetti(x: number, y: number, n = 18) {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const layer = document.createElement('div');
   layer.className = 'confetti';
   for (let i = 0; i < n; i++) {
@@ -121,7 +120,7 @@ export function celebrate(kind: Kind, label: string) {
   toast(msg);
   if (cfg.notify && 'Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator) {
     navigator.serviceWorker.ready
-      .then((reg) => reg.showNotification('¡Felicidades! ☀️', { body: `${VERB[kind]} ${label}`, tag: 'sunshine-felicidades', icon: '/icon-192.png', silent: true } as NotificationOptions))
+      .then((reg) => reg.showNotification('¡Felicidades! ☀️', { body: `${VERB[kind]} ${label}`, tag: 'sunshine-felicidades', icon: '/sol-192.png', silent: true } as NotificationOptions))
       .catch(() => undefined);
   }
 }

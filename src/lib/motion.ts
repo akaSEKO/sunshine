@@ -1,6 +1,5 @@
 // Animaciones con física de muelle (rebote) para toda la app.
 
-const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const HAS_LINEAR = typeof CSS !== 'undefined' && CSS.supports?.('animation-timing-function', 'linear(0, 1)');
 
 export interface Spring { easing: string; duration: number }
@@ -23,11 +22,10 @@ export const BOUNCY = spring(300, 15); // pestañas: rebota y se engancha
 export const POP = spring(380, 20); // botones que aparecen
 export const SOFT = spring(200, 22); // páginas
 
-/** element.animate que respeta «reducir movimiento». */
+/** element.animate con duraciones fijas (en milisegundos reales, igual en cualquier móvil). */
 export function anim(el: Element | null | undefined, frames: Keyframe[], opts: KeyframeAnimationOptions | Spring | number): Animation | null {
   if (!el || !(el as HTMLElement).animate) return null;
   const o: KeyframeAnimationOptions = typeof opts === 'number' ? { duration: opts } : { ...opts };
-  if (reduced()) o.duration = Math.min(Number(o.duration) || 0, 120);
   return (el as HTMLElement).animate(frames, o);
 }
 
@@ -41,7 +39,7 @@ export const buzz = (ms: number | number[] = 8) => {
 
 /** Chispitas de color que salen de un elemento. */
 export function sparks(el: Element | null, color: string, n = 12) {
-  if (!el || reduced()) return;
+  if (!el) return;
   const r = el.getBoundingClientRect();
   const cx = r.left + r.width / 2;
   const cy = r.top + r.height / 2;

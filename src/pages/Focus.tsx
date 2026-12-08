@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CalendarCheck, Check, ChevronLeft, ChevronRight, ExternalLink, Pause, Play, Plus, RotateCcw, Send, Settings2, SkipForward, Trash2, Upload, Volume2, VolumeX, X,
+  CalendarCheck, Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Palette, Pause, Play, Plus, RotateCcw, Send, Settings2, SkipForward, Trash2, Upload, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { useStore } from '../store/store';
 import type { Task } from '../domain/types';
@@ -11,13 +11,20 @@ import { marksOf, toggleMark, type Mark } from '../lib/marks';
 import { celebrate } from '../lib/celebrate';
 import { pieceTitle } from '../domain/plans';
 import { openTask } from '../components/tasks';
-import { CanvaButtons, openPublisher } from '../components/Publisher';
+import { openPublisher } from '../components/Publisher';
+import { anim, buzz, POP, sparks } from '../lib/motion';
+import { ui } from '../lib/uisound';
+import { toast } from '../components/ui';
 import { Field, Modal, Seg } from '../components/ui';
 import { go } from '../router';
 
 interface Pomo { work: number; short: number; long: number; rounds: number }
+/** «Oscuro»: el fondo negro con brillo morado, sin paisaje. */
+type FTheme = Theme | 'oscuro';
+type SoundPick = 'auto' | Theme;
 interface Cfg {
-  theme: Theme;
+  theme: FTheme;
+  soundTheme: SoundPick;
   variants: Record<Theme, Variant>;
   volume: number;
   sound: boolean;
@@ -47,7 +54,7 @@ export const DEFAULT_PHRASES = [
 ];
 
 const DEFAULTS: Cfg = {
-  theme: 'poesia', variants: { poesia: 0, noche: 0, tormenta: 0 }, volume: 0.6, sound: true,
+  theme: 'poesia', soundTheme: 'auto', variants: { poesia: 0, noche: 0, tormenta: 0 }, volume: 0.6, sound: true,
   pomo: { work: 25, short: 5, long: 15, rounds: 4 }, autoNext: false, bell: true, advance: true, overdue: true, onlyPieces: false,
   phrasesOn: true, phraseMin: 2, phrases: DEFAULT_PHRASES,
 };
@@ -57,7 +64,7 @@ function loadCfg(): Cfg {
     const j = JSON.parse(localStorage.getItem(PKEY) ?? '');
     if (j?.pomo) {
       const theme = j.theme === 'concentracion' ? 'tormenta' : j.theme;
-      return { ...DEFAULTS, ...j, theme: THEMES.some((t) => t.id === theme) ? theme : 'poesia', variants: { ...DEFAULTS.variants, ...(j.variants ?? {}) } };
+      return { ...DEFAULTS, ...j, theme: theme === 'oscuro' || THEMES.some((t) => t.id === theme) ? theme : 'poesia', variants: { ...DEFAULTS.variants, ...(j.variants ?? {}) } };
     }
   } catch {
     /* */
@@ -88,7 +95,11 @@ export default function Focus() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const amb = useRef<Ambience | null>(null);
   const [playing, setPlaying] = useState(false);
-  const variant = cfg.variants[cfg.theme] ?? 0;
+  const dark = cfg.theme === 'oscuro';
+  const variant: Variant = dark ? 0 : cfg.variants[cfg.theme as Theme] ?? 0;
+  // Sonido: el del fondo, o el elegido (en «Oscuro», el mar por defecto)
+  const sTheme: Theme = cfg.soundTheme !== 'auto' ? cfg.soundTheme : dark ? 'poesia' : (cfg.theme as Theme);
+  const sVariant: Variant = cfg.variants[sTheme] ?? 0;
 
   // Sesión: cola fija para que no se reordene al marcar
   const [session, setSession] = useState<{ ids: string[]; i: number; date: string }>(() => {
@@ -153,19 +164,19 @@ export default function Focus() {
 
   // Escena
   useEffect(() => {
-    if (!canvas.current) return;
-    return startScene(canvas.current, cfg.theme, variant);
-  }, [cfg.theme, variant]);
+    if (!canvas.current || dark) return;
+    return startScene(canvas.current, cfg.theme as Theme, variant);
+  }, [cfg.theme, variant, dark]);
   // Sonido
   useEffect(() => {
     if (!playing || !cfg.sound) return;
-    const a = startSound(cfg.theme, variant, cfg.volume);
+    const a = startSound(sTheme, sVariant, cfg.volume);
     amb.current = a;
     return () => {
       a.stop();
       amb.current = null;
     };
-  }, [playing, cfg.sound, cfg.theme, variant]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [playing, cfg.sound, sTheme, sVariant]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     amb.current?.setVolume(cfg.volume);
   }, [cfg.volume]);
@@ -178,12 +189,20 @@ export default function Focus() {
   }, [cfg.phraseMin]);
   const phrases = cfg.phrases.filter((p) => p.trim());
 
-  const goto = (i: number) => setSession((s) => ({ ...s, i: Math.max(0, Math.min(i, s.ids.length)) }));
+  const cardRef = useRef<HTMLDivElement>(null);
+  const goto = (i: number) => {
+    const dir = i > session.i ? 1 : -1;
+    setSession((s) => ({ ...s, i: Math.max(0, Math.min(i, s.ids.length)) }));
+    requestAnimationFrame(() => anim(cardRef.current, [{ opacity: 0, translate: `${dir * 40}px 0`, scale: 0.97 }, { opacity: 1, translate: '0 0', scale: 1 }], POP));
+  };
   const next = () => goto(idx + 1);
-  const act = (mark: Mark) => {
+  const act = (mark: Mark, el?: HTMLElement) => {
     if (!t) return;
     const on = toggleMark(api, state, t, mark);
-    if (on && cfg.advance) setTimeout(next, 450);
+    buzz(on ? [10, 40, 14] : 8);
+    ui(on ? 'pick' : 'tap');
+    if (on && el) sparks(el, mark === 'terminado' ? '#2fbf8a' : mark === 'programado' ? '#ff9f43' : '#3ea6ff');
+    if (on && cfg.advance) setTimeout(next, 550);
   };
   const simpleDone = () => {
     if (!t) return;
@@ -207,97 +226,162 @@ export default function Focus() {
   };
   const soundOn = playing && cfg.sound;
 
-  return (
-    <div className={`focus th-${cfg.theme} v-${variant}`}>
-      <canvas ref={canvas} className="focus-bg" aria-hidden="true" />
-      <div className="focus-top">
-        <button className="fbtn" onClick={() => go({ name: 'tareas', user: state.currentUser })} aria-label="Salir del modo foco"><ChevronLeft />Salir</button>
-        <div className="focus-themes" role="group" aria-label="Ambiente">
-          {THEMES.map((x) => (
-            <button key={x.id} aria-pressed={cfg.theme === x.id} onClick={() => setCfg({ ...cfg, theme: x.id })}>{x.label}</button>
-          ))}
-        </div>
-        <button className="fbtn icon" onClick={() => setShowCfg(true)} aria-label="Ajustes del modo foco"><Settings2 /></button>
-      </div>
+  const workRef = useRef<HTMLElement>(null);
+  const themeName = dark ? 'Oscuro' : `${THEMES.find((x) => x.id === cfg.theme)?.variants[variant]}`;
+  const pending = Math.max(0, ids.length - doneCount);
+  const upcoming = ids.slice(idx + 1, idx + 4).map((id) => state.tasks[id]).filter(Boolean) as Task[];
+  const canvaUrl = t && client ? (t.kind === 'story' ? client.canvaStories : client.canvaFeed) : undefined;
+  const setTheme = (th: FTheme) => {
+    ui('tab');
+    buzz(6);
+    setCfg({ ...cfg, theme: th });
+  };
+  const R = 47;
+  const C = 2 * Math.PI * R;
 
-      <div className="focus-center">
-        <div className="pomo">
-          <svg viewBox="0 0 120 120" aria-hidden="true">
-            <circle cx="60" cy="60" r="54" className="trk" />
-            <circle cx="60" cy="60" r="54" className="bar" strokeDasharray={`${2 * Math.PI * 54 * pct} ${2 * Math.PI * 54}`} transform="rotate(-90 60 60)" />
+  return (
+    <div className={`focus fx th-${cfg.theme} v-${variant}`}>
+      {!dark && <canvas ref={canvas} className="focus-bg" aria-hidden="true" />}
+      <div className="fx-shade" aria-hidden="true" />
+
+      <section className="fx-hero">
+        <header className="fx-head">
+          <div>
+            <h1>Modo foco</h1>
+            <p>{themeName} · {pending ? `${pending} en la cola` : 'todo listo'}</p>
+          </div>
+          <div className="fx-tools">
+            <button className="fx-ib" onClick={() => { ui('open'); setShowCfg(true); }} aria-label="Ajustes del modo foco"><Settings2 /></button>
+          </div>
+        </header>
+
+        <div className="fx-themes" role="group" aria-label="Fondo">
+          {THEMES.map((x) => (
+            <button key={x.id} aria-pressed={cfg.theme === x.id} onClick={() => setTheme(x.id)}>{x.label}</button>
+          ))}
+          <button aria-pressed={dark} onClick={() => setTheme('oscuro')}>Oscuro</button>
+        </div>
+        {!dark && (
+          <div className="fx-variants" role="group" aria-label="Variante">
+            {THEMES.find((x) => x.id === cfg.theme)!.variants.map((l, k) => (
+              <button key={l} aria-pressed={variant === k} onClick={() => { ui('tap'); setCfg({ ...cfg, variants: { ...cfg.variants, [cfg.theme]: k as Variant } }); }}>{l}</button>
+            ))}
+          </div>
+        )}
+
+        <div className={`fx-timer${running ? ' run' : ''}`}>
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r={R} className="trk" />
+            <circle cx="50" cy="50" r={R} className="bar" strokeDasharray={`${C * pct} ${C}`} transform="rotate(-90 50 50)" />
           </svg>
-          <div className="pomo-t">
+          <div className="fx-tt">
+            <small>{phase === 'work' ? `Pomodoro ${((round - 1) % cfg.pomo.rounds) + 1} de ${cfg.pomo.rounds}` : phase === 'short' ? 'Descanso' : 'Descanso largo'}</small>
             <b>{mm}:{ss}</b>
-            <small>{phase === 'work' ? `Foco · ${((round - 1) % cfg.pomo.rounds) + 1}/${cfg.pomo.rounds}` : phase === 'short' ? 'Descanso' : 'Descanso largo'}</small>
+            {t && <em>{state.posts[t.id]?.title ? pieceTitle(state, t) : isPiece(t) ? `${t.title} · ${client?.name ?? ''}` : t.title}</em>}
           </div>
         </div>
-        <div className="pomo-ctl">
+
+        <div className="fx-ctl">
+          <button className="fx-ib" aria-label="Reiniciar" onClick={() => { ui('tap'); resetPomo(); }}><RotateCcw /></button>
           {running ? (
-            <button className="fbtn icon" aria-label="Pausar" onClick={() => setRunning(false)}><Pause /></button>
+            <button className="fx-play" aria-label="Pausar" onClick={() => { ui('tap'); setRunning(false); }}><Pause /></button>
           ) : (
-            <button className="fbtn icon primary" aria-label="Empezar" onClick={start}><Play /></button>
+            <button className="fx-play" aria-label="Empezar" onClick={() => { ui('enter'); buzz(10); start(); }}><Play /></button>
           )}
-          <button className="fbtn icon" aria-label="Reiniciar" onClick={() => resetPomo()}><RotateCcw /></button>
-          <button className="fbtn icon" aria-label={soundOn ? 'Silenciar' : 'Activar sonido'} onClick={() => (soundOn ? setCfg({ ...cfg, sound: false }) : (setPlaying(true), setCfg({ ...cfg, sound: true })))}>
+          <button className={`fx-ib${soundOn ? ' on' : ''}`} aria-label={soundOn ? 'Silenciar' : 'Activar sonido'} onClick={() => { ui('tap'); if (soundOn) setCfg({ ...cfg, sound: false }); else { setPlaying(true); setCfg({ ...cfg, sound: true }); } }}>
             {soundOn ? <Volume2 /> : <VolumeX />}
           </button>
-          {soundOn && (
-            <input className="vol" type="range" min={0} max={1} step={0.05} value={cfg.volume} onChange={(e) => setCfg((c) => ({ ...c, volume: Number(e.target.value) }))} aria-label="Volumen" />
-          )}
         </div>
+        {soundOn && (
+          <label className="fx-vol">
+            <Volume2 />
+            <input type="range" min={0} max={1} step={0.05} value={cfg.volume} onChange={(e) => setCfg((c) => ({ ...c, volume: Number(e.target.value) }))} aria-label="Volumen" />
+          </label>
+        )}
 
-        <div className="focus-card">
+        {cfg.phrasesOn && phrases.length > 0 && <p className="fx-verse" key={verse}>{phrases[verse % phrases.length]}</p>}
+
+        <button className="fx-down" onClick={() => workRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+          Lo que toca hoy
+          <ChevronDown />
+        </button>
+      </section>
+
+      <section className="fx-work" ref={workRef}>
+        <div className="fx-card" ref={cardRef}>
           {t ? (
             <>
-              <div className="fc-top">
+              <div className="fx-top">
                 <span>{idx + 1} de {ids.length}</span>
                 <span>{doneCount} listas</span>
               </div>
-              <div className="fc-meta">
+              <div className="fx-meta">
                 {client && <span className={`chip sw-${client.swatch}`}>{client.name}</span>}
-                <span className="tag">{kindLabel(t)}</span>
-                <span className="tag">{fmtRelative(t.date, today)}{t.time ? ` · ${t.time}` : ''}</span>
+                <span>{kindLabel(t)}</span>
+                <span>{fmtRelative(t.date, today)}{t.time ? ` · ${t.time}` : ''}</span>
               </div>
               <h2 onClick={() => openTask(t.id)}>{state.posts[t.id]?.title ? pieceTitle(state, t) : isPiece(t) ? `${t.title} · ${client?.name ?? ''}` : t.title}</h2>
-              {t.note && <p className="fc-note">{t.note}</p>}
+              {t.note && <p className="fx-note">{t.note}</p>}
               {isPiece(t) && m ? (
-                <div className="fc-actions">
-                  <button aria-pressed={m.terminado} onClick={() => act('terminado')}><Check />Terminado</button>
-                  <button aria-pressed={m.programado} onClick={() => act('programado')}><CalendarCheck />Programado</button>
-                  <button aria-pressed={m.subido} onClick={() => act('subido')}><Upload />Subido</button>
-                  <button className="mc" onClick={() => openPublisher({ taskId: t.id, onDone: (ok) => ok && cfg.advance && setTimeout(next, 300) })}><Send />Programar</button>
+                <div className="fx-acts">
+                  <button className="st ok" aria-pressed={m.terminado} onClick={(e) => act('terminado', e.currentTarget)}><span><Check /></span>Terminado</button>
+                  <button className="st pr" aria-pressed={m.programado} onClick={(e) => act('programado', e.currentTarget)}><span><CalendarCheck /></span>Programado</button>
+                  <button className="st up" aria-pressed={m.subido} onClick={(e) => act('subido', e.currentTarget)}><span><Upload /></span>Subido</button>
                 </div>
               ) : (
-                <div className="fc-actions">
-                  <button aria-pressed={t.status === 'hecha'} onClick={simpleDone}><Check />Hecha</button>
+                <div className="fx-acts one">
+                  <button className="st ok" aria-pressed={t.status === 'hecha'} onClick={(e) => { if (t.status !== 'hecha') sparks(e.currentTarget, '#2fbf8a'); ui('pick'); simpleDone(); }}><span><Check /></span>{t.status === 'hecha' ? 'Hecha' : 'Hecho'}</button>
                 </div>
               )}
-              <div className="fc-links">
-                {t.kind === 'planificar' && <button className="fbtn" onClick={() => go({ name: 'clientes' })}><ExternalLink />Ir a planificar</button>}
-                {isPiece(t) && <CanvaButtons client={client} only={t.kind === 'story' ? 'stories' : 'feed'} />}
-                <button className="fbtn" onClick={() => openTask(t.id)}>Abrir</button>
-              </div>
-              <div className="fc-nav">
-                <button className="fbtn icon" aria-label="Anterior" disabled={idx === 0} onClick={() => goto(idx - 1)}><ChevronLeft /></button>
-                {t.kind === 'story' && t.status !== 'omitida' && (
-                  <button className="fbtn" onClick={() => { api.setStatus(t.id, 'omitida'); next(); }}><X />No se sube</button>
+              <div className="fx-links">
+                {isPiece(t) && (
+                  <button className="fx-mc" onClick={() => { ui('open'); openPublisher({ taskId: t.id, onDone: (ok) => ok && cfg.advance && setTimeout(next, 300) }); }}><Send />Programar</button>
                 )}
-                <button className="fbtn" onClick={next}><SkipForward />Siguiente</button>
+                {isPiece(t) && (
+                  canvaUrl ? (
+                    <a className="fx-cv" href={canvaUrl} target="_blank" rel="noopener noreferrer"><Palette />Canva</a>
+                  ) : (
+                    <button className="fx-cv off" onClick={() => toast('Falta el enlace de Canva de esta marca. Pégalo en Ajustes → Clientes: plantillas y enlaces.')}><Palette />Canva</button>
+                  )
+                )}
+                {t.kind === 'planificar' && <button className="fx-gl" onClick={() => go({ name: 'planes' })}><ExternalLink />Ir a planificar</button>}
+                <button className="fx-gl" onClick={() => openTask(t.id)}>Abrir</button>
+              </div>
+              <div className="fx-nav">
+                <button className="fx-ib" aria-label="Anterior" disabled={idx === 0} onClick={() => { ui('tap'); goto(idx - 1); }}><ChevronLeft /></button>
+                {t.kind === 'story' && t.status !== 'omitida' && (
+                  <button className="fx-gl" onClick={() => { api.setStatus(t.id, 'omitida'); ui('tap'); next(); }}><X />No se sube</button>
+                )}
+                <button className="fx-next" onClick={() => { ui('tab'); next(); }}>Siguiente<SkipForward /></button>
               </div>
             </>
           ) : (
-            <div className="fc-empty">
+            <div className="fx-empty">
               <h2>{ids.length ? '¡Todo hecho por ahora! ☀️' : 'No tienes nada pendiente hoy.'}</h2>
               <p>{ids.length ? `${doneCount} de ${ids.length} listas.` : 'Disfruta del ambiente o mira el calendario.'}</p>
-              <div className="fc-nav">
-                {ids.length > 0 && <button className="fbtn" onClick={() => goto(0)}><ChevronRight />Repasar desde el principio</button>}
-                <button className="fbtn" onClick={() => refresh()}><RotateCcw />Actualizar lista</button>
+              <div className="fx-nav center">
+                {ids.length > 0 && <button className="fx-gl" onClick={() => goto(0)}><ChevronRight />Repasar desde el principio</button>}
+                <button className="fx-gl" onClick={() => refresh()}><RotateCcw />Actualizar lista</button>
               </div>
             </div>
           )}
         </div>
-        {cfg.phrasesOn && phrases.length > 0 && <p className="verse">{phrases[verse % phrases.length]}</p>}
-      </div>
+        {upcoming.length > 0 && (
+          <div className="fx-after">
+            <p>Después</p>
+            {upcoming.map((u, k) => {
+              const uc = state.clients.find((c) => c.id === u.clientId);
+              return (
+                <button key={u.id} onClick={() => { ui('tap'); goto(idx + 1 + k); }}>
+                  <i style={{ background: uc ? `var(--dot-${uc.swatch})` : 'rgba(255,255,255,.4)' }} />
+                  <span>{state.posts[u.id]?.title ? pieceTitle(state, u) : isPiece(u) ? `${u.title} · ${uc?.name ?? ''}` : u.title}</span>
+                  <small>{fmtRelative(u.date, today)}</small>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {showCfg && (
         <FocusSettings
@@ -326,12 +410,17 @@ function FocusSettings({ cfg, onClose }: { cfg: Cfg; onClose: (c: Cfg) => void }
   return (
     <Modal title="Ajustes del modo foco" onClose={() => onClose(c)} footer={<button className="btn primary" onClick={() => onClose(c)}>Listo</button>}>
       <div className="form">
-        <div className="label">Ambientes</div>
+        <div className="label">Fondo</div>
+        <Seg value={c.theme} onChange={(v) => setC({ ...c, theme: v as FTheme })} options={[...THEMES.map((th) => ({ v: th.id, l: th.label })), { v: 'oscuro', l: 'Oscuro' }]} />
+        <div className="label">Sonido</div>
+        <Seg value={c.soundTheme} onChange={(v) => setC({ ...c, soundTheme: v as SoundPick })} options={[{ v: 'auto', l: 'Según el fondo' }, { v: 'poesia', l: 'Mar' }, { v: 'noche', l: 'Noche' }, { v: 'tormenta', l: 'Tormenta' }]} />
+        <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Con el fondo «Oscuro», «Según el fondo» suena el mar.</p>
+        <div className="label">Variantes</div>
         {THEMES.map((th) => (
           <Field key={th.id} label={th.label}>
             <Seg
               value={String(c.variants[th.id])}
-              onChange={(v) => setC({ ...c, theme: th.id, variants: { ...c.variants, [th.id]: Number(v) as Variant } })}
+              onChange={(v) => setC({ ...c, variants: { ...c.variants, [th.id]: Number(v) as Variant } })}
               options={th.variants.map((l, i) => ({ v: String(i), l }))}
             />
           </Field>

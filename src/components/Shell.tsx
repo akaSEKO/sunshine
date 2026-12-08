@@ -15,7 +15,7 @@ export function SunLogo({ size = 20 }: { size?: number }) {
   return (
     <svg className="sun-logo" width={size} height={size} viewBox="-50 -50 100 100" aria-hidden="true">
       <circle r="30" fill="#ffb020" />
-      <circle r="30" fill="none" stroke="#ffb020" strokeWidth="6" strokeDasharray="4 10" transform="scale(1.45)" strokeLinecap="round" />
+      <circle r="30" fill="none" stroke="#ffb020" strokeWidth="6" strokeDasharray="4.14 10.36" transform="scale(1.45)" strokeLinecap="round" />
     </svg>
   );
 }
@@ -77,32 +77,40 @@ function AppIcon({ a, size = 76 }: { a: Access; size?: number }) {
 }
 
 /* ---------- Pantalla de carga ---------- */
-export function Splash({ ready, onDone }: { ready: boolean; onDone: () => void }) {
+// Siempre igual de larga (no depende de lo rápido que sea el móvil): gira suave, acelera y ¡pum!
+const SPLASH_MS = 1900;
+export function Splash({ ready, onLeave, onGone }: { ready: boolean; onLeave: () => void; onGone: () => void }) {
   const disc = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const [minDone, setMinDone] = useState(false);
+  const [forced, setForced] = useState(false);
   const spin = useRef<Animation | null>(null);
   useEffect(() => {
-    spin.current = anim(disc.current, [{ rotate: '0deg' }, { rotate: '360deg' }], { duration: 850, iterations: Infinity, easing: 'linear' });
-    anim(disc.current?.parentElement, [{ scale: 0.4, opacity: 0 }, { scale: 1, opacity: 1 }], { ...POP, fill: 'backwards' });
-    const t = setTimeout(() => setMinDone(true), 1600);
-    return () => { clearTimeout(t); spin.current?.cancel(); };
+    // Arranca despacio y coge velocidad, como un disco
+    const d = disc.current;
+    const a1 = anim(d, [{ rotate: '0deg' }, { rotate: '360deg' }], { duration: 1100, easing: 'cubic-bezier(.45,0,.55,1)' });
+    a1?.finished.then(() => {
+      spin.current = anim(d, [{ rotate: '0deg' }, { rotate: '360deg' }], { duration: 850, iterations: Infinity, easing: 'linear' });
+    }, () => {});
+    spin.current = a1;
+    anim(d?.parentElement, [{ scale: 0.4, opacity: 0 }, { scale: 1, opacity: 1 }], { ...POP, fill: 'backwards' });
+    const t = setTimeout(() => setMinDone(true), SPLASH_MS);
+    const f = setTimeout(() => setForced(true), 7000); // si la red tarda mucho, no nos quedamos aquí
+    return () => { clearTimeout(t); clearTimeout(f); };
   }, []);
-  // Si tarda mucho en cargar, no nos quedamos aquí para siempre
-  const [forced, setForced] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setForced(true), 7000); return () => clearTimeout(t); }, []);
   const leaving = useRef(false);
   useEffect(() => {
     if (!minDone || !(ready || forced) || leaving.current) return;
     leaving.current = true;
-    spin.current?.updatePlaybackRate(2.2);
-    const a = anim(disc.current?.parentElement, [{ scale: 1, opacity: 1 }, { scale: 1.6, opacity: 0, filter: 'blur(6px)' }], { duration: 380, easing: 'ease-in', fill: 'forwards' });
-    anim(root.current?.querySelector('.splash-word'), [{ opacity: 1 }, { opacity: 0, translate: '0 10px' }], { duration: 300, fill: 'forwards' });
-    anim(root.current, [{ opacity: 1 }, { opacity: 0 }], { duration: 260, delay: 260, fill: 'forwards' });
-    const end = () => onDone();
-    if (a) a.finished.then(() => setTimeout(end, 160), end);
-    else end();
-  }, [minDone, ready, forced, onDone]);
+    onLeave(); // los botones de acceso se preparan debajo: nunca se ve la app entre medias
+    const a = anim(disc.current?.parentElement, [{ scale: 1, opacity: 1 }, { scale: 1.6, opacity: 0, filter: 'blur(6px)' }], { duration: 420, easing: 'ease-in', fill: 'forwards' });
+    anim(root.current?.querySelector('.splash-word'), [{ opacity: 1 }, { opacity: 0, translate: '0 10px' }], { duration: 320, fill: 'forwards' });
+    anim(root.current?.querySelector('.splash-bar'), [{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
+    const fade = anim(root.current, [{ opacity: 1 }, { opacity: 0 }], { duration: 320, delay: 300, fill: 'forwards' });
+    void a;
+    if (fade) fade.finished.then(onGone, onGone);
+    else onGone();
+  }, [minDone, ready, forced, onLeave, onGone]);
   return (
     <div className="splash" ref={root}>
       <div className="splash-disc">
@@ -147,9 +155,9 @@ export function Hub({ onClose, first }: { onClose: (a?: Access) => void; first: 
   useEffect(() => {
     const r = root.current;
     if (!r) return;
-    [...r.querySelectorAll('.hub-anim')].forEach((e, i) => anim(e, [{ opacity: 0, translate: '0 14px' }, { opacity: 1, translate: '0 0' }], { ...SOFT, delay: i * 50, fill: 'backwards' }));
+    [...r.querySelectorAll('.hub-anim')].forEach((e, i) => anim(e, [{ opacity: 0, translate: '0 14px' }, { opacity: 1, translate: '0 0' }], { ...SOFT, delay: (first ? 420 : 0) + i * 50, fill: 'backwards' }));
     [...r.querySelectorAll('.hub-tile')].forEach((e, i) =>
-      anim(e, [{ opacity: 0, translate: '0 26px', scale: 0.7 }, { opacity: 1, translate: '0 0', scale: 1 }], { ...POP, delay: (first ? 140 : 60) + i * 45, fill: 'backwards' }),
+      anim(e, [{ opacity: 0, translate: '0 26px', scale: 0.7 }, { opacity: 1, translate: '0 0', scale: 1 }], { ...POP, delay: (first ? 520 : 60) + i * 45, fill: 'backwards' }),
     );
   }, [first]);
 
@@ -182,7 +190,6 @@ export function Hub({ onClose, first }: { onClose: (a?: Access) => void; first: 
     window.dispatchEvent(new CustomEvent('sunshine:hello', { detail: { avoid: `${hello.s}|${hello.a}` } }));
   };
   const tap = (i: number) => {
-    if (lp.current.fired) return;
     if (!edit) return void leave(tiles[i]);
     ui('tap');
     if (sel === null) return setSel(i);
@@ -201,19 +208,53 @@ export function Hub({ onClose, first }: { onClose: (a?: Access) => void; first: 
     setSel(null);
     ui('pick');
   };
-  const down = () => {
-    lp.current.fired = false;
+
+  // El brillo sigue al dedo: pasa de un botón a otro y, al soltar, entra en el que esté debajo
+  const [hot, setHot] = useState<number | null>(null);
+  const hotRef = useRef<number | null>(null);
+  const tileAt = (x: number, y: number): number | null => {
+    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('.hub-tile');
+    if (!el || !grid.current?.contains(el)) return null;
+    return [...grid.current.children].indexOf(el);
+  };
+  const setHotI = (i: number | null) => {
+    if (hotRef.current === i) return;
+    hotRef.current = i;
+    setHot(i);
+    if (i !== null) { buzz(4); ui('tap'); }
     clearTimeout(lp.current.t);
-    lp.current.t = setTimeout(() => {
-      lp.current.fired = true;
-      if (!edit) {
+    if (i !== null && !edit)
+      lp.current.t = setTimeout(() => {
+        lp.current.fired = true;
+        hotRef.current = null;
+        setHot(null);
         setEdit(true);
         buzz(25);
         ui('open');
-      }
-    }, 520);
+      }, 560);
   };
-  const upEv = () => clearTimeout(lp.current.t);
+  const pDown = (e: React.PointerEvent) => {
+    lp.current.fired = false;
+    (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+    setHotI(tileAt(e.clientX, e.clientY));
+  };
+  const pMove = (e: React.PointerEvent) => {
+    if (hotRef.current === null && e.buttons === 0 && e.pointerType === 'mouse') return;
+    if (e.pointerType !== 'mouse' || e.buttons) setHotI(tileAt(e.clientX, e.clientY));
+  };
+  const pUp = (e: React.PointerEvent) => {
+    clearTimeout(lp.current.t);
+    const i = tileAt(e.clientX, e.clientY);
+    hotRef.current = null;
+    setHot(null);
+    if (lp.current.fired) return;
+    if (i !== null) tap(i);
+  };
+  const pCancel = () => {
+    clearTimeout(lp.current.t);
+    hotRef.current = null;
+    setHot(null);
+  };
 
   return (
     <div className="hub" ref={root}>
@@ -224,18 +265,14 @@ export function Hub({ onClose, first }: { onClose: (a?: Access) => void; first: 
       <p className="hub-k hub-anim">{date}</p>
       <h1 className="hub-h hub-anim">{hello.head}</h1>
       <p className="hub-s hub-anim">{hello.sub}</p>
-      <div className={`hub-grid${edit ? ' wiggle' : ''}`} ref={grid}>
+      <div className={`hub-grid${edit ? ' wiggle' : ''}`} ref={grid} onPointerDown={pDown} onPointerMove={pMove} onPointerUp={pUp} onPointerCancel={pCancel} onPointerLeave={(e) => e.pointerType === 'mouse' && pCancel()}>
         {tiles.map((a, i) => (
           <button
             key={a.key}
             data-k={a.key}
-            className={`hub-tile${sel === i ? ' sel' : ''}`}
-            onPointerDown={down}
-            onPointerUp={upEv}
-            onPointerLeave={upEv}
-            onPointerCancel={upEv}
+            className={`hub-tile${sel === i ? ' sel' : ''}${hot === i ? ' hot' : ''}`}
             onContextMenu={(e) => e.preventDefault()}
-            onClick={() => tap(i)}
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), tap(i))}
           >
             <AppIcon a={a} />
             <b>{a.label}</b>

@@ -74,6 +74,9 @@ export function RowMenuHost() {
     };
   }, []);
   const t = o ? state.tasks[o.id] : undefined;
+  useEffect(() => {
+    document.documentElement.classList.toggle('locked-menu', !!o);
+  }, [o]);
 
   useLayoutEffect(() => {
     const r = root.current;

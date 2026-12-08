@@ -53,6 +53,7 @@ export default function App() {
   const [menu, setMenu] = useState(false);
   // Arranque en frío: carga (siempre) → botones de acceso → app. Si se vuelve con la app abierta, sigue donde estaba.
   const [boot, setBoot] = useState<'splash' | 'hub' | 'app'>('splash');
+  const [splashOn, setSplashOn] = useState(true);
   const [hubFirst, setHubFirst] = useState(true);
   const skipHub = useRef(route.name === 'tarea');
   useTheme();
@@ -108,9 +109,16 @@ export default function App() {
   }, [route, state.currentUser]);
 
   const ready = mode !== 'nube' || (auth !== 'comprobando' && !(auth === 'dentro' && sync === 'cargando'));
-  const splashDone = useCallback(() => {
+  const splashLeave = useCallback(() => {
     setBoot(skipHub.current || (mode === 'nube' && auth !== 'dentro') ? 'app' : 'hub');
   }, [mode, auth]);
+  const splashGone = useCallback(() => setSplashOn(false), []);
+
+  // Mientras están la carga, los botones de acceso o el menú, la página de debajo no se mueve
+  const locked = splashOn || boot === 'hub' || menu;
+  useEffect(() => {
+    document.documentElement.classList.toggle('locked', locked);
+  }, [locked]);
 
   const page = (() => {
     switch (route.name) {
@@ -140,7 +148,7 @@ export default function App() {
       </span>
     ) : null;
 
-  const splash = boot === 'splash' && <Splash ready={ready} onDone={splashDone} />;
+  const splash = splashOn && <Splash ready={ready} onLeave={splashLeave} onGone={splashGone} />;
 
   if (mode === 'nube' && auth !== 'dentro')
     return (

@@ -34,7 +34,9 @@ export function startScene(canvas: HTMLCanvasElement, theme: Theme, variant: Var
   let flash = 0;
   let bolt: { pts: [number, number][]; life: number } | null = null;
   let nextBolt = performance.now() + 3000 + Math.random() * 5000;
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Factor de tiempo: el movimiento va igual a 60 Hz que a 120 Hz (iPhone con ProMotion)
+  let k = 1;
+  let last = 0;
 
   const resize = () => {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -126,8 +128,8 @@ export function startScene(canvas: HTMLCanvasElement, theme: Theme, variant: Var
     }
     ctx.restore();
     for (const m of motes) {
-      m.y -= m.v;
-      m.x += Math.sin(t * 0.001 + m.p) * 0.3;
+      m.y -= m.v * k;
+      m.x += Math.sin(t * 0.001 + m.p) * 0.3 * k;
       if (m.y < -5) { m.y = h + 5; m.x = Math.random() * w; }
       ctx.beginPath();
       ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
@@ -167,7 +169,7 @@ export function startScene(canvas: HTMLCanvasElement, theme: Theme, variant: Var
   const drawNight = (t: number) => {
     fill([[0, '#05060f'], [0.6, '#0f1630'], [1, '#1c2547']]);
     starField(t);
-    if (!shoot && Math.random() < 0.0025) shoot = { x: Math.random() * w * 0.8, y: Math.random() * h * 0.3, vx: 7 + Math.random() * 4, vy: 2.5 + Math.random() * 2, life: 1 };
+    if (!shoot && Math.random() < 0.0025 * k) shoot = { x: Math.random() * w * 0.8, y: Math.random() * h * 0.3, vx: 7 + Math.random() * 4, vy: 2.5 + Math.random() * 2, life: 1 };
     if (shoot) {
       const g = ctx.createLinearGradient(shoot.x, shoot.y, shoot.x - shoot.vx * 14, shoot.y - shoot.vy * 14);
       g.addColorStop(0, `rgba(255,255,255,${shoot.life})`);
@@ -178,9 +180,9 @@ export function startScene(canvas: HTMLCanvasElement, theme: Theme, variant: Var
       ctx.moveTo(shoot.x, shoot.y);
       ctx.lineTo(shoot.x - shoot.vx * 14, shoot.y - shoot.vy * 14);
       ctx.stroke();
-      shoot.x += shoot.vx;
-      shoot.y += shoot.vy;
-      shoot.life -= 0.018;
+      shoot.x += shoot.vx * k;
+      shoot.y += shoot.vy * k;
+      shoot.life -= 0.018 * k;
       if (shoot.life <= 0) shoot = null;
     }
     hills('#070912');
@@ -224,7 +226,7 @@ export function startScene(canvas: HTMLCanvasElement, theme: Theme, variant: Var
     if (flash > 0) {
       ctx.fillStyle = `rgba(220,230,255,${flash * 0.35})`;
       ctx.fillRect(0, 0, w, h);
-      flash *= 0.9;
+      flash *= Math.pow(0.9, k);
       if (flash < 0.02) flash = 0;
     }
     if (bolt) {
@@ -236,7 +238,7 @@ export function startScene(canvas: HTMLCanvasElement, theme: Theme, variant: Var
       bolt.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
       ctx.stroke();
       ctx.shadowBlur = 0;
-      bolt.life -= 0.07;
+      bolt.life -= 0.07 * k;
       if (bolt.life <= 0) bolt = null;
     }
   };
@@ -258,8 +260,8 @@ export function startScene(canvas: HTMLCanvasElement, theme: Theme, variant: Var
     for (const d of drops) {
       ctx.moveTo(d.x, d.y);
       ctx.lineTo(d.x - d.l * 0.22, d.y + d.l);
-      d.y += d.v;
-      d.x -= d.v * 0.22;
+      d.y += d.v * k;
+      d.x -= d.v * 0.22 * k;
       if (d.y > h) {
         d.y = -d.l;
         d.x = Math.random() * (w + 80);
@@ -291,8 +293,10 @@ export function startScene(canvas: HTMLCanvasElement, theme: Theme, variant: Var
 
   const draw = theme === 'poesia' ? (variant ? drawUnder : drawCrystal) : theme === 'noche' ? (variant ? drawAurora : drawNight) : variant ? drawStormSea : drawStorm;
   const loop = (t: number) => {
+    k = last ? Math.min(3, (t - last) / (1000 / 60)) : 1;
+    last = t;
     draw(t);
-    if (!reduce) raf = requestAnimationFrame(loop);
+    raf = requestAnimationFrame(loop);
   };
   raf = requestAnimationFrame(loop);
   return () => {

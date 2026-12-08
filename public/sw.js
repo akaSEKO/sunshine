@@ -1,8 +1,15 @@
 // Service worker de Sunshine: notificaciones push y consulta sin conexión.
-const CACHE = 'sunshine-v1';
+const CACHE = 'sunshine-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (e) =>
+  e.waitUntil(
+    caches
+      .keys()
+      .then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  ),
+);
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
@@ -22,7 +29,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   // Archivos con huella (no cambian): de la caché si están
-  if (url.pathname.startsWith('/assets/') || /\.(png|svg|webmanifest|woff2?)$/.test(url.pathname)) {
+  if (url.pathname.startsWith('/assets/')) {
     e.respondWith(
       caches.match(req).then(
         (hit) =>
@@ -51,8 +58,8 @@ self.addEventListener('push', (e) => {
       body: d.body || '',
       tag: d.tag,
       data: { url: d.url || '/' },
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      icon: '/sol-192.png',
+      badge: '/sol-192.png',
     }),
   );
 });

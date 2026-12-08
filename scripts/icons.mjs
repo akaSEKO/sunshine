@@ -2,8 +2,9 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
-const BG = [0xfb, 0xe7, 0xa8];
-const INK = [0x16, 0x16, 0x16];
+// Icono: cuadrado negro con el sol amarillo de Sunshine
+const BG = [0x0f, 0x0f, 0x0f];
+const INK = [0xff, 0xb0, 0x20];
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n;
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -27,14 +28,28 @@ const segDist = (px, py, ax, ay, bx, by) => {
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 };
-// Geometría en un lienzo de 512
-const rays = Array.from({ length: 8 }, (_, i) => {
-  const a = (i * Math.PI) / 4;
-  return [256 + Math.cos(a) * 138, 256 + Math.sin(a) * 138, 256 + Math.sin(a) * 0 + Math.cos(a) * 186, 256 + Math.sin(a) * 186];
-});
+// Geometría en un lienzo de 512 (igual que el SVG: núcleo + anillo de rayitas redondeadas)
+const K = 2.6;
+const CORE = 30 * K;
+const R = 30 * 1.45 * K;
+const W = 6 * 1.45 * K;
+const PERIOD = (2 * Math.PI * R) / 13; // 13 rayitas iguales, sin costura
+const DASH = PERIOD * (4 / 14.5);
 const ink = (x, y) => {
-  if (Math.hypot(x - 256, y - 256) <= 96) return true;
-  return rays.some(([ax, ay, bx, by]) => segDist(x, y, ax, ay, bx, by) <= 14);
+  const dx = x - 256, dy = y - 256;
+  const r = Math.hypot(dx, dy);
+  if (r <= CORE) return true;
+  if (Math.abs(r - R) > W) return false;
+  let th = Math.atan2(dy, dx);
+  if (th < 0) th += 2 * Math.PI;
+  const s = th * R;
+  const k = Math.floor(s / PERIOD);
+  for (const kk of [k - 1, k, k + 1]) {
+    const a = kk * PERIOD, b = a + DASH;
+    const c = Math.max(a, Math.min(b, s)) / R;
+    if (Math.hypot(x - (256 + Math.cos(c) * R), y - (256 + Math.sin(c) * R)) <= W / 2) return true;
+  }
+  return false;
 };
 
 function png(size) {
@@ -60,5 +75,5 @@ function png(size) {
 }
 
 mkdirSync('public', { recursive: true });
-for (const s of [180, 192, 512]) writeFileSync(`public/icon-${s}.png`, png(s));
+for (const s of [180, 192, 512]) writeFileSync(`public/sol-${s}.png`, png(s));
 console.log('Iconos generados');

@@ -178,7 +178,7 @@ export function SunMark() {
   return (
     <svg viewBox="-50 -50 100 100" aria-hidden="true">
       <circle r="30" fill="#ffb020" />
-      <circle r="30" fill="none" stroke="#ffb020" strokeWidth="6" strokeDasharray="4 10" transform="scale(1.45)" strokeLinecap="round" />
+      <circle r="30" fill="none" stroke="#ffb020" strokeWidth="6" strokeDasharray="4.14 10.36" transform="scale(1.45)" strokeLinecap="round" />
     </svg>
   );
 }

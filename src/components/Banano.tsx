@@ -61,7 +61,7 @@ export function greeting(hour = new Date().getHours(), avoid?: string): string {
   const opts = SALUDOS.filter((s) => !(s === 'buenos días' && hour >= 14));
   let s = pick(opts);
   let a = pick(APODOS);
-  for (let i = 0; i < 8 && avoid && (avoid === `${s}|${a}` || avoid.endsWith(`|${a}`)); i++) {
+  for (let i = 0; i < 8 && avoid && (avoid.startsWith(`${s}|`) || avoid.endsWith(`|${a}`)); i++) {
     s = pick(opts);
     a = pick(APODOS);
   }
