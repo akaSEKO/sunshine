@@ -97,7 +97,8 @@ function BrandTools({ client }: { client: Client }) {
 
 /* ---------- Historias ---------- */
 type Topic = NonNullable<StoryDesign['topic']>;
-interface Item { id: string; file: File; date: string; topic: Topic; design: StoryDesign; edited?: boolean; thumb?: string; thumbKey?: string }
+interface Item { id: string; file: File; date: string; topic: Topic; design: StoryDesign; src?: 'vuestra' | 'nueva'; edited?: boolean; thumb?: string; thumbKey?: string }
+type Mode = 'vuestras' | 'mitad' | 'nuevas';
 
 /** Logo de la marca listo para dibujar. */
 function useLogo(client: Client, t: StoryTemplate) {
@@ -331,7 +332,7 @@ function Create({ client, kit, t, logo, onStyle }: { client: Client; kit: StoryK
   const [nDes, setNDes] = useState<number | null>(null);
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e6) + 1);
   const [items, setItems] = useState<Item[]>([]);
-  const [useBanano, setUseBanano] = useState(cloudEnabled);
+  const [mode, setMode] = useState<Mode>('vuestras');
   const [busy, setBusy] = useState<'' | 'texts' | 'zip'>('');
   const [prog, setProg] = useState('');
   const [edit, setEdit] = useState<Item | null>(null);
@@ -363,8 +364,8 @@ function Create({ client, kit, t, logo, onStyle }: { client: Client; kit: StoryK
     const picks = pickExamples(examples, topics.map((topic, i) => ({ wd: wds[i], topic })), seed);
     setItems((cur) => files.map((f, i) => {
       const old = cur.find((x) => x.id === f.id);
-      if (old?.edited && old.date === dates[i] && old.topic === topics[i]) return old;
-      return { id: f.id, file: f.file, date: dates[i], topic: topics[i], design: finishDesign(picks[i] ?? {}, wds[i], topics[i]), thumb: old?.thumb, thumbKey: old?.thumbKey };
+      if ((old?.edited || old?.src === 'nueva') && old.date === dates[i] && old.topic === topics[i]) return old;
+      return { id: f.id, file: f.file, date: dates[i], topic: topics[i], design: finishDesign(picks[i] ?? {}, wds[i], topics[i]), src: 'vuestra', thumb: old?.thumb, thumbKey: old?.thumbKey };
     }));
   }, [files, dates.join(','), des, seed, examples]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -403,15 +404,15 @@ function Create({ client, kit, t, logo, onStyle }: { client: Client; kit: StoryK
     ui('pick');
   };
 
-  /** Banano escribe textos nuevos al estilo de los nuestros (sin mirar las fotos: no hace falta). */
-  const write = async (list: Item[]): Promise<Item[]> => {
+  /** Banano escribe textos nuevos al estilo de los nuestros para las historias marcadas (sin mirar las fotos: no hace falta). */
+  const write = async (list: Item[], which: Set<string>): Promise<Item[]> => {
     const out = [...list];
     const ex = examples.map((e) => finishDesign(e, 2, e.topic ?? 'otro'));
+    const todo = out.filter((x) => which.has(x.id) && !x.edited);
     const B = 25;
-    for (let s = 0; s < out.length; s += B) {
-      setProg(`Banano está escribiendo los textos… ${Math.min(out.length, s + B)}/${out.length}`);
-      const batch = out.slice(s, s + B).filter((x) => !x.edited);
-      if (!batch.length) continue;
+    for (let s = 0; s < todo.length; s += B) {
+      setProg(`Banano está escribiendo… ${Math.min(todo.length, s + B)}/${todo.length}`);
+      const batch = todo.slice(s, s + B);
       const r = await storyTexts(state, today, client.id, { examples: ex, rules: kit.rules, summary: kit.summary }, batch.map((x) => {
         const wd = weekday(x.date);
         const h = x.topic === 'desayuno' ? breakfastHours(wd) : undefined;
@@ -419,14 +420,40 @@ function Create({ client, kit, t, logo, onStyle }: { client: Client; kit: StoryK
       }));
       for (const d of r) {
         const j = d.i - 1;
-        if (!out[j] || out[j].edited) continue;
+        if (!out[j] || out[j].edited || !which.has(out[j].id)) continue;
         const { i: _i, ...design } = d;
         void _i;
-        out[j] = { ...out[j], design: finishDesign(design, weekday(out[j].date), out[j].topic) };
+        out[j] = { ...out[j], design: finishDesign(design, weekday(out[j].date), out[j].topic), src: 'nueva' };
       }
       setItems((cur) => cur.map((x) => out.find((y) => y.id === x.id) ?? x));
     }
     return out;
+  };
+
+  /** Prepara los textos según el botón (sin descargar): todas vuestras, mitad y mitad o todas nuevas. */
+  const generate = async (m: Mode) => {
+    if (!items.length || busy) return;
+    ui('tap');
+    setMode(m);
+    // primero, vuestros textos repartidos de nuevo
+    const topics = items.map((x) => x.topic);
+    const picks = pickExamples(examples, items.map((x, i) => ({ wd: weekday(x.date), topic: topics[i] })), seed + 7919);
+    setSeed((s) => s + 7919);
+    const base = items.map((x, i) => (x.edited ? x : { ...x, design: finishDesign(picks[i] ?? {}, weekday(x.date), x.topic), src: 'vuestra' as const }));
+    setItems(base);
+    if (m === 'vuestras') return;
+    const which = new Set(base.filter((_, i) => m === 'nuevas' || i % 2 === 1).map((x) => x.id));
+    setBusy('texts');
+    try {
+      await write(base, which);
+      toast(m === 'nuevas' ? 'Textos nuevos listos. Revisadlos y, si os gustan, descargad.' : 'Mitad vuestros, mitad nuevos. Revisadlos y, si os gustan, descargad.');
+    } catch (e) {
+      toast('Banano no ha podido escribir ahora; se quedan vuestros textos. (' + (e as Error).message + ')');
+      setMode('vuestras');
+    } finally {
+      setBusy('');
+      setProg('');
+    }
   };
 
   const zip = async (list: Item[]) => {
@@ -455,21 +482,12 @@ function Create({ client, kit, t, logo, onStyle }: { client: Client; kit: StoryK
     toast(`ZIP con ${list.length} historias descargado.`);
   };
 
-  /** Todo de una vez: (textos nuevos) → historias → ZIP. */
-  const auto = async () => {
+  /** Descarga las historias tal como se ven. */
+  const download = async () => {
     if (!items.length) return;
+    setBusy('zip');
     try {
-      let list = items;
-      if (useBanano && cloudEnabled) {
-        setBusy('texts');
-        try {
-          list = await write(items);
-        } catch (e) {
-          toast('Banano no ha podido escribir; van con vuestros textos. (' + (e as Error).message + ')');
-        }
-      }
-      setBusy('zip');
-      await zip(list);
+      await zip(items);
     } catch (e) {
       toast('No se ha podido crear el ZIP: ' + (e as Error).message);
     } finally {
@@ -522,22 +540,37 @@ function Create({ client, kit, t, logo, onStyle }: { client: Client; kit: StoryK
           <div className="card-h">
             <h2>{items.length} historias · {fmtShort(items[0].date)} → {fmtShort(items[items.length - 1].date)}</h2>
             <span className="chips-row" style={{ gap: 6 }}>
-              <button className="btn sm ghost" disabled={!!busy} onClick={() => { ui('tap'); setSeed((s) => s + 7919); }}><Wand2 />Otros textos</button>
               <button className="btn sm ghost" disabled={!!busy} onClick={() => { if (confirm('¿Quitar todas las fotos?')) { setFiles([]); setItems([]); } }}><Trash2 />Quitar todas</button>
             </span>
           </div>
+          <div className="cr-modes">
+            <span className="cr-modes-l">Textos</span>
+            {([
+              ['vuestras', 'Todas vuestras', 'Las frases de vuestras historias'],
+              ['mitad', 'Mitad y mitad', 'Mitad vuestras, mitad nuevas de Banano'],
+              ['nuevas', 'Todas nuevas', 'Banano las escribe con vuestro estilo'],
+            ] as const).map(([m, l, sub]) => {
+              const needs = m !== 'vuestras' && !cloudEnabled;
+              return (
+                <button key={m} className={`cr-mode${mode === m ? ' on' : ''}`} disabled={!!busy || needs} onClick={() => void generate(m)} title={needs ? 'En la vista previa Banano no puede escribir' : undefined}>
+                  {busy === 'texts' && mode === m ? <Loader2 className="spin" /> : m === 'vuestras' ? <RefreshCw /> : <Sparkles />}
+                  <span><b>{l}</b><small>{sub}</small></span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="muted" style={{ fontSize: 12.5, margin: '0 0 12px' }}>Pulsad otra vez el mismo botón para otra combinación. Las de Banano llevan una ✦ en la miniatura.</p>
           <div className="cr-go">
-            <button className="btn primary big" disabled={!!busy} onClick={auto}>
-              {busy ? <Loader2 className="spin" /> : <Sparkles />}Crear y descargar las {items.length} historias
+            <button className="btn primary big" disabled={!!busy} onClick={download}>
+              {busy === 'zip' ? <Loader2 className="spin" /> : <Download />}Crear y descargar las {items.length} historias
             </button>
-            {cloudEnabled && <label className="check-line"><input type="checkbox" checked={useBanano} onChange={(e) => setUseBanano(e.target.checked)} />Que Banano escriba frases nuevas (si no, se usan las vuestras)</label>}
             {busy && <p className="note" style={{ margin: 0 }}><Loader2 className="spin" /> {prog || 'Empezando…'}</p>}
           </div>
           <div className="cr-grid">
             {items.map((it, i) => (
               <button key={it.id} className="cr-item" onClick={() => { ui('open'); setEdit(it); }}>
                 {it.thumb ? <img src={it.thumb} alt="" /> : <span className="cr-ph"><Loader2 className="spin" /></span>}
-                <small><b>{i + 1}</b> · {WD[weekday(it.date)].slice(0, 3)} {fmtShort(it.date).replace(/^\S+\s/, '')}{it.topic !== 'otro' && <i className={`cr-dot ${it.topic}`} title={it.topic} />}</small>
+                <small>{it.src === 'nueva' && <em className="cr-new">✦</em>}<b>{i + 1}</b> · {WD[weekday(it.date)].slice(0, 3)} {fmtShort(it.date).replace(/^\S+\s/, '')}{it.topic !== 'otro' && <i className={`cr-dot ${it.topic}`} title={it.topic} />}</small>
               </button>
             ))}
           </div>

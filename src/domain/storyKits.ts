@@ -27,7 +27,7 @@ const D: StoryDesign[] = [
   { topic: 'desayuno', days: [1], top: { size: 'normal', intro: '¡Buenos días!', title: '¿Un desayuno rico?', info: 'Feliz inicio de semana' }, bottom: { size: 'pequeño', intro: 'Desayunos de {hh}', title: '¡No te los pierdas!' } },
   { topic: 'desayuno', logo: 'arriba', bottom: { size: 'normal', title: '¿Unos buñuelos para alegrarnos el {dia}?', info: 'Desayunos de {hh}' } },
   { topic: 'desayuno', top: { size: 'normal', title: '¡Feliz {dia} a todos!' }, bottom: { size: 'normal', intro: '¿Un desayuno rico para hacerlo más feliz todavía?', info: 'DESAYUNOS DE {hh}', mark: 'circulo', markOn: 'info' } },
-  { topic: 'desayuno', logo: 'abajo', top: { size: 'normal', intro: '¡Feliz {dia} a todos!', title: 'Tenemos tostaditas riquísimas en carta', info: 'Desayunos de {h}' }, bottom: { size: 'pequeño', intro: '¡Tenéis que probarlas!', mark: 'circulo', markOn: 'intro', markColor: WHITE } },
+  { topic: 'desayuno', logo: 'abajo', top: { size: 'normal', intro: '¡Feliz {dia} a todos!', title: 'Tenemos tostaditas nuevas en carta', info: 'Desayunos de {h}' }, bottom: { size: 'pequeño', intro: '¡Tenéis que probarlas!', mark: 'circulo', markOn: 'intro', markColor: WHITE } },
   { topic: 'desayuno', logo: 'abajo', top: { size: 'grande', intro: '¡Buenísimos días!', title: '¡Todo listo para empezar con nuestros desayunos!', info: 'Desayunos de {h}' } },
   { topic: 'desayuno', logo: 'arriba', bottom: { size: 'normal', intro: '¡Buenos días!', title: 'Es {dia} y eso significa...', info: '¡Desayunos de {h}!' } },
   { topic: 'desayuno', top: { size: 'normal', intro: '¿Te apetece un buen desayuno?', title: '¡Ven a visitarnos!', info: 'Desayunos de {h}' }, bottom: { size: 'pequeño', intro: '¡Tenemos una gran variedad de desayunos en carta', title: 'para transportarte a Colombia!' } },
@@ -36,18 +36,21 @@ const D: StoryDesign[] = [
   { topic: 'desayuno', top: { size: 'normal', intro: '¡Nos encanta formar parte', title: 'de vuestras mañanas!', info: 'Desayunos de {h}' }, bottom: { size: 'pequeño', intro: '¡Que el {dia} nos pille bien desayunados!', title: 'Te esperamos' } },
   { topic: 'desayuno', top: { size: 'grande', intro: 'Recién hechos', title: 'y muy deliciosos', info: '¡Ven a probarlos!' }, bottom: { size: 'pequeño', intro: '¿Has probado nuestros buñuelos?', title: '¡Son una maravilla, no te los puedes perder!' } },
   { topic: 'desayuno', logo: 'abajo', top: { size: 'normal', intro: 'Te esperamos en Sabor a Colombia', title: 'Desayunos de {h-}', mark: 'subrayado', markOn: 'title' } },
+  { topic: 'desayuno', top: { size: 'normal', intro: 'En Colombia,', title: '¡El día empieza con un buen calentado!', mark: 'subrayado', markOn: 'title' }, bottom: { size: 'pequeño', intro: '¡Ven a probarlo!' } },
   // ---- Comidas (sin horario: solo que hay comidas) ----
   { topic: 'comida', top: { size: 'normal', intro: 'Reserva tu mesa en Sabor a Colombia', title: 'y disfruta de este bonito día', info: '¡Hoy hay comidas!', mark: 'circulo', markOn: 'info' } },
+  { topic: 'comida', logo: 'abajo', top: { size: 'normal', intro: 'Reserva tu mesa', title: 'y no te las pierdas' } },
+  { topic: 'comida', logo: 'arriba', bottom: { size: 'normal', intro: 'No te pierdas estas maravillas', title: 'traídas directamente del corazón de Colombia' } },
+  { topic: 'comida', top: { size: 'normal', title: '¡Ven a probarlas a Sabor a Colombia!', info: '¡Te esperamos!' } },
+  { topic: 'comida', logo: 'abajo', top: { size: 'normal', intro: '¿Has probado nuestras empanadas?', info: 'Crujientes y rellenas de ternera desmechada, junto con guiso criollo y patata, y servidas con ají casero.' } },
+  { topic: 'comida', top: { size: 'normal', intro: 'Un sabor increíble', mark: 'circulo', markOn: 'intro', markColor: PINK }, bottom: { size: 'normal', title: 'Nuestros dados de queso costeño', info: 'con un toque dulce de mermelada de bacon y ralladura de mango' } },
   { topic: 'comida', top: { size: 'grande', intro: '¡Que hoy no te falte...', title: 'un poquito de sabor a Colombia!', mark: 'subrayado', markOn: 'title' }, bottom: { size: 'pequeño', intro: '¡Reserva tu mesa para comer o cenar!', info: 'Te esperamos' } },
   { topic: 'comida', logo: 'abajo', top: { size: 'normal', intro: '¡Haz tu reserva y disfruta', title: 'de tu {dia} con nosotros!' } },
   { topic: 'comida', logo: 'abajo', days: [1, 2, 3, 4, 5, 6], top: { size: 'normal', intro: 'Y si no puedes desayunar...', title: '¡Haz tu reserva para comer o cenar!' } },
   { topic: 'comida', logo: 'abajo', top: { size: 'normal', intro: '¡Reserva tu mesa!', title: 'Disfruta tu {dia}', info: 'En Sabor a Colombia' } },
-  { topic: 'comida', logo: 'abajo', top: { size: 'grande', intro: '¿Hoy no te apetece cocinar?', title: '¡Ven a comer con nosotros!' } },
-  { topic: 'comida', top: { size: 'normal', intro: 'Hoy en Sabor a Colombia', title: '¡Hay comidas!', info: 'Reserva tu mesa', mark: 'circulo', markOn: 'info' }, bottom: { size: 'pequeño', intro: '¡Te esperamos!' } },
-  { topic: 'comida', top: { size: 'grande', intro: '¡Feliz {dia}!', title: '¿Comemos juntos?' }, bottom: { size: 'pequeño', intro: '¡Reserva tu mesa para comer o cenar!', title: 'Te esperamos' } },
-  { topic: 'comida', logo: 'arriba', bottom: { size: 'normal', intro: 'Un pedacito de Colombia', title: 'en tu mesa de hoy', info: 'Reserva tu mesa para comer', mark: 'circulo', markOn: 'info' } },
-  { topic: 'comida', logo: 'abajo', top: { size: 'normal', intro: '¿Todavía no sabes dónde comer hoy?', title: '¡Nosotros te lo ponemos fácil!', info: 'Reserva tu mesa' } },
-  { topic: 'comida', top: { size: 'grande', intro: 'Hoy toca', title: '¡comer con mucho sabor!', mark: 'subrayado', markOn: 'title' }, bottom: { size: 'pequeño', intro: 'Reserva tu mesa en Sabor a Colombia' } },
+  // ---- Valen para desayunos y para comidas ----
+  { topic: 'otro', top: { size: 'pequeño', intro: 'Pl. del Pla, 27, Onda' }, bottom: { size: 'normal', title: '¡Es como transportarte a Colombia!', info: '¡Ven a visitarnos!' } },
+  { topic: 'otro', logo: 'abajo', top: { size: 'normal', intro: '¿Has probado las arepas?', title: '¡Las nuestras son artesanales!', mark: 'subrayado', markOn: 'title' } },
 ];
 
 const SABOR: StoryKit = {
@@ -153,7 +156,7 @@ export function pickExamples(examples: StoryDesign[], list: { wd: number; topic:
   let last: StoryDesign | undefined;
   return list.map(({ wd, topic }) => {
     const key = topic ?? 'otro';
-    const all = examples.filter((e) => (e.topic ?? 'otro') === key || (key === 'otro' && !e.topic));
+    const all = examples.filter((e) => (e.topic ?? 'otro') === key || e.topic === 'otro' || !e.topic);
     const base = all.length ? all : examples;
     if (!pools.has(key)) {
       pools.set(key, base);
