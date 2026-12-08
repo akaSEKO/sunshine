@@ -19,7 +19,7 @@ export interface DocEdit {
   /** Ir a una página (al tocar un cuadradito de la parrilla) */
   goTo?: (page: number) => void;
 }
-const EdCtx = createContext<DocEdit | null>(null);
+export const EdCtx = createContext<DocEdit | null>(null);
 export const MAX_POSTS = 15;
 export const MAX_PACKS = 20;
 export const MAX_PIECES = 5;
@@ -29,7 +29,7 @@ export const newPost = (): PlanItem => ({ format: 'Reel', concept: 'Nueva public
 export const newPack = (): StoryPack => ({ concept: 'Nuevo pack', pillar: '', description: 'Resumen del pack.', pieces: [{ kind: 'Vídeo', desc: 'Qué se ve en esta historia' }], how: '' });
 
 /** Texto del documento: en modo edición se toca y se escribe encima; se guarda al salir. */
-function T({ v, save, multi, ph, className, style }: { v: string; save?: (v: string) => void; multi?: boolean; ph?: string; className?: string; style?: CSSProperties }) {
+export function T({ v, save, multi, ph, className, style }: { v: string; save?: (v: string) => void; multi?: boolean; ph?: string; className?: string; style?: CSSProperties }) {
   const ed = useContext(EdCtx);
   if (!ed || !save) return <span className={className} style={style}>{v}</span>;
   return (
@@ -69,7 +69,7 @@ function T({ v, save, multi, ph, className, style }: { v: string; save?: (v: str
 }
 
 /** Opción de una lista (formato del post, tipo de historia): en edición, un desplegable encima. */
-function Pick<V extends string>({ v, opts, save, upper }: { v: V; opts: readonly V[]; save?: (v: V) => void; upper?: boolean }) {
+export function Pick<V extends string>({ v, opts, save, upper }: { v: V; opts: readonly V[]; save?: (v: V) => void; upper?: boolean }) {
   const ed = useContext(EdCtx);
   const shown = upper ? v.toUpperCase() : v;
   if (!ed || !save) return <>{shown}</>;
@@ -84,7 +84,7 @@ function Pick<V extends string>({ v, opts, save, upper }: { v: V; opts: readonly
 }
 
 /** Botón que solo existe mientras se edita (no sale en el PDF). */
-function Add({ children, onClick, className, style }: { children: ReactNode; onClick: () => void; className?: string; style?: CSSProperties }) {
+export function Add({ children, onClick, className, style }: { children: ReactNode; onClick: () => void; className?: string; style?: CSSProperties }) {
   const ed = useContext(EdCtx);
   if (!ed) return null;
   return <button type="button" className={`pd-add${className ? ` ${className}` : ''}`} style={style} onClick={(e) => { e.stopPropagation(); onClick(); }}>{children}</button>;
@@ -136,6 +136,30 @@ function Steps({ how, save, fs, color }: { how?: string; save: (how: string) => 
   );
 }
 
+/** Rótulo de arriba de cada página («FEED DE REDES · 1 DE 9 · [BIG]»): se edita o se borra para todas las páginas de ese tipo.
+ * Se guarda como plantilla: {n}, {total} y {marca} se rellenan en cada página. */
+function fillLine(t: string, n: number, total: number, name: string) {
+  return t.replace(/\{n\}/g, String(n)).replace(/\{total\}/g, String(total)).replace(/\{marca\}/g, name);
+}
+function toTemplate(v: string, n: number, total: number, name: string) {
+  let t = name ? v.split(name).join('{marca}') : v;
+  const once = (s: string, num: number, ph: string) => {
+    const re = new RegExp(`(^|[^\\d{])${num}(?![\\d}])`);
+    return re.test(s) ? s.replace(re, `$1${ph}`) : s;
+  };
+  t = once(t, n, '{n}');
+  t = once(t, total, '{total}');
+  return t;
+}
+function Kicker({ c, k, d, n, total, name, color }: { c: PostCtx; k: string; d: string; n: number; total: number; name: string; color: string }) {
+  const ed = useContext(EdCtx);
+  const tpl = c.tx(k, d);
+  const v = fillLine(tpl, n, total, name);
+  if (!v.trim() && !ed) return null;
+  const save = c.up ? (x: string) => c.up!(textUp(k, toTemplate(x, n, total, name))) : undefined;
+  return <div className="pd-kick" style={{ color }}><T v={v} save={save} ph="(sin rótulo: escribe para ponerlo)" /></div>;
+}
+
 interface PostCtx { tx: (k: string, d: string) => string; st: (k: string) => ((v: string) => void) | undefined; up?: DocEdit['up'] }
 
 /** Página de una publicación del feed: qué es y cómo lo haremos. */
@@ -156,7 +180,7 @@ function PostPage({ it, i, total, color, name, k, c }: { it: PlanItem; i: number
         {(it.pillar || up) && <div className="pd-side-p"><T v={it.pillar} save={save('pillar')} ph="Pilar" /></div>}
       </div>
       <div className="pd-body">
-        <div className="pd-kick" style={{ color: txt }}><T v={c.tx('post.kick', 'FEED DE REDES')} save={c.st('post.kick')} /> · {n} DE {total} · [{name}]</div>
+        <Kicker c={c} k="post.line" d={`${c.tx('post.kick', 'FEED DE REDES')} · {n} DE {total} · [{marca}]`} n={n} total={total} name={name} color={txt} />
         <Title size={it.concept.length > 26 ? 64 : 80} color="#111" style={{ position: 'relative', marginTop: 18, maxWidth: 820 }}>
           <T v={it.concept} save={save('concept')} className="pd-bold pd-up" ph="TÍTULO" />
         </Title>
@@ -193,7 +217,7 @@ function PackPage({ p, i, total, color, name, k, c }: { p: StoryPack; i: number;
         <div className="pd-side-p">{packSummary(p.pieces)}</div>
       </div>
       <div className="pd-body">
-        <div className="pd-kick" style={{ color: txt }}><T v={c.tx('pack.kick', 'FEED DE HISTORIAS')} save={c.st('pack.kick')} /> · PACK {n} DE {total} · [{name}]</div>
+        <Kicker c={c} k="pack.line" d={`${c.tx('pack.kick', 'FEED DE HISTORIAS')} · PACK {n} DE {total} · [{marca}]`} n={n} total={total} name={name} color={txt} />
         <Title size={p.concept.length > 26 ? 60 : 74} color="#111" style={{ position: 'relative', marginTop: 16, maxWidth: 820 }}>
           <T v={p.concept} save={save('concept')} className="pd-bold pd-up" ph="TÍTULO DEL PACK" />
         </Title>
@@ -240,6 +264,7 @@ export function planPageList(p: ContentPlan): PageDesc[] {
 
 export function PlanPages({ plan, client, imgs, k, only, edit }: { plan: ContentPlan; client: Client; imgs: Imgs; k?: number; only?: number; edit?: DocEdit }) {
   const main = plan.look?.main ?? planMain(client);
+  const coverSize = plan.look?.coverSize ?? 86;
   const up = edit?.up;
   const tx = (key: string, d: string) => plan.look?.texts?.[key] ?? d;
   const stx = (key: string) => (up ? (v: string) => up(textUp(key, v)) : undefined);
@@ -288,7 +313,7 @@ export function PlanPages({ plan, client, imgs, k, only, edit }: { plan: Content
       /* 1 · Portada */
       <Page bg={main} k={k}>
         {imgs.logo && <img className="pd-logo" src={imgs.logo} alt="" />}
-        <Title size={86} color="#fff" style={{ position: 'absolute', left: 0, right: 0, top: 330, textAlign: 'center' }}>
+        <Title size={coverSize} color="#fff" style={{ position: 'absolute', left: 60, right: 60, top: Math.round(330 - (coverSize - 86) * 0.62), textAlign: 'center', whiteSpace: coverSize > 100 ? 'normal' : undefined }}>
           <T v={tx('cover.t1', 'PLAN DE CONTENIDO')} save={stx('cover.t1')} className="pd-bold" /> <T v={tx('cover.t2', monthUpper(plan.month))} save={stx('cover.t2')} />
         </Title>
         <div className="pd-tag" style={{ top: 612 }}><T v={tx('cover.tag', `[${name}]`)} save={stx('cover.tag')} /></div>
@@ -532,6 +557,42 @@ export function PlanDocEditor({ plan, client, up, onUndo, canUndo, onDone }: { p
   const pal = planPalette(client);
   const n = plan.items.length;
   const sn = plan.stories?.length ?? 0;
+  // Al cambiar un color: ¿cambiar también todo lo que tenía ese mismo color?
+  const [ask, setAsk] = useState<{ page: number; from: string; to: string; n: number } | null>(null);
+  const same = (a?: string, b?: string) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+  const effItems = (p: ContentPlan) => p.items.map((it, q) => itemColor(client, it, q + 1, p.items.length));
+  const effPacks = (p: ContentPlan) => (p.stories ?? []).map((x, q) => packColor(client, x, q + 1));
+  const recolor = (page: number, kind: 'post' | 'pack', i: number, to?: string) => {
+    const from = kind === 'post' ? effItems(plan)[i] : effPacks(plan)[i];
+    if (kind === 'post') items((a) => setAt(a, i, { color: to }));
+    else packs((a) => setAt(a, i, { color: to }));
+    if (!to || same(from, to)) return setAsk(null);
+    const others = effItems(plan).filter((c, q) => same(c, from) && !(kind === 'post' && q === i)).length + effPacks(plan).filter((c, q) => same(c, from) && !(kind === 'pack' && q === i)).length;
+    setAsk(others ? { page, from, to, n: others } : null);
+  };
+  const recolorAll = () => {
+    if (!ask) return;
+    const { from, to } = ask;
+    up((p) => {
+      const ei = effItems(p);
+      const ep = effPacks(p);
+      return {
+        ...p,
+        items: p.items.map((it, q) => (same(ei[q], from) ? { ...it, color: to } : it)),
+        stories: p.stories?.map((x, q) => (same(ep[q], from) ? { ...x, color: to } : x)),
+      };
+    });
+    setAsk(null);
+  };
+  const askBox = (page: number) =>
+    ask && ask.page === page ? (
+      <span className="pd-recolor">
+        <i className="pd-sw" style={{ background: ask.from }} />→<i className="pd-sw" style={{ background: ask.to }} />
+        ¿Cambiar también {ask.n === 1 ? 'la otra pieza' : `las otras ${ask.n} piezas`} de ese color?
+        <button type="button" className="btn sm primary" onClick={recolorAll}>Cambiar todos</button>
+        <button type="button" className="btn sm ghost" onClick={() => setAsk(null)}>Solo este</button>
+      </span>
+    ) : null;
   const items = (fn: (a: PlanItem[]) => PlanItem[]) => up((p) => ({ ...p, items: fn(p.items) }));
   const packs = (fn: (a: StoryPack[]) => StoryPack[]) => up((p) => ({ ...p, stories: fn(p.stories ?? []) }));
   const insertPost = (at: number) => {
@@ -548,14 +609,27 @@ export function PlanDocEditor({ plan, client, up, onUndo, canUndo, onDone }: { p
     const label = `${page + 1} · ${PAGE_NAME[d.kind]}${d.kind === 'post' || d.kind === 'pack' ? ` ${i + 1}` : ''}`;
     let acts: ReactNode = null;
     if (d.kind === 'cover') {
-      acts = <Colors value={plan.look?.main ?? planMain(client)} palette={pal} onPick={(c) => up((p) => ({ ...p, look: { ...p.look, main: c } }))} />;
+      const cs = plan.look?.coverSize ?? 86;
+      const setCs = (v: number) => up((p) => ({ ...p, look: { ...p.look, coverSize: Math.max(40, Math.min(160, v)) } }));
+      acts = (
+        <>
+          <span className="pd-size">
+            Título
+            <button type="button" className="icon-btn ghost sm" aria-label="Más pequeño" onClick={() => setCs(cs - 6)}>−</button>
+            <b>{cs}</b>
+            <button type="button" className="icon-btn ghost sm" aria-label="Más grande" onClick={() => setCs(cs + 6)}>+</button>
+          </span>
+          <Colors value={plan.look?.main ?? planMain(client)} palette={pal} onPick={(c) => up((p) => ({ ...p, look: { ...p.look, main: c } }))} />
+        </>
+      );
     } else if (d.kind === 'feed') {
       acts = <button type="button" className="btn sm" disabled={n >= MAX_POSTS} onClick={() => insertPost(n)}><Plus />Publicación</button>;
     } else if (d.kind === 'post') {
       const it = plan.items[i];
       acts = (
         <>
-          <Colors value={itemColor(client, it, i + 1, n)} palette={pal} onPick={(c) => items((a) => setAt(a, i, { color: c }))} />
+          {askBox(page)}
+          <Colors value={itemColor(client, it, i + 1, n)} palette={pal} onPick={(c) => recolor(page, 'post', i, c)} />
           <button type="button" className="icon-btn ghost sm" aria-label="Antes" disabled={!i} onClick={() => { items((a) => move(a, i, -1)); setTimeout(() => goTo(page - 1), 80); }}><ArrowUp /></button>
           <button type="button" className="icon-btn ghost sm" aria-label="Después" disabled={i >= n - 1} onClick={() => { items((a) => move(a, i, 1)); setTimeout(() => goTo(page + 1), 80); }}><ArrowDown /></button>
           <button type="button" className="icon-btn ghost sm" aria-label="Duplicar" title="Duplicar" disabled={n >= MAX_POSTS} onClick={() => items((a) => [...a.slice(0, i + 1), { ...a[i], slot: undefined }, ...a.slice(i + 1)])}><Copy /></button>
@@ -576,7 +650,8 @@ export function PlanDocEditor({ plan, client, up, onUndo, canUndo, onDone }: { p
       const pk = plan.stories![i];
       acts = (
         <>
-          <Colors value={packColor(client, pk, i + 1)} palette={pal} onPick={(c) => packs((a) => setAt(a, i, { color: c }))} />
+          {askBox(page)}
+          <Colors value={packColor(client, pk, i + 1)} palette={pal} onPick={(c) => recolor(page, 'pack', i, c)} />
           <button type="button" className="icon-btn ghost sm" aria-label="Antes" disabled={!i} onClick={() => { packs((a) => move(a, i, -1)); setTimeout(() => goTo(page - 1), 80); }}><ArrowUp /></button>
           <button type="button" className="icon-btn ghost sm" aria-label="Después" disabled={i >= sn - 1} onClick={() => { packs((a) => move(a, i, 1)); setTimeout(() => goTo(page + 1), 80); }}><ArrowDown /></button>
           <button type="button" className="icon-btn ghost sm" aria-label="Duplicar" title="Duplicar" disabled={sn >= MAX_PACKS} onClick={() => packs((a) => [...a.slice(0, i + 1), { ...a[i], slot: undefined }, ...a.slice(i + 1)])}><Copy /></button>

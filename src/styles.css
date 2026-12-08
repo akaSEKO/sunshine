@@ -1661,3 +1661,42 @@ html.locked, html.locked body, html.locked-menu, html.locked-menu body { overflo
 .sd-where { font-size: 11px; font-weight: 700; color: #1c7a4a; }
 .sd-where.no { color: #8a6d1d; font-weight: 600; }
 .sd-where.miss { color: #c0392b; }
+/* Guion · edición */
+.sd-edit { display: grid; gap: 14px; justify-items: center; }
+.sd-edit > .sd-page { box-shadow: 0 2px 14px rgba(0,0,0,.12); border-radius: 12px; }
+.sd-add { display: block; font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; border: 2px dashed #d8d3c8; background: transparent; color: #777; border-radius: 10px; padding: 5px 10px; margin-top: 8px; }
+.sd-add:hover { border-color: #f2c200; background: #fff6cf; color: #111; }
+.sd-add.wide { width: 100%; margin: 0; padding: 7px; }
+.sd-xtag { display: inline-flex; align-items: center; gap: 2px; }
+.sd-x { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #eee; color: #555; font-size: 13px; line-height: 1; padding: 0; cursor: pointer; display: grid; place-items: center; }
+.sd-x:hover { background: #ffd4cc; color: #b0261a; }
+.sd-addref { position: relative; display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 700; color: #777; border: 1.5px dashed #ccc; border-radius: 99px; padding: 1px 8px; cursor: pointer; }
+.sd-addref:hover { border-color: #f2c200; color: #111; }
+.sd-addref select { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 16px; width: 100%; }
+.sd-addref.swap { margin-left: 4px; }
+.sd-addrow { display: block; }
+.sd-block { position: relative; }
+.sd-bctl { position: absolute; top: 10px; right: 10px; display: flex; gap: 4px; }
+.sd-bctl button { width: 24px; height: 24px; border: 0; border-radius: 8px; background: #f1eee7; cursor: pointer; font-size: 12px; padding: 0; }
+.sd-bctl button:disabled { opacity: .35; cursor: default; }
+.sd-bctl button.danger:hover { background: #ffd4cc; }
+.sd-page .pd-ed, .sd-measure .pd-ed { min-width: 2ch; }
+.sd-dayh .pd-ed:hover, .sd-cover .pd-ed:hover { box-shadow: 0 0 0 3px rgba(255,255,255,.55); }
+.sd-block.editing .sd-bh { padding-right: 84px; }
+.sd-edit > .sd-frame { overflow: hidden; }
+.pd-recolor { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 14px; background: #fff6cf; font-size: 12.5px; font-weight: 600; color: #111; }
+.pd-recolor .pd-sw { width: 14px; height: 14px; }
+.pd-size { display: inline-flex; align-items: center; gap: 2px; font-size: 12.5px; font-weight: 600; padding: 0 6px; border-radius: 12px; background: var(--surface-2); }
+.pd-size b { min-width: 26px; text-align: center; }
+.sd-sec { position: relative; }
+.sd-secx { position: absolute; top: 0; right: 0; font: inherit; font-size: 10.5px; font-weight: 700; color: #a33; background: #fff0ed; border: 0; border-radius: 99px; padding: 4px 9px; cursor: pointer; }
+.sd-secx:hover { background: #ffd4cc; }
+.sd-bctl.light { top: 14px; right: 14px; }
+.sd-bctl.light button { background: rgba(255,255,255,.2); color: #fff; }
+.sd-bctl.light button.danger:hover { background: rgba(255,120,100,.6); }
+.sd-add.day { border-color: #b9c9bc; color: #3b6b48; }
+.sd-secs { display: grid; gap: 4px; padding: 10px 12px; border-radius: 16px; background: var(--surface-2); max-width: 420px; }
+.sd-secrow { display: flex; align-items: center; gap: 4px; font-size: 13.5px; }
+.sd-secrow label { flex: 1; display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.sd-secrow.off label { color: var(--muted); text-decoration: line-through; }
+.sd-dayh { position: relative; }

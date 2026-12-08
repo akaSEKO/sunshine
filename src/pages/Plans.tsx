@@ -8,7 +8,8 @@ import { ideasForPlan } from '../domain/ideas';
 import { dayLabel, draftAsPlan, itemColor, monthUpper, packColor, packSummary, planAssignment, planImgRefs, planMain, planPalette, planSlotsAll, planStart, transferDraft, withDays } from '../domain/plans';
 import { addMonths, capitalize, fmtShort } from '../domain/dates';
 import { quickPlan, shootingScript } from '../lib/assistant';
-import { exportScriptPdf, planSig, ScriptPreview } from '../components/ScriptDoc';
+import { exportScriptPdf, planSig, ScriptEditor, ScriptPreview } from '../components/ScriptDoc';
+import type { ShootScript } from '../domain/types';
 import { cloudEnabled } from '../lib/supabase';
 import { missingTables } from '../store/cloud';
 import { exportPlanPdf, PlanDocEditor, PlanPreview, type DocEdit } from '../components/PlanDoc';
@@ -596,6 +597,21 @@ function ScriptStep({ plan, client }: { plan: ContentPlan; client: Client }) {
   const [busy, setBusy] = useState<'' | 'gen' | 'pdf'>('');
   const [show, setShow] = useState(false);
   const [redo, setRedo] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const hist = useRef<ShootScript[]>([]);
+  const [undoN, setUndoN] = useState(0);
+  /** Cambios hechos a mano en el guion (con deshacer). */
+  const su = (fn: (s: ShootScript) => ShootScript) => {
+    if (!plan.script) return;
+    hist.current = [...hist.current.slice(-59), plan.script];
+    setUndoN(hist.current.length);
+    api.patchPlan(plan.id, (p) => (p.script ? { ...p, script: { ...fn(p.script), edited: new Date().toISOString() } } : p));
+  };
+  const undo = () => {
+    const prev = hist.current.pop();
+    setUndoN(hist.current.length);
+    if (prev) api.patchPlan(plan.id, (p) => ({ ...p, script: prev }));
+  };
   const hasPlan = plan.items.some((i) => i.concept);
   const source = hasPlan ? cleanList(plan) : plan.draft ? cleanList(draftAsPlan(plan)) : undefined;
   const script = plan.script;
@@ -657,13 +673,15 @@ function ScriptStep({ plan, client }: { plan: ContentPlan; client: Client }) {
               <b>Guion de rodaje</b>
               <small>{stamp(script.at)} · {script.days.length === 1 ? '1 día' : `${script.days.length} días`} · {script.days.reduce((s, d) => s + d.blocks.length, 0)} bloques{script.added ? ` · ${script.added} añadidas por Sunshine` : ' · todas las piezas colocadas'}</small>
             </div>
-            <button className="btn sm" onClick={() => setShow((v) => !v)}><FileText />{show ? 'Ocultar' : 'Ver'}</button>
+            <button className="btn sm" onClick={() => { setShow((v) => !v); setEditing(false); }}><FileText />{show && !editing ? 'Ocultar' : 'Ver'}</button>
+            <button className={`btn sm${editing ? ' primary' : ''}`} onClick={() => { setEditing((v) => !v); setShow(false); }}><PenLine />{editing ? 'Editando' : 'Editar'}</button>
             <button className="btn sm primary" disabled={!!busy} onClick={download}>{busy === 'pdf' ? <Loader2 className="spin" /> : <Download />}Descargar guion</button>
           </div>
           {stale && <p className="note warn" style={{ margin: '0 0 10px' }}>El plan ha cambiado desde que se hizo el guion. Si los cambios afectan al rodaje, volved a hacerlo.</p>}
-          {show && <ScriptPreview script={script} plan={source} client={client} />}
+          {show && !editing && <ScriptPreview script={script} plan={source} client={client} />}
+          {editing && <ScriptEditor script={script} plan={source} client={client} su={su} onUndo={undo} canUndo={undoN > 0} onDone={() => setEditing(false)} />}
           <div className="plan-step-foot">
-            <button className="btn ghost sm" onClick={() => setRedo(true)}><RefreshCw />Volver a hacer el guion</button>
+            <button className="btn ghost sm" onClick={() => { if (!script.edited || confirm('Habéis retocado este guion a mano. Si Banano lo vuelve a hacer, esos cambios se pierden. ¿Seguir?')) setRedo(true); }}><RefreshCw />Volver a hacer el guion</button>
           </div>
         </>
       )}

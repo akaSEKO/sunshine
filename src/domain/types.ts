@@ -269,6 +269,12 @@ export interface ShootScript {
   sig?: string;
   /** Piezas que Banano se había dejado y que ha añadido Sunshine */
   added?: number;
+  /** Textos de la portada cambiados a mano */
+  texts?: Record<string, string>;
+  /** Cuándo se retocó a mano por última vez */
+  edited?: string;
+  /** Orden de las secciones y las que se han quitado */
+  layout?: { order?: string[]; hidden?: string[] };
 }
 
 export interface PlanLook {
@@ -276,6 +282,8 @@ export interface PlanLook {
   texts?: Record<string, string>;
   /** Color principal del documento (si no, el de la marca) */
   main?: string;
+  /** Tamaño del título de la portada (por defecto 86) */
+  coverSize?: number;
 }
 
 export interface PlanDraft {
