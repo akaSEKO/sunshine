@@ -382,6 +382,34 @@ export const CREATOR_TOOLS = [
     },
   },
   {
+    name: 'library_scout',
+    description: 'A partir de las referencias guardadas en la biblioteca de una marca (reels y carruseles de Instagram que les gustan), entiende su estilo y propone qué buscar en Instagram para encontrar más parecidas, e ideas nuevas en esa línea para la marca.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        style: str('el estilo común de lo guardado, en 1-2 frases (tipo de planos, ritmo, tono, temas)'),
+        hashtags: { type: 'array', items: { type: 'object', properties: { tag: str('hashtag sin #, real y usado en Instagram'), why: str('por qué, en pocas palabras') }, required: ['tag'] }, description: '5-8 hashtags donde buscar reels parecidos' },
+        searches: { type: 'array', items: { type: 'object', properties: { q: str('búsqueda corta de 2-4 palabras para el buscador de Instagram'), why: str('qué se encontrará') }, required: ['q'] }, description: '4-6 búsquedas' },
+        ideas: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              kind: { type: 'string', enum: ['Reel', 'Carrusel'] },
+              title: str('título corto (máx. 60 caracteres)'),
+              summary: str('qué es, en una frase'),
+              how: str('3-5 planos concretos, uno por línea'),
+              inspired: str('en qué referencia guardada se inspira (su título)'),
+            },
+            required: ['kind', 'title', 'summary', 'how'],
+          },
+          description: '4-6 ideas nuevas para la marca en la línea de lo guardado, sin copiarlo',
+        },
+      },
+      required: ['style', 'hashtags', 'searches', 'ideas'],
+    },
+  },
+  {
     name: 'analyze_ideas',
     description: 'Analiza referencias de la biblioteca de una agencia de redes (reels, carruseles o historias de Instagram que han guardado: capturas, portada, texto del post, hashtags y lo que se ve) para poder usarlas en los planes de contenido de la marca.',
     input_schema: {

@@ -1,12 +1,12 @@
 // Biblioteca: referencias (reels, carruseles, historias) e ideas propias por marca, con su texto y hashtags de Instagram.
 // Banano las analiza (qué son, cómo se harían, en qué época encajan) y las usa al generar los planes de contenido.
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react';
-import { Brain, ExternalLink, ImagePlus, Lightbulb, Link2, Loader2, PenLine, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { Brain, Compass, ExternalLink, Instagram, Search, ImagePlus, Lightbulb, Link2, Loader2, PenLine, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { uid, useStore } from '../store/store';
 import type { Client, ContentIdea, IdeaKind } from '../domain/types';
 import { IDEA_KINDS, MONTHS, ideaTitle, kindOfLink, linksIn, platformOf } from '../domain/ideas';
 import { monthUpper, planMain } from '../domain/plans';
-import { analyzeIdeas, type IdeaForAI } from '../lib/assistant';
+import { analyzeIdeas, scoutLibrary, type IdeaForAI, type ScoutResult } from '../lib/assistant';
 import { apiFetch } from '../lib/notify';
 import { cloudEnabled } from '../lib/supabase';
 import { uploadMedia, useMedia } from '../lib/media';
@@ -89,6 +89,7 @@ export default function IdeaBox({ clientId, embedded }: { clientId?: string; emb
   };
 
   const cur = clients.find((c) => c.id === brand);
+  const [scout, setScout] = useState(false);
   return (
     <>
       {!embedded && (
@@ -124,6 +125,7 @@ export default function IdeaBox({ clientId, embedded }: { clientId?: string; emb
           <button className="btn sm primary" disabled={!pending.length || !!busy || !cloudEnabled} onClick={analyze}>
             {busy ? <Loader2 className="spin" /> : <Brain />}Analizar con Banano{pending.length ? ` (${pending.length} ${pending.length === 1 ? 'nueva' : 'nuevas'})` : ''}
           </button>
+          <button className="btn sm" disabled={!cur} title={cur ? undefined : 'Elegid una marca'} onClick={() => setScout(true)}><Compass />Buscar parecidos</button>
           {!cloudEnabled && <span className="muted" style={{ fontSize: 12 }}>En la vista previa Banano no puede analizar.</span>}
         </div>
         {busy && <p className="note" style={{ margin: '10px 0 0' }}><Loader2 className="spin" /> {busy}</p>}
@@ -140,6 +142,7 @@ export default function IdeaBox({ clientId, embedded }: { clientId?: string; emb
           {list.map((i) => <IdeaCard key={i.id} idea={i} client={state.clients.find((c) => c.id === i.clientId)} showBrand={brand === 'todas'} onEdit={() => setEditing(i)} onOpen={() => setViewing(i)} />)}
         </div>
       )}
+      {scout && cur && <ScoutSheet client={cur} onClose={() => setScout(false)} />}
       {viewing && <IdeaDetail idea={state.ideas.find((x) => x.id === viewing.id) ?? viewing} onClose={() => setViewing(null)} onEdit={() => { setEditing(viewing); setViewing(null); }} />}
       {editing && <IdeaEditor idea={editing === 'new' ? undefined : editing} defaultClient={brand !== 'todas' ? brand : clients[0]?.id} fixedClient={embedded ? clientId : undefined} onClose={() => setEditing(null)} />}
     </>
@@ -350,6 +353,91 @@ export function IdeaEditor({ idea, defaultClient, fixedClient, onClose, seed, on
         )}
         {idea?.ai && <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Si cambiáis la idea, Banano la volverá a analizar.</p>}
       </div>
+    </Modal>
+  );
+}
+
+const igTag = (t: string) => `https://www.instagram.com/explore/tags/${encodeURIComponent(t.replace(/^#/, '').toLowerCase())}/`;
+const igSearch = (q: string) => `https://www.instagram.com/explore/search/keyword/?q=${encodeURIComponent(q)}`;
+
+/** Banano repasa la biblioteca de la marca: el estilo, dónde buscar más en Instagram e ideas en esa línea. */
+function ScoutSheet({ client, onClose }: { client: Client; onClose: () => void }) {
+  const { state, api, today } = useStore();
+  const refs = state.ideas.filter((i) => i.clientId === client.id && !i.inbox);
+  const accounts = [...new Set(refs.map((i) => i.linkTitle).filter((x): x is string => !!x && x.startsWith('@')))].slice(0, 8);
+  const [res, setRes] = useState<ScoutResult | null>(null);
+  const [err, setErr] = useState('');
+  const [saved, setSaved] = useState<string[]>([]);
+  const enough = refs.length >= 3;
+  useEffect(() => {
+    if (!enough || !cloudEnabled) return;
+    let alive = true;
+    scoutLibrary(state, today, client.id).then((r) => alive && setRes(r), (e) => alive && setErr((e as Error).message));
+    return () => {
+      alive = false;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const save = (x: ScoutResult['ideas'][number]) => {
+    const now = new Date().toISOString();
+    api.upsertIdea({ id: uid(), clientId: client.id, kind: x.kind, title: x.title, text: x.title, desc: x.summary, createdAt: now, createdBy: state.currentUser, ai: { summary: x.summary, how: x.how, at: now } });
+    setSaved((s) => [...s, x.title]);
+    toast(`«${x.title}» guardada en la biblioteca de ${client.name}.`);
+  };
+  return (
+    <Modal wide title={`Buscar parecidos · ${client.name}`} sub="Banano mira lo que habéis guardado y os dice dónde buscar más en Instagram. Lo que os guste, mandadlo con el atajo «Enviar a Sunshine»." onClose={onClose}>
+      {!enough ? (
+        <p className="note" style={{ margin: 0 }}>Guardad al menos 3 referencias de {client.name} para que Banano entienda el estilo (ahora hay {refs.length}).</p>
+      ) : !cloudEnabled ? (
+        <p className="note" style={{ margin: 0 }}>En la vista previa Banano no puede buscar.</p>
+      ) : err ? (
+        <p className="note warn" style={{ margin: 0 }}>{err}</p>
+      ) : !res ? (
+        <p className="note" style={{ margin: 0 }}><Loader2 className="spin" /> Banano está repasando {refs.length} referencias…</p>
+      ) : (
+        <div className="sc2">
+          {res.style && <p className="sc2-style"><Sparkles /> {res.style}</p>}
+          <div>
+            <div className="label">Hashtags donde buscar</div>
+            <div className="sc2-links">
+              {res.hashtags.map((h) => (
+                <a key={h.tag} className="sc2-link" href={igTag(h.tag)} target="_blank" rel="noreferrer" title={h.why}><Instagram />#{h.tag.replace(/^#/, '')}</a>
+              ))}
+            </div>
+          </div>
+          <div>
+            <div className="label">Búsquedas</div>
+            <div className="sc2-links">
+              {res.searches.map((q) => (
+                <a key={q.q} className="sc2-link" href={igSearch(q.q)} target="_blank" rel="noreferrer" title={q.why}><Search />{q.q}</a>
+              ))}
+            </div>
+          </div>
+          {accounts.length > 0 && (
+            <div>
+              <div className="label">Cuentas que ya os gustan</div>
+              <div className="sc2-links">
+                {accounts.map((a) => (
+                  <a key={a} className="sc2-link" href={`https://www.instagram.com/${a.slice(1)}/`} target="_blank" rel="noreferrer"><Instagram />{a}</a>
+                ))}
+              </div>
+            </div>
+          )}
+          <div>
+            <div className="label">Ideas nuevas en esa línea</div>
+            <div className="sc2-ideas">
+              {res.ideas.map((x) => (
+                <article key={x.title} className="sc2-idea">
+                  <small>{x.kind}{x.inspired ? ` · como «${x.inspired}»` : ''}</small>
+                  <b>{x.title}</b>
+                  <p>{x.summary}</p>
+                  <pre>{x.how}</pre>
+                  <button className="btn sm" disabled={saved.includes(x.title)} onClick={() => save(x)}>{saved.includes(x.title) ? 'Guardada ✓' : <><Plus />Guardar en la biblioteca</>}</button>
+                </article>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </Modal>
   );
 }

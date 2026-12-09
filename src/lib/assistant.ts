@@ -176,6 +176,24 @@ export async function analyzeIdeas(state: AppState, today: ISODate, clientId: st
   return ((tu?.input?.ideas ?? []) as { n: number; title?: string; summary: string; how: string; style?: string; season?: string; months?: number[] }[]).filter((x) => typeof x.n === 'number');
 }
 
+export interface ScoutResult {
+  style: string;
+  hashtags: { tag: string; why?: string }[];
+  searches: { q: string; why?: string }[];
+  ideas: { kind: 'Reel' | 'Carrusel'; title: string; summary: string; how: string; inspired?: string }[];
+}
+/** Banano repasa la biblioteca de una marca y propone qué buscar en Instagram e ideas en esa línea. */
+export async function scoutLibrary(state: AppState, today: ISODate, clientId: string): Promise<ScoutResult> {
+  const c = state.clients.find((x) => x.id === clientId);
+  const refs = state.ideas.filter((i) => i.clientId === clientId && !i.inbox).slice(-40);
+  const lines = refs.map((i, k) => `${k + 1}. ${i.kind ?? 'idea'} · ${i.title ?? i.text}${i.desc ? ` · qué se ve: ${i.desc}` : ''}${i.ai?.summary ? ` · ${i.ai.summary}` : ''}${i.ai?.style ? ` · estilo del copy: ${i.ai.style}` : ''}${i.caption ? ` · texto: ${i.caption.slice(0, 200).replace(/\n+/g, ' / ')}` : ''}${i.hashtags?.length ? ` · ${i.hashtags.slice(0, 8).join(' ')}` : ''}`);
+  const content: Block[] = [{ type: 'text', text: `Biblioteca de referencias de ${c?.name} (id ${clientId}). Hoy es ${today}. Lo que tienen guardado:\n${lines.join('\n')}\n\nProponed dónde buscar más reels y carruseles de este estilo en Instagram (hashtags reales y búsquedas cortas, en español y, si encaja, en italiano o inglés) e ideas nuevas para ${c?.name} en esa línea.` }];
+  const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'library_scout');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  const x = (tu?.input ?? {}) as Partial<ScoutResult>;
+  return { style: x.style ?? '', hashtags: (x.hashtags ?? []).filter((h) => h?.tag), searches: (x.searches ?? []).filter((q) => q?.q), ideas: (x.ideas ?? []).filter((i) => i?.title) };
+}
+
 /* ---------- Creador de historias ---------- */
 const img = (data: string): Block => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
 
