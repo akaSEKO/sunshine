@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 170" width="120" height="170">
+<g stroke="#4a2c1c" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">
+<path d="M58 168 C60 130 56 100 62 60 C64 46 70 34 76 24" fill="none"/>
+<path d="M60 120 C44 112 34 98 32 86 C46 90 56 102 60 120 Z" fill="rgba(110,120,70,.45)"/>
+<path d="M60 104 C74 96 84 84 88 72 C74 74 64 86 60 104 Z" fill="rgba(110,120,70,.45)"/>
+<path d="M59 140 C46 136 38 128 34 118 C46 120 54 128 59 140 Z" fill="rgba(110,120,70,.45)"/>
+<path d="M62 66 C50 58 44 46 44 38 C54 42 60 52 62 66 Z" fill="rgba(110,120,70,.45)"/>
+<g transform="translate(76 22)">
+<path d="M0 0 C-12 -6 -18 -18 -10 -24 C-4 -28 0 -20 0 -14 C0 -20 6 -28 12 -24 C20 -18 12 -6 0 0 Z" fill="rgba(170,96,120,.6)"/>
+<path d="M0 0 C-14 2 -24 -4 -22 -12 C-20 -18 -10 -14 -6 -8 M0 0 C14 2 24 -4 22 -12 C20 -18 10 -14 6 -8" fill="rgba(120,60,90,.55)"/>
+<path d="M0 0 C-8 8 -6 18 0 20 C6 18 8 8 0 0 Z" fill="rgba(120,60,90,.55)"/>
+<circle cx="0" cy="-6" r="3" fill="#4a2c1c"/>
+</g>
+<g transform="translate(32 84) scale(.62)">
+<path d="M0 0 C-12 -6 -18 -18 -10 -24 C-4 -28 0 -20 0 -14 C0 -20 6 -28 12 -24 C20 -18 12 -6 0 0 Z" fill="rgba(170,96,120,.6)"/>
+<path d="M0 0 C-8 8 -6 18 0 20 C6 18 8 8 0 0 Z" fill="rgba(120,60,90,.55)"/>
+<circle cx="0" cy="-6" r="3" fill="#4a2c1c"/>
+</g>
+<g fill="rgba(170,96,120,.6)"><circle cx="90" cy="70" r="3.4"/><circle cx="94" cy="64" r="2.6"/><circle cx="88" cy="62" r="2.2"/></g>
+</g></svg>
