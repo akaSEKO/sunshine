@@ -1,0 +1,589 @@
+import type { LibraryPoem } from './poems';
+import type { ISODate } from './dates';
+
+export type UserId = 'jenni' | 'sergio';
+export type Assignee = UserId | 'ambos';
+
+export type Swatch = 'mint' | 'pink' | 'butter' | 'lilac' | 'peach' | 'sky' | 'pistachio' | 'sand';
+
+export type TaskKind = 'story' | 'post' | 'meta_ad' | 'rodaje' | 'reunion' | 'planificar' | 'proyecto' | 'otra';
+export type TaskAction = 'crear' | 'subir' | 'revisar' | null;
+
+/** Estado de preparación de una pieza (story o post) que se sube un día concreto. */
+export type Prep = 'pendiente' | 'hecha' | 'programada';
+
+/**
+ * Estado de la tarea:
+ * - pendiente
+ * - hecha: completada (en "subir" = subida a mano)
+ * - omitida: la ✕ de las stories ("hoy no se sube"); no cuenta como fallo
+ */
+export type TaskStatus = 'pendiente' | 'hecha' | 'omitida';
+
+export interface Task {
+  id: string;
+  kind: TaskKind;
+  action: TaskAction;
+  title: string;
+  clientId?: string;
+  projectId?: string;
+  shootId?: string;
+  meetingId?: string;
+  date: ISODate; // fecha original
+  time?: string; // 'HH:MM'
+  timeMode?: 'antes' | 'a las' | 'desde';
+  assignee: Assignee;
+  status: TaskStatus;
+  priority?: boolean;
+  note?: string;
+  /** Solo en tareas "subir" de stories y posts */
+  prep?: Prep;
+  /** Tareas "crear" de un post: ids de las piezas (tareas subir) que prepara */
+  items?: string[];
+  /** Tareas "crear stories" por lotes: semana que cubre (las piezas se calculan) */
+  scope?: { from: ISODate; to: ISODate };
+  ruleId?: string;
+  /** Editada a mano: la regla ya no la vuelve a tocar */
+  modified?: boolean;
+  /** Bloque de tiempo (p. ej. viernes Patri): no se arrastra si no se marca */
+  block?: boolean;
+  completedBy?: UserId;
+  completedAt?: string;
+}
+
+export interface Client {
+  id: string;
+  name: string;
+  kind: string; // "Pizzería", "Gastrobar"…
+  swatch: Swatch;
+  owner: Assignee; // responsable por defecto
+  logo?: string; // data URL
+  identity?: string;
+  colors?: string;
+  contact?: string;
+  hours?: string;
+  services?: string;
+  instructions?: string;
+  notes?: string;
+  closedDays: number[];
+  /** Plantillas para publicar */
+  hashtags?: string[];
+  ctas?: string[];
+  /** Lo que el ayudante debe recordar de la marca (elaboraciones, tono, datos) */
+  knowledge?: string[];
+  canvaFeed?: string;
+  canvaStories?: string;
+  /** Conversación de ChatGPT donde se editan las fotos de esta marca */
+  chatgptPhotoUrl?: string;
+  /** Plantilla del plan de contenido */
+  planColor?: string; // color principal (portada y lista)
+  planPalette?: string[]; // colores de la cuadrícula del feed
+  planLogo?: string; // ref de archivo
+  planPhotos?: { parrilla?: string; rodaje1?: string; rodaje2?: string };
+  /** Creador de historias: ejemplos hechos por nosotros, el estilo aprendido y las frases */
+  storyKit?: StoryKit;
+  metricoolBlogId?: string;
+  igUsername?: string;
+  /** Últimos copys publicados (para no repetirse) */
+  lastCopies?: { at: string; text: string }[];
+  /** Día de producción preferido (0-6) para crear su contenido en semanas 1-2 */
+  productionDay: number;
+  archived?: boolean;
+  createdAt: ISODate;
+}
+
+export type RuleType = 'story' | 'post' | 'meta_ads' | 'patri' | 'planificar' | 'custom';
+
+export interface Rule {
+  id: string;
+  type: RuleType;
+  clientId?: string;
+  projectId?: string;
+  title: string;
+  days: number[]; // 0-6
+  priorityDays?: number[];
+  time?: string;
+  timeMode?: 'antes' | 'a las' | 'desde';
+  note?: string;
+  assignee: Assignee;
+  active: boolean;
+  /** Solo reglas 'custom' (tareas recurrentes creadas a mano) */
+  taskKind?: TaskKind;
+}
+
+export const POST_STATES = [
+  'Idea',
+  'Planificado',
+  'Pendiente de grabación',
+  'En producción',
+  'En edición',
+  'Pendiente de revisión',
+  'Aprobado',
+  'Programado',
+  'Publicado',
+] as const;
+export type PostState = (typeof POST_STATES)[number];
+
+export interface PostCard {
+  id: string; // = id de la tarea "subir post"
+  image?: string;
+  title?: string;
+  pillar?: string;
+  goal?: string;
+  format?: 'Reel' | 'Carrusel' | 'Estático' | '';
+  idea?: string;
+  script?: string;
+  copy?: string;
+  cta?: string;
+  refs?: string;
+  responsible?: Assignee;
+  state: PostState;
+  notes?: string;
+  /** Publicación (Metricool) */
+  media?: string[];
+  pubType?: 'POST' | 'REEL' | 'STORY';
+  networks?: ('instagram' | 'tiktok')[];
+  hashtagsText?: string;
+  collaborators?: string;
+  showReelOnFeed?: boolean;
+  scheduledAt?: string; // 'YYYY-MM-DDTHH:MM'
+  /** Si esta ficha la ha rellenado un plan de contenido: qué había antes y qué escribió el plan */
+  fromPlan?: { planId: string; idx: number; prev: PlanFields; wrote: PlanFields; story?: boolean };
+  metricool?: { at: string; by: UserId; ok: boolean; message?: string };
+}
+
+export interface Attachment {
+  id: string;
+  name: string;
+  kind: 'image' | 'pdf' | 'link' | 'file';
+  url: string; // data URL o enlace
+}
+
+export interface FlashNote {
+  id: string;
+  text: string;
+  createdAt: string;
+  createdBy: UserId;
+  clientId?: string;
+  assignee?: Assignee;
+  attachments: Attachment[];
+  archived?: boolean;
+  convertedTo?: 'tarea' | 'idea';
+}
+
+export interface PlanFields { title?: string; format?: PostCard['format']; pillar?: string; idea?: string }
+
+export interface PlanItem {
+  format: 'Reel' | 'Carrusel' | 'Carrusel mixto' | 'Estático';
+  concept: string; // título corto
+  pillar: string;
+  description: string; // idea para el rodaje / la pieza
+  /** Cómo lo haremos: pasos o planos, uno por línea (página propia en el PDF) */
+  how?: string;
+  color?: string;
+  /** Post del calendario elegido a mano para esta pieza (id de la tarea «subir post») */
+  slot?: string;
+  /** Idea de la caja de ideas de la que sale */
+  ideaId?: string;
+  /** Post del calendario al que quedó pegada al aprobar el plan (si se borra u omite, busca otro hueco) */
+  anchor?: string;
+}
+
+/** Una historia dentro de un pack */
+export interface StoryPiece {
+  kind: 'Vídeo' | 'Foto' | 'Texto' | 'Encuesta';
+  desc: string;
+}
+/** Pack de historias (p. ej. el del lunes: 2 vídeos y una foto) */
+export interface StoryPack {
+  concept: string;
+  pillar: string;
+  description: string; // resumen para la lista
+  pieces: StoryPiece[];
+  how?: string;
+  /** Día orientativo (p. ej. «Lun 4») */
+  day?: string;
+  color?: string;
+  slot?: string;
+  ideaId?: string;
+  anchor?: string;
+}
+export interface ContentPlan {
+  id: string;
+  clientId: string;
+  month: string; // 'YYYY-MM'
+  status: 'borrador' | 'aprobado';
+  items: PlanItem[];
+  hints?: string;
+  /** Empezar a colocar las piezas desde esta fecha (por defecto, el inicio del periodo) */
+  startFrom?: string;
+  shootingIntro?: string;
+  shootingList?: string[];
+  /** Feed de historias (para marcas con historias elaboradas, p. ej. 3 packs a la semana) */
+  stories?: StoryPack[];
+  /** Documento (PDF) que genera Banano. Se revisa aparte y, cuando gusta, se traspasa al plan. */
+  draft?: PlanDraft;
+  /** Publicaciones que se piden a Banano */
+  count?: number;
+  /** Packs de historias que se piden a Banano (0 o sin poner: sin feed de historias) */
+  storyCount?: number;
+  /** Retoques del documento hechos a mano: textos fijos (títulos, rótulos…) y color principal */
+  look?: PlanLook;
+  /** Guion del día de grabación (lo ordena Banano a partir del plan) */
+  script?: ShootScript;
+  createdAt: string;
+  createdBy: UserId;
+  approvedAt?: string;
+}
+
+/** Pieza del plan a la que se refiere el guion: «P3» (publicación 3), «H5» (pack de historias 5) o «H5.2» (historia 2 del pack 5) */
+export type PieceRef = string;
+/** Un plano del guion y las piezas para las que sirve */
+export interface ShootShot { text: string; refs?: PieceRef[] }
+export interface ShootBlock {
+  title: string;
+  /** Hora orientativa («9:30», «Cierre») */
+  time?: string;
+  /** Duración orientativa («45 min») */
+  dur?: string;
+  /** Por qué va en este momento */
+  why: string;
+  refs: PieceRef[];
+  /** Ideas de planos (cada una con su pieza) */
+  shots: ShootShot[];
+  /** Lo que hay que tener preparado para este bloque */
+  need?: string;
+  /** Truco (p. ej. un plano que sirve para dos piezas) */
+  tip?: string;
+}
+export interface ShootDay {
+  title: string;
+  /** «Mañana · antes de abrir», «Viernes · noche»… */
+  when: string;
+  time?: string;
+  intro: string;
+  blocks: ShootBlock[];
+}
+export interface ShootScript {
+  at: string;
+  days: ShootDay[];
+  ready: { group: string; items: string[] }[];
+  noFilm: { ref: PieceRef; why: string }[];
+  /** Huella del plan con el que se hizo (para avisar si el plan cambia) */
+  sig?: string;
+  /** Piezas que Banano se había dejado y que ha añadido Sunshine */
+  added?: number;
+  /** Textos de la portada cambiados a mano */
+  texts?: Record<string, string>;
+  /** Cuándo se retocó a mano por última vez */
+  edited?: string;
+  /** Orden de las secciones y las que se han quitado */
+  layout?: { order?: string[]; hidden?: string[] };
+}
+
+export interface PlanLook {
+  /** Textos fijos cambiados (clave → texto; «{n}» es el número de piezas) */
+  texts?: Record<string, string>;
+  /** Color principal del documento (si no, el de la marca) */
+  main?: string;
+  /** Tamaño del título de la portada (por defecto 86) */
+  coverSize?: number;
+}
+
+export interface PlanDraft {
+  items: PlanItem[];
+  stories?: StoryPack[];
+  shootingIntro: string;
+  shootingList: string[];
+  at: string;
+  /** Cuándo se traspasó al plan de contenido (si se ha hecho) */
+  transferredAt?: string;
+}
+
+export type IdeaKind = 'Carrusel' | 'Reel' | 'Historia';
+/** Lo que Banano ha sacado de una idea (para usarla en los planes) */
+export interface IdeaAnalysis {
+  /** Qué es, en una frase */
+  summary: string;
+  /** Cómo lo haríamos: pasos, uno por línea */
+  how: string;
+  /** Época en la que encaja («Navidad», «verano»…); vacío = todo el año */
+  season?: string;
+  /** Meses en los que tiene sentido (1-12); vacío = cualquiera */
+  months?: number[];
+  at: string;
+}
+/** Idea de la caja de ideas (una por marca): referencias, inspiración o algo que se nos ocurre */
+export interface ContentIdea {
+  id: string;
+  clientId: string;
+  /** Texto libre (ideas antiguas) o el título */
+  text: string;
+  createdAt: string;
+  usedIn?: string; // id de post
+  kind?: IdeaKind;
+  title?: string;
+  desc?: string;
+  link?: string;
+  /** Captura de pantalla (referencia de archivo) */
+  shot?: string;
+  /** Miniatura del enlace (TikTok / YouTube), guardada como archivo */
+  thumb?: string;
+  /** Título o texto que trae el enlace */
+  linkTitle?: string;
+  ai?: IdeaAnalysis;
+  /** Plan de contenido en el que Banano la ha usado */
+  usedInPlan?: string;
+  createdBy?: UserId;
+}
+
+export interface CheckItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface Shoot {
+  id: string;
+  title: string;
+  clientId?: string;
+  date: ISODate;
+  time?: string;
+  location?: string;
+  responsible: Assignee;
+  goal?: string;
+  contents?: string;
+  scripts?: string;
+  shots: CheckItem[];
+  gear: CheckItem[];
+  prep: CheckItem[];
+  onSet: CheckItem[];
+  refs?: string;
+  notes?: string;
+  /** Hora aproximada de fin («15:00») */
+  until?: string;
+  /** Plan de contenido que se graba */
+  planId?: string;
+  /** Al acabar: «¿qué se grabó?» ya contestado */
+  status?: 'cerrada';
+  /** Piezas del plan grabadas (P3, H2…) */
+  filmed?: PieceRef[];
+  /** Tareas que se movieron para liberar el día (para poder deshacerlo) */
+  moved?: { id: string; from: ISODate; modified?: boolean }[];
+}
+
+export interface Meeting {
+  id: string;
+  title: string;
+  clientId?: string;
+  date: ISODate;
+  time?: string;
+  place?: string;
+  responsible: Assignee;
+  notes?: string;
+}
+
+export interface Phase {
+  id: string;
+  name: string;
+  done: boolean;
+  due?: ISODate;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  swatch: Swatch;
+  description?: string;
+  fridays: boolean; // reserva los viernes por la mañana
+  endDate?: ISODate;
+  phases: Phase[];
+  ideas: string;
+  refs: string;
+  attachments: Attachment[];
+}
+
+/**
+ * Nota de una tarea.
+ * - temporal: mensaje en el hilo de esa tarea concreta ("Sergio, hazlo en rosa", un enlace de Pinterest…)
+ * - permanente: etiqueta fija del hueco recurrente (misma regla y mismo día de la semana):
+ *   aparece en todas las semanas, p. ej. el post de BIG de los lunes = "Plato de pasta".
+ */
+export interface Note {
+  id: string;
+  kind: 'temporal' | 'permanente';
+  taskId?: string; // temporales
+  slot?: string; // permanentes
+  text: string;
+  author: UserId;
+  createdAt: string;
+  updatedAt?: string;
+  readBy: UserId[];
+}
+
+// ---------- Journal personal (privado) ----------
+export interface RoutineBlock {
+  id: string;
+  owner: UserId;
+  kind: 'bloque';
+  title: string;
+  start?: string; // 'HH:MM'
+  end?: string;
+  days: number[];
+  notify: boolean;
+  before: number; // minutos de antelación
+  color?: Swatch;
+  order: number;
+}
+export interface JournalEntry {
+  id: string; // `${owner}:diario:${date}`
+  owner: UserId;
+  kind: 'diario';
+  date: ISODate;
+  mood?: number; // 1-5
+  answers: Record<string, string>;
+  done?: string[]; // ids de bloques hechos ese día
+}
+export interface JournalSettings {
+  id: string; // `${owner}:ajustes`
+  owner: UserId;
+  kind: 'ajustes';
+  prompts: { id: string; label: string; on: boolean }[];
+  moodOn: boolean;
+}
+export type PersonalDoc = RoutineBlock | JournalEntry | JournalSettings;
+
+// ---------- Cobros y gastos ----------
+export interface Fee {
+  id: string;
+  kind: 'tarifa';
+  clientId: string;
+  amount: number;
+  frequency: 'mensual' | 'trimestral' | 'anual' | 'puntual';
+  day: number; // día del mes en que suele pagar
+  startMonth?: number; // 1-12, para trimestral y anual
+  active: boolean;
+  notes?: string;
+}
+export interface Payment {
+  id: string;
+  kind: 'pago';
+  clientId: string;
+  date: ISODate;
+  amount: number;
+  note?: string;
+}
+export interface Expense {
+  id: string;
+  kind: 'gasto';
+  name: string;
+  amount: number;
+  period: 'mensual' | 'anual';
+  day?: number;
+  startMonth?: number; // para los anuales: mes en que se renueva
+  category?: string;
+  active: boolean;
+  note?: string;
+}
+export type FinanceDoc = Fee | Payment | Expense;
+
+export interface Holiday {
+  id: string;
+  from: ISODate;
+  to: ISODate;
+  label: string;
+}
+
+export type ThemePref = 'system' | 'light' | 'dark' | Skin;
+/** Temas con estilo propio (tela bordada, poesía romántica…) */
+export type Skin = 'cozy-cream' | 'cozy-brown' | 'poet-brown' | 'poet-blue' | 'siete-nodos';
+export const SKINS: { id: Skin; name: string; base: 'light' | 'dark'; color: string; hint: string }[] = [
+  { id: 'siete-nodos', name: 'Siete Nodos', base: 'light', color: '#1f3a78', hint: 'Mar pintado al óleo, luz dorada y la letra de Siete Nodos' },
+  { id: 'cozy-cream', name: 'Cozy Cream Magic Halloween', base: 'light', color: '#efe5d2', hint: 'Tela crema bordada a punto de cruz' },
+  { id: 'cozy-brown', name: 'Cozy Brown Magic Halloween', base: 'dark', color: '#3a2e26', hint: 'Pana marrón con bordados de otoño' },
+  { id: 'poet-brown', name: "I'm a poet brown", base: 'light', color: '#e8dcc5', hint: 'Papel antiguo, terciopelo granate y sonetos' },
+  { id: 'poet-blue', name: "I'm a poet blue", base: 'light', color: '#dfe5ea', hint: 'Collage azul de porcelana, nubes y cartas' },
+];
+export const isSkin = (t: string): t is Skin => SKINS.some((s) => s.id === t);
+
+export interface AppState {
+  version: number;
+  /** Biblioteca: poemas leídos de vuestro PDF (Ajustes → Poesía) */
+  library: LibraryPoem[];
+  currentUser: UserId;
+  theme: ThemePref;
+  clients: Client[];
+  rules: Rule[];
+  tasks: Record<string, Task>;
+  /** ids de tareas generadas que se eliminaron: la regla no las vuelve a crear */
+  deleted: string[];
+  posts: Record<string, PostCard>;
+  ideas: ContentIdea[];
+  flash: FlashNote[];
+  shoots: Shoot[];
+  meetings: Meeting[];
+  projects: Project[];
+  holidays: Holiday[];
+  notes: Note[];
+  personal: PersonalDoc[];
+  finance: FinanceDoc[];
+  plans: ContentPlan[];
+}
+
+/** Tipografía de un papel del texto (frase de entrada, titular, dato) */
+export interface StoryFont {
+  family: string;
+  weight: number;
+  italic?: boolean;
+  upper?: boolean;
+  /** Espaciado entre letras, en em */
+  ls?: number;
+}
+export type StorySize = 'grande' | 'normal' | 'pequeño';
+/** Plantilla de las historias simples de una marca */
+export interface StoryTemplate {
+  intro: StoryFont;
+  title: StoryFont;
+  info: StoryFont;
+  color: string;
+  accent: string;
+  /** Tamaños en px (historia de 1080×1920): [entrada, titular, dato] */
+  sizes: Record<StorySize, [number, number, number]>;
+  /** Línea de arriba y de abajo: el texto nunca pasa de ahí (hueco del perfil y de la caja de respuesta) */
+  top: number;
+  bottom: number;
+  /** Logo (media o ruta) y su ancho */
+  logo?: string;
+  logoW: number;
+  shade: 'ninguno' | 'bordes' | 'oscurecer';
+}
+/** Un bloque de texto: frase de entrada, titular en mayúsculas y dato (horario…) */
+export interface StoryBlock {
+  intro?: string;
+  title?: string;
+  info?: string;
+  size?: StorySize;
+  mark?: 'ninguna' | 'circulo' | 'subrayado';
+  markOn?: 'intro' | 'title' | 'info';
+  /** Color del círculo o la línea (si no, el de la marca) */
+  markColor?: string;
+}
+/** Cómo es una historia: bloque arriba, bloque abajo y logo */
+export interface StoryDesign {
+  top?: StoryBlock;
+  bottom?: StoryBlock;
+  logo?: 'arriba' | 'abajo' | 'no';
+  topic?: 'desayuno' | 'comida' | 'otro';
+  /** Solo estos días de la semana (0 domingo … 6 sábado) */
+  days?: number[];
+}
+export interface StoryKit {
+  refs: string[]; // historias de ejemplo (imágenes)
+  template?: StoryTemplate;
+  /** Textos de nuestras historias (para imitarlos) */
+  examples?: StoryDesign[];
+  /** Cuándo va cada cosa, horarios, días… */
+  rules?: string;
+  summary?: string;
+  learnedAt?: string;
+}

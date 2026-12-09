@@ -1,0 +1,325 @@
+// Ficha de una tarea o pieza (post, story, rodaje…): lo de dentro primero, bonito y con botones.
+// Cabecera de color, estado con botones y tres pestañas: Contenido, Notas y Detalles.
+import { useState, type ReactNode } from 'react';
+import {
+  CalendarCheck, Check, Clapperboard, ExternalLink, FileText, Film, Image as ImageIcon, Images,
+  LayoutGrid, Megaphone, MessageCircle, Pencil, Send, Smartphone, Sparkles, Star, Trash2, Upload, Users, X,
+} from 'lucide-react';
+import { useStore } from '../store/store';
+import type { PostCard, Task } from '../domain/types';
+import { isBatch, isPiece, itemsOf, kindLabel, notesOf, pieceState, taskLabel } from '../domain/selectors';
+import { capitalize, fmtLong, monthName } from '../domain/dates';
+import { withDays } from '../domain/plans';
+import { marksOf, toggleMark, type Mark } from '../lib/marks';
+import { notifyPartner } from '../lib/notify';
+import { openPublisher } from './Publisher';
+import { PlanSheetPage, planPageIndex } from './PlanDoc';
+import { NotesPanel } from './Notes';
+import { AssigneeSeg, Field, Modal, toast } from './ui';
+import { BatchRow, timeLabel } from './tasks';
+import { go } from '../router';
+
+const WHO: Record<string, string> = { jenni: 'Jenni', sergio: 'Sergio', ambos: 'Los dos' };
+
+/** La pieza que hay «dentro»: la propia (si es post/story) o la que prepara una tarea de crear. */
+function innerPiece(state: ReturnType<typeof useStore>['state'], t: Task): Task | undefined {
+  if (isPiece(t)) return t;
+  if (t.action === 'crear') return itemsOf(state, t)[0];
+  return undefined;
+}
+
+function formatIcon(t: Task, card?: PostCard) {
+  if (t.kind === 'rodaje') return Clapperboard;
+  if (t.kind === 'reunion') return Users;
+  if (t.kind === 'meta_ad') return Megaphone;
+  if (t.kind === 'planificar') return LayoutGrid;
+  if (t.kind === 'story') return Smartphone;
+  const f = card?.format ?? '';
+  if (f === 'Reel') return Film;
+  if (f.startsWith('Carrusel')) return Images;
+  if (t.kind === 'post') return ImageIcon;
+  return Sparkles;
+}
+
+/** Todo lo que necesita cualquiera de las tres versiones. */
+function useDetail(id: string, onClose: () => void) {
+  const { state, api, today } = useStore();
+  const t = state.tasks[id];
+  const [draft, setDraft] = useState<Task | undefined>(t);
+  const client = t ? state.clients.find((c) => c.id === t.clientId) : undefined;
+  const piece = t ? innerPiece(state, t) : undefined;
+  const card = piece ? state.posts[piece.id] : undefined;
+  const plan = card?.fromPlan ? state.plans.find((p) => p.id === card.fromPlan!.planId) : undefined;
+  const planItem = plan && card?.fromPlan && !card.fromPlan.story ? plan.items[card.fromPlan.idx] : undefined;
+  const planPack = plan && card?.fromPlan?.story ? plan.stories?.[card.fromPlan.idx] : undefined;
+  const color = planItem?.color || planPack?.color || (client ? `var(--dot-${client.swatch})` : '#7a6a55');
+  const dirty = !!t && !!draft && ['title', 'date', 'time', 'assignee', 'note', 'priority'].some((k) => (draft as any)[k] !== (t as any)[k]);
+  const save = () => {
+    if (!t || !draft) return onClose();
+    if (draft.assignee !== t.assignee && draft.assignee !== state.currentUser)
+      notifyPartner({ type: 'asignada', taskId: id, taskTitle: taskLabel(state, { ...t, ...draft }), to: draft.assignee });
+    if (dirty)
+      api.updateTask(id, {
+        title: draft.title, date: draft.date, time: draft.time || undefined, assignee: draft.assignee, note: draft.note, priority: draft.priority,
+        timeMode: draft.time ? draft.timeMode ?? 'a las' : undefined,
+      });
+    onClose();
+  };
+  const del = () => {
+    if (!t) return;
+    const snapshot = t;
+    api.deleteTask(id);
+    toast('Tarea eliminada', () => api.addTask({ ...snapshot }));
+    onClose();
+  };
+  return { state, api, today, t, draft, setDraft, client, piece, card, plan, planItem, planPack, color, dirty, save, del };
+}
+type D = ReturnType<typeof useDetail>;
+
+/* ---------------- Piezas compartidas ---------------- */
+
+/** Estado de la pieza con botones grandes: Terminado → Programado → Subido (y «no se sube» en stories). */
+function StatusSteps({ d, big }: { d: D; big?: boolean }) {
+  const { t, api, state } = d;
+  if (!t) return null;
+  if (!isPiece(t)) {
+    const done = t.status === 'hecha';
+    return (
+      <div className={`td-steps${big ? ' big' : ''}`}>
+        <button className={`td-step${done ? ' on' : ''}`} data-k="terminado" onClick={() => api.setStatus(t.id, done ? 'pendiente' : 'hecha')}>
+          <span className="ic"><Check /></span>
+          <b>{done ? 'Hecha' : 'Marcar como hecha'}</b>
+        </button>
+      </div>
+    );
+  }
+  const m = marksOf(t);
+  const omit = pieceState(t) === 'omitida';
+  const steps: { k: Mark; l: string; icon: ReactNode }[] = [
+    { k: 'terminado', l: 'Terminado', icon: <Check /> },
+    { k: 'programado', l: 'Programado', icon: <CalendarCheck /> },
+    { k: 'subido', l: 'Subido', icon: <Upload /> },
+  ];
+  return (
+    <div className={`td-steps${big ? ' big' : ''}`}>
+      {steps.map((s) => (
+        <button key={s.k} className={`td-step${m[s.k] ? ' on' : ''}`} data-k={s.k} aria-pressed={m[s.k]} onClick={() => toggleMark(api, state, t, s.k)}>
+          <span className="ic">{s.icon}</span>
+          <b>{s.l}</b>
+        </button>
+      ))}
+      {t.kind === 'story' && (
+        <button className={`td-step x${omit ? ' on' : ''}`} aria-pressed={omit} onClick={() => api.setStatus(t.id, omit ? 'pendiente' : 'omitida')}>
+          <span className="ic"><X /></span>
+          <b>{omit ? 'Quitada' : 'No se sube'}</b>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Lo que hay dentro del post: título, formato, pilar, idea, copy… y la hoja del plan. */
+function Inside({ d, onClose, flat }: { d: D; onClose: () => void; flat?: boolean }) {
+  const { card, plan, planItem, planPack, client, state, t, piece } = d;
+  const [sheet, setSheet] = useState(false);
+  if (!t) return null;
+  const idea = planItem?.description || planPack?.description || card?.idea;
+  const how = planItem?.how;
+  const pieces = planPack?.pieces;
+  const empty = !card?.title && !idea && !card?.copy && !card?.script && !t.note;
+  return (
+    <div className={`td-inside${flat ? ' flat' : ''}`}>
+      {plan && card?.fromPlan && (
+        <div className="td-from">
+          <FileText />
+          Plan de {monthName(Number(plan.month.slice(5, 7)) - 1)} · {card.fromPlan.story ? `pack ${card.fromPlan.idx + 1}` : `publicación ${card.fromPlan.idx + 1}`}
+        </div>
+      )}
+      {(card?.format || card?.pillar) && (
+        <div className="td-tags">
+          {card?.format && <span className="td-tag strong">{card.format}</span>}
+          {card?.pillar && <span className="td-tag">{card.pillar}</span>}
+          {card?.state && card.state !== 'Idea' && <span className="td-tag soft">{card.state}</span>}
+        </div>
+      )}
+      {idea && <p className="td-idea">{idea}</p>}
+      {how && (
+        <ol className="td-how">
+          {how.split(/\n+/).map((x) => x.replace(/^\s*(\d+[.)]|[-•])\s*/, '').trim()).filter(Boolean).slice(0, 6).map((x, i) => <li key={i}>{x}</li>)}
+        </ol>
+      )}
+      {pieces && pieces.length > 0 && (
+        <div className="td-pack">
+          {pieces.map((p, i) => (
+            <div className="td-packp" key={i}>
+              <span>{i + 1}</span>
+              <div><b>{p.kind}</b>{p.desc ? ` · ${p.desc}` : ''}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {card?.copy && (
+        <div className="td-quote"><small>Copy</small>{card.copy}</div>
+      )}
+      {card?.script && (
+        <div className="td-quote"><small>Guion</small>{card.script}</div>
+      )}
+      {t.note && <div className="td-quote"><small>Descripción</small>{t.note}</div>}
+      {empty && (
+        <p className="td-empty">
+          {piece ? 'Todavía no tiene contenido. Cuando el plan de contenido le asigne una idea, aparecerá aquí.' : 'Sin descripción.'}
+        </p>
+      )}
+      {plan && card?.fromPlan && client && (
+        <div className="td-row">
+          <button className="btn sm" onClick={() => setSheet((v) => !v)}><FileText />{sheet ? 'Ocultar la hoja' : 'Ver la hoja del plan'}</button>
+          <button className="btn sm ghost" onClick={() => { onClose(); go({ name: 'plan', id: plan.id }); }}>Abrir el plan</button>
+        </div>
+      )}
+      {sheet && plan && card?.fromPlan && client && (
+        <div style={{ marginTop: 12 }}>
+          <PlanSheetPage plan={withDays(state, plan)} client={client} page={planPageIndex(plan, card.fromPlan.idx, card.fromPlan.story)} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Botones de acción grandes con icono. */
+function ActionTiles({ d, onClose }: { d: D; onClose: () => void }) {
+  const { t, piece, client } = d;
+  if (!t) return null;
+  const canva = client && (piece?.kind === 'story' ? client.canvaStories : client.canvaFeed);
+  const tiles: { l: string; s?: string; icon: ReactNode; on: () => void; tone?: string }[] = [];
+  if (piece && piece.status !== 'hecha' && piece.status !== 'omitida')
+    tiles.push({ l: 'Programar', s: 'en Metricool', icon: <Send />, on: () => openPublisher({ taskId: piece.id }), tone: 'mc' });
+  if (canva) tiles.push({ l: 'Abrir Canva', s: piece?.kind === 'story' ? 'historias' : 'feed', icon: <ExternalLink />, on: () => window.open(canva, '_blank', 'noopener'), tone: 'canva' });
+  if (piece?.kind === 'post' && client) tiles.push({ l: 'Ficha del feed', s: client.name, icon: <LayoutGrid />, on: () => { onClose(); go({ name: 'cliente', id: client.id }); } });
+  if (t.shootId) tiles.push({ l: 'Rodaje', s: 'ver la ficha', icon: <Clapperboard />, on: () => { onClose(); go({ name: 'rodajes' }); } });
+  if (!tiles.length) return null;
+  return (
+    <div className="td-tiles">
+      {tiles.map((x) => (
+        <button key={x.l} className={`td-tile${x.tone ? ` ${x.tone}` : ''}`} onClick={x.on}>
+          <span className="ic">{x.icon}</span>
+          <b>{x.l}</b>
+          {x.s && <small>{x.s}</small>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Editar los datos de la tarea. */
+function EditFields({ d }: { d: D }) {
+  const { draft, setDraft, t } = d;
+  if (!draft || !t) return null;
+  const set = (p: Partial<Task>) => setDraft({ ...draft, ...p });
+  return (
+    <div className="form">
+      <Field label="Título"><input className="input" value={draft.title} onChange={(e) => set({ title: e.target.value })} /></Field>
+      <div className="row2">
+        <Field label="Fecha"><input className="input" type="date" value={draft.date} onChange={(e) => e.target.value && set({ date: e.target.value })} /></Field>
+        <Field label="Hora (opcional)"><input className="input" type="time" value={draft.time ?? ''} onChange={(e) => set({ time: e.target.value })} /></Field>
+      </div>
+      <Field label="Responsable"><AssigneeSeg value={draft.assignee} onChange={(a) => set({ assignee: a })} /></Field>
+      <Field label="Descripción"><textarea className="textarea" value={draft.note ?? ''} onChange={(e) => set({ note: e.target.value })} /></Field>
+      <button type="button" className={`td-prio${draft.priority ? ' on' : ''}`} onClick={() => set({ priority: !draft.priority })}>
+        <Star />{draft.priority ? 'Es prioridad' : 'Marcar como prioridad'}
+      </button>
+      {t.ruleId && <p className="note">La genera una automatización: lo que cambies aquí solo afecta a este día.</p>}
+    </div>
+  );
+}
+
+function Footer({ d, onClose }: { d: D; onClose: () => void }) {
+  const [confirm, setConfirm] = useState(false);
+  return confirm ? (
+    <>
+      <div className="left" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <span style={{ fontSize: 13 }}>¿Eliminar?</span>
+        <button className="btn sm danger" onClick={d.del}>Sí</button>
+        <button className="btn sm ghost" onClick={() => setConfirm(false)}>No</button>
+      </div>
+    </>
+  ) : (
+    <>
+      <button className="btn ghost danger left" onClick={() => setConfirm(true)}><Trash2 />Eliminar</button>
+      {d.dirty ? (
+        <>
+          <button className="btn" onClick={onClose}>Descartar</button>
+          <button className="btn primary" onClick={d.save}>Guardar cambios</button>
+        </>
+      ) : (
+        <button className="btn primary" onClick={onClose}>Listo</button>
+      )}
+    </>
+  );
+}
+
+/** Cabecera de color con el icono del formato. */
+function Hero({ d, compact }: { d: D; compact?: boolean }) {
+  const { t, client, card, color } = d;
+  if (!t) return null;
+  const Icon = formatIcon(t, card);
+  const title = card?.title || (isPiece(t) ? '' : t.title);
+  const kind = isPiece(t) ? (t.kind === 'story' ? 'Story' : card?.format || 'Post') : kindLabel(t);
+  return (
+    <div className={`td-hero${compact ? ' compact' : ''}`} style={{ ['--hc' as any]: color }}>
+      <div className="td-hero-ic"><Icon /></div>
+      <div className="td-hero-t">
+        <div className="td-hero-k">
+          <span>{kind}</span>
+          {client && <span className={`chip sw-${client.swatch}`}>{client.name}</span>}
+          {t.priority && <span className="td-star"><Star />Prioridad</span>}
+        </div>
+        <h3>{title || <em>{isPiece(t) ? `${kind} sin título todavía` : 'Sin título'}</em>}</h3>
+        <p>{capitalize(fmtLong(t.date))}{timeLabel(t) ? ` · ${timeLabel(t)}` : ''} · {WHO[t.assignee]}</p>
+      </div>
+    </div>
+  );
+}
+
+function notesCount(d: D) {
+  if (!d.t) return 0;
+  const n = notesOf(d.state, d.t);
+  return n.temporal.length + (n.permanent ? 1 : 0);
+}
+
+/* ---------------- Ficha con pestañas: Contenido · Notas · Detalles ---------------- */
+function Tabs({ d, onClose }: { d: D; onClose: () => void }) {
+  const [tab, setTab] = useState<'dentro' | 'notas' | 'datos'>('dentro');
+  const n = notesCount(d);
+  return (
+    <div className="td td-b">
+      <Hero d={d} compact />
+      <StatusSteps d={d} />
+      <div className="td-tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'dentro'} onClick={() => setTab('dentro')}><Sparkles />Contenido</button>
+        <button role="tab" aria-selected={tab === 'notas'} onClick={() => setTab('notas')}><MessageCircle />Notas{n ? <span className="td-n">{n}</span> : null}</button>
+        <button role="tab" aria-selected={tab === 'datos'} onClick={() => setTab('datos')}><Pencil />Detalles</button>
+      </div>
+      {tab === 'dentro' && (
+        <>
+          {d.t && isBatch(d.t) && d.t.scope && (
+            <div className="td-block" style={{ padding: '6px 14px' }}><BatchRow t={d.t} showClient={false} defaultOpen /></div>
+          )}
+          <div className="td-block"><Inside d={d} onClose={onClose} /></div>
+          <ActionTiles d={d} onClose={onClose} />
+        </>
+      )}
+      {tab === 'notas' && <div className="td-block"><NotesPanel task={d.t!} /></div>}
+      {tab === 'datos' && <div className="td-block"><EditFields d={d} /></div>}
+    </div>
+  );
+}
+
+export function TaskDetailView({ id, onClose }: { id: string; onClose: () => void }) {
+  const d = useDetail(id, onClose);
+  if (!d.t || !d.draft) return null;
+  return (
+    <Modal title="" onClose={onClose} footer={<Footer d={d} onClose={onClose} />}>
+      <Tabs d={d} onClose={onClose} />
+    </Modal>
+  );
+}

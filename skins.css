@@ -1,0 +1,448 @@
+/* =====================================================================
+   TEMAS ESPECIALES (Ajustes → Temas especiales)
+   Se aplican con <html data-skin="…"> y nunca en Foco (que mantiene su fondo).
+   · cozy-cream / cozy-brown: tela de punto de cruz, bordados de otoño y Halloween
+   · poet-brown / poet-blue: papel antiguo, collage, tinta y terciopelo
+   ===================================================================== */
+
+/* ---------- Texturas comunes ---------- */
+:root[data-skin] {
+  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .25 0 0 0 0 .15 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --blotch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='3' stitchTiles='stitch' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .3 0 0 0 0 .15 0 0 0 .22 -.04'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23b)'/%3E%3C/svg%3E");
+}
+
+/* =====================================================================
+   COZY (común a crema y marrón): tela, pespuntes, botones de fieltro
+   ===================================================================== */
+:root[data-skin^='cozy'] {
+  --display: 'Fredoka', 'Nunito', system-ui, sans-serif;
+  --sans: 'Nunito', system-ui, -apple-system, sans-serif;
+  --serif: 'Fredoka', 'Nunito', sans-serif;
+  --r-lg: 26px; --r-md: 18px; --r-sm: 14px;
+  --stitch: color-mix(in srgb, var(--ink) 28%, transparent);
+  --aida: radial-gradient(circle at 50% 50%, var(--hole) 0.75px, transparent 1.25px);
+}
+:root[data-skin='cozy-cream'] {
+  --bg: #efe5d2; --surface: #f7f0e1; --surface-2: #e7dbc2; --ink: #3a2a1e; --ink-2: #5a4332; --muted: #8a7360;
+  --line: #dccdb0; --line-2: #cbb890; --hole: rgba(120, 90, 50, 0.2);
+  --ok: #5d7a3e; --ok-bg: #dfe6cc; --warn: #c45f1d; --warn-bg: #f4dcbf; --bad: #a3401f; --bad-bg: #f1d3c4;
+  --sw-mint: #dde4c8; --sw-pink: #f1d5c9; --sw-butter: #f5e2ae; --sw-lilac: #e2d8ee; --sw-peach: #f6d3b2; --sw-sky: #d8e0df; --sw-pistachio: #e4e6c0; --sw-sand: #e9ddc6;
+  --dot-mint: #5f8a3e; --dot-pink: #c4573f; --dot-butter: #cf921c; --dot-lilac: #8467b8; --dot-peach: #e2762c; --dot-sky: #5f8a96; --dot-pistachio: #7f962c; --dot-sand: #a5825a;
+  --accent: #d9692a; --accent-ink: #fff8ec;
+  --deco-border: url('./skins/border.svg');
+}
+:root[data-skin='cozy-brown'] {
+  --bg: #3a2e26; --surface: #4a3b30; --surface-2: #5a483b; --ink: #f4e7d0; --ink-2: #e4d4b8; --muted: #bda98e;
+  --line: #5c4a3c; --line-2: #6e5a4a; --hole: rgba(0, 0, 0, 0.28);
+  --ok: #b2c77e; --ok-bg: #3f4a2c; --warn: #f2a65a; --warn-bg: #5a3a1f; --bad: #f28d6c; --bad-bg: #5b2d22;
+  --sw-mint: #4b5838; --sw-pink: #683f36; --sw-butter: #6b5424; --sw-lilac: #4f4063; --sw-peach: #774222; --sw-sky: #3d4f55; --sw-pistachio: #55582d; --sw-sand: #5d4b3b;
+  --dot-mint: #aac37a; --dot-pink: #f3a28c; --dot-butter: #f2c252; --dot-lilac: #c5acee; --dot-peach: #f59c4d; --dot-sky: #9dbcc7; --dot-pistachio: #cdd56c; --dot-sand: #dcc29b;
+  --accent: #e2762c; --accent-ink: #fff4e2;
+  --deco-border: url('./skins/border-warm.svg');
+}
+
+/* Fondo: tela de Aida (crema) o pana (marrón) */
+:root[data-skin='cozy-cream'] body,
+:root[data-skin='cozy-cream'] .hub {
+  background-color: var(--bg);
+  background-image: var(--aida), linear-gradient(rgba(255, 255, 255, 0.28) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.28) 1px, transparent 1px), var(--noise);
+  background-size: 5px 5px, 5px 5px, 5px 5px, 180px 180px;
+}
+:root[data-skin='cozy-brown'] body,
+:root[data-skin='cozy-brown'] .hub {
+  background-color: var(--bg);
+  background-image: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.2) 0 1px, rgba(255, 255, 255, 0.035) 1px 3px, rgba(0, 0, 0, 0.07) 3px 5px), var(--noise);
+  background-size: auto, 180px 180px;
+}
+
+/* Tipografía redondita */
+:root[data-skin^='cozy'] .page-head h1, :root[data-skin^='cozy'] .card-h h2, :root[data-skin^='cozy'] .card-h h3, :root[data-skin^='cozy'] .section-t,
+:root[data-skin^='cozy'] .sheet-h h2, :root[data-skin^='cozy'] .client-card h3, :root[data-skin^='cozy'] .client-head h1, :root[data-skin^='cozy'] details.sect > summary h2,
+:root[data-skin^='cozy'] .cal-tools h2, :root[data-skin^='cozy'] .plan-card b, :root[data-skin^='cozy'] .hub-h,
+:root[data-skin^='cozy'] .stat .n, :root[data-skin^='cozy'] .client-card .nums b, :root[data-skin^='cozy'] .wordmark {
+  font-family: var(--display); font-weight: 600; letter-spacing: -0.01em;
+}
+:root[data-skin^='cozy'] .page-head h1 { font-size: clamp(30px, 3.6vw, 40px); }
+:root[data-skin^='cozy'] .card-h h2, :root[data-skin^='cozy'] .card-h h3 { font-size: 20px; }
+
+/* Barra de arriba + cenefa bordada */
+:root[data-skin^='cozy'] .topbar { background: color-mix(in srgb, var(--bg) 90%, transparent); }
+:root[data-skin^='cozy'] .topbar::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -16px; height: 16px; pointer-events: none;
+  background: var(--deco-border) repeat-x center / auto 15px;
+}
+:root[data-skin^='cozy'] .main { padding-top: 30px; }
+
+/* Título con guirnalda bordada debajo */
+:root[data-skin^='cozy'] .page-head { padding-bottom: 54px; background: url('./skins/garland.svg') no-repeat left bottom / auto 46px; }
+:root[data-skin^='cozy'] .page-head .kicker { font-weight: 700; color: var(--accent); }
+:root[data-skin^='cozy'] .main::after {
+  content: ''; display: block; height: 86px; margin-top: 20px; background: url('./skins/moonstars.svg') no-repeat center / auto 76px;
+}
+
+/* Tarjetas: retales de tela con pespunte */
+:root[data-skin^='cozy'] .card, :root[data-skin^='cozy'] .client-card, :root[data-skin^='cozy'] .plan-card {
+  background-image: var(--aida), var(--noise); background-size: 5px 5px, 180px 180px;
+  outline: 2px dashed var(--stitch); outline-offset: -9px;
+  box-shadow: 0 1px 0 rgba(60, 40, 20, 0.08), 0 10px 22px rgba(60, 40, 20, 0.1);
+}
+:root[data-skin='cozy-brown'] .card, :root[data-skin='cozy-brown'] .client-card { box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25), 0 14px 30px rgba(0, 0, 0, 0.3); }
+:root[data-skin^='cozy'] .card { padding: 24px; }
+:root[data-skin^='cozy'] .stat {
+  background-image: var(--aida), var(--noise) !important; background-size: 5px 5px, 180px 180px !important;
+  outline: 2px dashed color-mix(in srgb, var(--c) 55%, transparent); outline-offset: -8px;
+  box-shadow: 0 1px 0 rgba(60, 40, 20, 0.08), 0 10px 22px rgba(60, 40, 20, 0.1);
+}
+:root[data-skin^='cozy'] .stat .go { background: color-mix(in srgb, var(--c) 18%, var(--surface)); }
+:root[data-skin^='cozy'] .group { outline: 2px dashed color-mix(in srgb, var(--ink) 18%, transparent); outline-offset: -6px; padding: 14px 16px 8px; background-image: var(--aida); background-size: 5px 5px; }
+:root[data-skin^='cozy'] .trow.tinted { outline: 1.5px dashed color-mix(in srgb, var(--ink) 20%, transparent); outline-offset: -5px; background-image: var(--aida); background-size: 5px 5px; }
+:root[data-skin^='cozy'] .trow { border-top-style: dashed; }
+
+/* Botones de fieltro con pespunte */
+:root[data-skin^='cozy'] .btn, :root[data-skin^='cozy'] .icon-btn, :root[data-skin^='cozy'] .chip-btn {
+  background-color: var(--surface-2); outline: 1.5px dashed var(--stitch); outline-offset: -4px; font-weight: 700;
+}
+:root[data-skin^='cozy'] .btn.primary, :root[data-skin^='cozy'] .hub-done {
+  background-color: var(--accent); color: var(--accent-ink); outline: 1.5px dashed color-mix(in srgb, var(--accent-ink) 75%, transparent); outline-offset: -4px;
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--accent) 60%, #000), 0 6px 14px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+:root[data-skin^='cozy'] .btn.ghost { background: transparent; outline: 0; }
+:root[data-skin^='cozy'] .btn:focus-visible, :root[data-skin^='cozy'] .icon-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+:root[data-skin^='cozy'] .seg { background: var(--surface-2); outline: 1.5px dashed var(--stitch); outline-offset: -3px; }
+:root[data-skin^='cozy'] .seg button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); box-shadow: 0 2px 0 color-mix(in srgb, var(--accent) 60%, #000); }
+:root[data-skin^='cozy'] .chip-btn[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
+:root[data-skin^='cozy'] .chip { border-radius: 8px; outline: 1px dashed color-mix(in srgb, var(--ink) 30%, transparent); outline-offset: -3px; padding: 4px 11px; }
+:root[data-skin^='cozy'] .input, :root[data-skin^='cozy'] .select, :root[data-skin^='cozy'] .textarea {
+  background-color: color-mix(in srgb, var(--surface) 80%, #fff 6%); border: 1.5px dashed var(--line-2);
+}
+:root[data-skin='cozy-brown'] .input, :root[data-skin='cozy-brown'] .select, :root[data-skin='cozy-brown'] .textarea { background-color: #33281f; }
+
+/* Círculos de estado en colores de hilo */
+:root[data-skin^='cozy'] .rb.st { border-style: dashed; }
+:root[data-skin^='cozy'] .rb.st[data-l='terminado'] { background: #6f8f4a; border-color: #6f8f4a; }
+:root[data-skin^='cozy'] .rb.st[data-l='programado'] { background: #e2762c; border-color: #e2762c; }
+:root[data-skin^='cozy'] .rb.st[data-l='subido'] { background: #6d8c99; border-color: #6d8c99; }
+
+/* Barra de abajo: un parche de fieltro cosido */
+:root[data-skin^='cozy'] .gnav {
+  background-color: color-mix(in srgb, var(--surface) 94%, transparent); background-image: var(--aida); background-size: 5px 5px;
+  outline: 2px dashed var(--stitch); outline-offset: -6px; backdrop-filter: blur(10px);
+  box-shadow: 0 3px 0 rgba(60, 40, 20, 0.12), 0 14px 30px rgba(60, 40, 20, 0.22);
+}
+:root[data-skin='cozy-brown'] .gnav { box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3), 0 14px 30px rgba(0, 0, 0, 0.45); }
+:root[data-skin^='cozy'] .gn-ind { background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: none; }
+:root[data-skin^='cozy'] .gn-i { color: var(--muted); }
+:root[data-skin^='cozy'] .gn-i.on { color: var(--ink); }
+
+/* Hojas, menús y avisos */
+:root[data-skin^='cozy'] .sheet, :root[data-skin^='cozy'] .sheet-h, :root[data-skin^='cozy'] .sheet-f, :root[data-skin^='cozy'] .am-sheet {
+  background-color: var(--bg); background-image: var(--aida), var(--noise); background-size: 5px 5px, 180px 180px;
+}
+:root[data-skin^='cozy'] .sheet { outline: 2px dashed var(--stitch); outline-offset: -9px; }
+:root[data-skin^='cozy'] .sheet-h { background-image: var(--aida), var(--noise), url('./skins/moonstars.svg'); background-size: 5px 5px, 180px 180px, auto 44px; background-repeat: repeat, repeat, no-repeat; background-position: 0 0, 0 0, right 62px top 12px; }
+:root[data-skin^='cozy'] .toast { background: #3a2a1e; color: #f7efe0; outline: 1.5px dashed rgba(247, 239, 224, 0.6); outline-offset: -5px; }
+:root[data-skin='cozy-brown'] .toast { background: #f4e7d0; color: #3a2a1e; outline-color: rgba(58, 42, 30, 0.5); }
+:root[data-skin^='cozy'] .callout, :root[data-skin^='cozy'] .gd-late { outline: 1.5px dashed color-mix(in srgb, var(--warn) 50%, transparent); outline-offset: -5px; }
+:root[data-skin^='cozy'] .empty::before { content: ''; display: block; width: 34px; height: 30px; margin: 0 auto 6px; background: url('./skins/ghost.svg') no-repeat center / contain; }
+:root[data-skin^='cozy'] .avatar { outline: 1.5px dashed color-mix(in srgb, var(--ink) 30%, transparent); outline-offset: -3px; }
+
+/* =====================================================================
+   POET (común a marrón y azul): papel antiguo, tinta, collage
+   ===================================================================== */
+:root[data-skin^='poet'] {
+  --display: 'IM Fell English', 'EB Garamond', Georgia, serif;
+  --sans: 'EB Garamond', Georgia, 'Times New Roman', serif;
+  --serif: 'IM Fell English', Georgia, serif;
+  --script: 'Pinyon Script', 'IM Fell English', cursive;
+  --r-lg: 6px; --r-md: 5px; --r-sm: 4px;
+}
+:root[data-skin='poet-brown'] {
+  --bg: #e6d8bd; --surface: #f3e8d1; --surface-2: #e8d9ba; --ink: #3b2418; --ink-2: #5a3b2a; --muted: #85664f;
+  --line: #d6c19c; --line-2: #c3a87f;
+  --ok: #56653a; --ok-bg: #dfe0c4; --warn: #8a4a1e; --warn-bg: #efd9bb; --bad: #7a1f2b; --bad-bg: #ecd0c8;
+  --sw-mint: #dcdcc1; --sw-pink: #ead1cb; --sw-butter: #efdfb5; --sw-lilac: #e0d0d8; --sw-peach: #ecd3bb; --sw-sky: #d9d8cf; --sw-pistachio: #e0dfbf; --sw-sand: #e6d8bf;
+  --dot-mint: #56653a; --dot-pink: #7a1f2b; --dot-butter: #9a6f1e; --dot-lilac: #6e3f5e; --dot-peach: #9a4a24; --dot-sky: #4a5a66; --dot-pistachio: #6b7130; --dot-sand: #7d6347;
+  --accent: #6b1f2e; --accent-2: #4d1420; --accent-ink: #f3e3c3; --gold: #a8834a;
+  --tape: rgba(107, 31, 46, 0.78);
+  --deco-a: url('./skins/butterfly-brown.svg'); --deco-b: url('./skins/sprig-brown.svg'); --flourish: url('./skins/flourish-brown.svg');
+}
+:root[data-skin='poet-blue'] {
+  --bg: #c9d6e4; --surface: #f3f0e9; --surface-2: #dfe5ec; --ink: #1e2f4b; --ink-2: #33486a; --muted: #6a7b93;
+  --line: #c9d2dc; --line-2: #b0bdcc;
+  --ok: #3e6c67; --ok-bg: #d5e3df; --warn: #8a6a2a; --warn-bg: #ece3cc; --bad: #8a2f3a; --bad-bg: #ecd6d8;
+  --sw-mint: #d4e2df; --sw-pink: #e4dbe2; --sw-butter: #ebe4cf; --sw-lilac: #dad9ea; --sw-peach: #e7ddd2; --sw-sky: #d0deec; --sw-pistachio: #dbe2d0; --sw-sand: #e4e1d9;
+  --dot-mint: #3e6c67; --dot-pink: #8a4a6a; --dot-butter: #9a7a2a; --dot-lilac: #4f4f98; --dot-peach: #9a5a3a; --dot-sky: #2a4f8a; --dot-pistachio: #557035; --dot-sand: #6f6a5a;
+  --accent: #2a4a7f; --accent-2: #1d365f; --accent-ink: #f4efe4; --gold: #8fa8cc;
+  --tape: rgba(143, 176, 216, 0.75);
+  --deco-a: url('./skins/butterfly-blue.svg'); --deco-b: url('./skins/sprig-blue.svg'); --flourish: url('./skins/flourish-blue.svg');
+}
+
+/* Fondo: papel envejecido con manchas, viñeta y adornos */
+:root[data-skin='poet-brown'] body, :root[data-skin='poet-brown'] .hub {
+  background-color: var(--bg);
+  background-image: var(--deco-a), var(--deco-b), radial-gradient(ellipse at center, transparent 55%, rgba(110, 60, 25, 0.28) 100%), var(--blotch), var(--noise);
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat;
+  background-position: right -14px top 52%, left -8px bottom 20px, center, 0 0, 0 0;
+  background-size: 84px auto, 110px auto, cover, 420px, 180px;
+  background-attachment: fixed, fixed, fixed, scroll, scroll;
+}
+:root[data-skin='poet-blue'] body, :root[data-skin='poet-blue'] .hub {
+  background-color: var(--bg);
+  background-image: var(--deco-a), var(--deco-b),
+    radial-gradient(ellipse 60% 40% at 15% 10%, rgba(255, 255, 255, 0.55), transparent 70%),
+    radial-gradient(ellipse 50% 35% at 85% 55%, rgba(255, 255, 255, 0.55), transparent 70%),
+    radial-gradient(ellipse at center, transparent 55%, rgba(30, 50, 90, 0.2) 100%),
+    url('./skins/toile-blue.svg'), var(--noise);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat, repeat;
+  background-position: right -14px top 52%, left -8px bottom 20px, 0 0, 0 0, center, 0 0, 0 0;
+  background-size: 84px auto, 110px auto, cover, cover, cover, 240px, 180px;
+  background-attachment: fixed, fixed, fixed, fixed, fixed, scroll, scroll;
+}
+
+/* Tipografía: imprenta antigua + Garamond, caligrafía en los detalles */
+:root[data-skin^='poet'] body { font-size: 16px; font-size-adjust: 0.47; }
+:root[data-skin^='poet'] .page-head h1, :root[data-skin^='poet'] .card-h h2, :root[data-skin^='poet'] .card-h h3, :root[data-skin^='poet'] .section-t,
+:root[data-skin^='poet'] .sheet-h h2, :root[data-skin^='poet'] .client-card h3, :root[data-skin^='poet'] .client-head h1, :root[data-skin^='poet'] details.sect > summary h2,
+:root[data-skin^='poet'] .cal-tools h2, :root[data-skin^='poet'] .plan-card b, :root[data-skin^='poet'] .hub-h,
+:root[data-skin^='poet'] .stat .n, :root[data-skin^='poet'] .client-card .nums b, :root[data-skin^='poet'] .wordmark, :root[data-skin^='poet'] .stats .stat b {
+  font-family: var(--display); font-weight: 400; letter-spacing: 0;
+}
+:root[data-skin^='poet'] .page-head h1 { font-size: clamp(32px, 4vw, 44px); line-height: 1.05; }
+:root[data-skin^='poet'] .card-h h2, :root[data-skin^='poet'] .card-h h3 { font-size: 22px; font-style: italic; }
+:root[data-skin^='poet'] .page-head .kicker, :root[data-skin^='poet'] .hub-k { font-family: var(--script); font-size: 24px; text-transform: none; letter-spacing: 0; color: var(--accent); margin-bottom: 2px; font-size-adjust: none; }
+:root[data-skin^='poet'] .trow .title, :root[data-skin^='poet'] .btn, :root[data-skin^='poet'] .seg button, :root[data-skin^='poet'] .group-h b { font-weight: 600; }
+:root[data-skin^='poet'] .label { font-variant: small-caps; letter-spacing: 0.06em; text-transform: lowercase; font-size: 14px; }
+
+/* Barra de arriba y título con floritura */
+:root[data-skin^='poet'] .topbar { background: color-mix(in srgb, var(--bg) 88%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--ink) 18%, transparent); box-shadow: 0 3px 0 -2px color-mix(in srgb, var(--ink) 12%, transparent); }
+:root[data-skin^='poet'] .page-head { padding-bottom: 38px; background: var(--flourish) no-repeat left bottom / 220px auto; }
+:root[data-skin^='poet'] .main::after {
+  content: 'fin'; display: block; margin-top: 26px; padding-top: 40px; text-align: center; font-family: var(--script); font-size: 30px; color: var(--accent);
+  background: var(--flourish) no-repeat center top / 200px auto;
+}
+
+/* Tarjetas: hojas de papel recortadas, con bordes tostados y una cinta */
+:root[data-skin^='poet'] .card, :root[data-skin^='poet'] .client-card, :root[data-skin^='poet'] .plan-card {
+  background-image: var(--blotch), var(--noise); background-size: 420px, 180px;
+  box-shadow: 0 1px 1px rgba(60, 30, 10, 0.14), 0 10px 24px rgba(60, 30, 10, 0.16), inset 0 0 38px rgba(140, 90, 40, 0.16);
+  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+}
+:root[data-skin='poet-blue'] .card, :root[data-skin='poet-blue'] .client-card { box-shadow: 0 1px 1px rgba(20, 35, 70, 0.14), 0 10px 24px rgba(20, 35, 70, 0.14), inset 0 0 34px rgba(90, 110, 150, 0.12); }
+:root[data-skin^='poet'] .card > .card-h:first-child { position: relative; }
+:root[data-skin^='poet'] .card > .card-h:first-child::before {
+  content: ''; position: absolute; left: 50%; top: -32px; width: 86px; height: 20px; transform: translateX(-50%) rotate(-3deg);
+  background: var(--tape); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15); pointer-events: none;
+  -webkit-mask: linear-gradient(90deg, transparent 0 2px, #000 2px calc(100% - 2px), transparent 0); mask: linear-gradient(90deg, transparent 0 2px, #000 2px calc(100% - 2px), transparent 0);
+}
+:root[data-skin^='poet'] .card:nth-of-type(even) > .card-h:first-child::before { transform: translateX(-50%) rotate(2.5deg); left: 30%; }
+:root[data-skin^='poet'] .stat {
+  background-image: var(--blotch), var(--noise) !important; background-size: 420px, 180px !important;
+  box-shadow: inset 0 -3px 0 var(--c), 0 1px 1px rgba(60, 30, 10, 0.12), 0 8px 18px rgba(60, 30, 10, 0.14), inset 0 0 30px rgba(140, 90, 40, 0.14);
+  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+}
+:root[data-skin^='poet'] .stat .n { font-size: clamp(40px, 5.4vw, 56px); }
+:root[data-skin^='poet'] .stat .n, :root[data-skin^='poet'] .client-card .nums b, :root[data-skin^='poet'] .stats .stat b, :root[data-skin^='poet'] .tile .ph .dd, :root[data-skin^='poet'] .tl-time {
+  font-family: 'EB Garamond', Georgia, serif; font-weight: 500; font-variant-numeric: lining-nums; font-size-adjust: none;
+}
+:root[data-skin^='poet'] .stat .go { background: transparent; border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); }
+:root[data-skin^='poet'] .group, :root[data-skin^='poet'] .trow.tinted { background-image: var(--noise); background-size: 180px; border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); box-shadow: 0 2px 6px rgba(40, 20, 10, 0.08); }
+:root[data-skin^='poet'] .trow { border-top-color: color-mix(in srgb, var(--ink) 16%, transparent); }
+
+/* Botones: papel con filete y uno principal de terciopelo / tinta */
+:root[data-skin^='poet'] .btn, :root[data-skin^='poet'] .icon-btn, :root[data-skin^='poet'] .chip-btn {
+  background-color: color-mix(in srgb, var(--surface) 70%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent) !important; border-radius: 4px;
+}
+:root[data-skin^='poet'] .icon-btn { border-radius: 50%; }
+:root[data-skin^='poet'] .btn.primary, :root[data-skin^='poet'] .hub-done {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent) 45%, var(--accent-2));
+  color: var(--accent-ink); border: 1px solid var(--accent-2) !important;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold) 55%, transparent), 0 2px 6px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+:root[data-skin^='poet'] .btn.ghost { background: transparent; border-color: transparent !important; }
+:root[data-skin^='poet'] .seg { background: color-mix(in srgb, var(--surface) 60%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent); border-radius: 6px; }
+:root[data-skin^='poet'] .seg button { border-radius: 4px; }
+:root[data-skin^='poet'] .seg button[aria-pressed='true'], :root[data-skin^='poet'] .chip-btn[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
+:root[data-skin^='poet'] .chip { border-radius: 3px; border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); font-weight: 600; }
+:root[data-skin^='poet'] .input, :root[data-skin^='poet'] .select, :root[data-skin^='poet'] .textarea {
+  background-color: color-mix(in srgb, #fff 35%, var(--surface)); border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); border-radius: 4px;
+}
+:root[data-skin^='poet'] .rb.st[data-l='terminado'] { background: #56653a; border-color: #56653a; }
+:root[data-skin^='poet'] .rb.st[data-l='programado'] { background: #a8742a; border-color: #a8742a; }
+:root[data-skin='poet-brown'] .rb.st[data-l='subido'] { background: #6b1f2e; border-color: #6b1f2e; }
+:root[data-skin='poet-blue'] .rb.st[data-l='subido'] { background: #2a4a7f; border-color: #2a4a7f; }
+
+/* Barra de abajo: una cartela con filete dorado */
+:root[data-skin^='poet'] .gnav {
+  border-radius: 10px; background-color: color-mix(in srgb, var(--surface) 92%, transparent); background-image: var(--noise);
+  box-shadow: inset 0 0 0 1px var(--gold), inset 0 0 0 4px color-mix(in srgb, var(--surface) 90%, transparent), inset 0 0 0 5px color-mix(in srgb, var(--gold) 60%, transparent), 0 12px 28px rgba(40, 20, 10, 0.25);
+}
+:root[data-skin^='poet'] .gn-ind { border-radius: 6px; background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: none; }
+:root[data-skin^='poet'] .gn-i { border-radius: 6px; color: var(--muted); }
+:root[data-skin^='poet'] .gn-i.on { color: var(--accent); }
+
+/* Hojas, menús y avisos */
+:root[data-skin^='poet'] .sheet, :root[data-skin^='poet'] .sheet-h, :root[data-skin^='poet'] .sheet-f, :root[data-skin^='poet'] .am-sheet {
+  background-color: var(--surface); background-image: var(--blotch), var(--noise); background-size: 420px, 180px;
+}
+:root[data-skin^='poet'] .sheet { border-radius: 8px; box-shadow: 0 30px 80px rgba(30, 15, 5, 0.45), inset 0 0 0 1px var(--gold), inset 0 0 50px rgba(140, 90, 40, 0.14); }
+:root[data-skin^='poet'] .sheet-h { border-bottom: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+:root[data-skin^='poet'] .toast { background: var(--accent); color: var(--accent-ink); border-radius: 4px; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold) 50%, transparent), 0 10px 26px rgba(0, 0, 0, 0.25); }
+:root[data-skin^='poet'] .empty::before { content: '❦'; display: block; font-family: var(--display); font-size: 22px; color: var(--accent); margin-bottom: 2px; }
+:root[data-skin^='poet'] .avatar { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 35%, transparent); }
+
+/* =====================================================================
+   Banano y su bocadillo
+   ===================================================================== */
+:root[data-skin^='cozy'] .banano-say, :root[data-skin^='cozy'] .bn-say { outline: 1.5px dashed var(--stitch); outline-offset: -5px; }
+:root[data-skin^='poet'] .banano-say, :root[data-skin^='poet'] .bn-say { font-family: var(--display); }
+
+/* =====================================================================
+   Selector de temas en Ajustes (se ve igual con cualquier tema)
+   ===================================================================== */
+.skin-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.skin-pick { display: grid; gap: 4px; text-align: left; padding: 10px; border-radius: 16px; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); cursor: pointer; }
+.skin-pick[aria-pressed='true'] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.skin-pick b { font-size: 13.5px; line-height: 1.2; }
+.skin-pick small { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.sp-sw { height: 64px; border-radius: 10px; margin-bottom: 4px; background-repeat: no-repeat; }
+.sp-cozy-cream .sp-sw {
+  background: url('./skins/pumpkin.svg') no-repeat 14px center / auto 40px, url('./skins/moon.svg') no-repeat right 18px top 8px / auto 26px, url('./skins/border.svg') repeat-x center bottom 4px / auto 8px,
+    radial-gradient(circle, rgba(120, 90, 50, 0.22) 0.75px, transparent 1.2px) 0 0 / 5px 5px, #efe5d2;
+  outline: 1.5px dashed rgba(58, 42, 30, 0.3); outline-offset: -5px;
+}
+.sp-cozy-brown .sp-sw {
+  background: url('./skins/pumpkin.svg') no-repeat 14px center / auto 40px, url('./skins/ghost.svg') no-repeat right 18px center / auto 34px, url('./skins/border-warm.svg') repeat-x center bottom 4px / auto 8px,
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.2) 0 1px, rgba(255, 255, 255, 0.04) 1px 3px), #3a2e26;
+  outline: 1.5px dashed rgba(244, 231, 208, 0.35); outline-offset: -5px;
+}
+.sp-poet-brown .sp-sw {
+  background: url('./skins/butterfly-brown.svg') no-repeat right 12px center / auto 42px, url('./skins/flourish-brown.svg') no-repeat 12px center / 96px auto,
+    radial-gradient(ellipse at center, transparent 45%, rgba(110, 60, 25, 0.35) 100%), linear-gradient(135deg, #f1e4c8, #dcc7a0);
+  box-shadow: inset 0 0 0 1px #a8834a;
+}
+.sp-poet-blue .sp-sw {
+  background: url('./skins/butterfly-blue.svg') no-repeat right 12px center / auto 42px, url('./skins/flourish-blue.svg') no-repeat 12px center / 96px auto,
+    url('./skins/toile-blue.svg') 0 0 / 120px, linear-gradient(135deg, #eef1f4, #cfd9e4);
+  box-shadow: inset 0 0 0 1px #8fa8cc;
+}
+
+/* =====================================================================
+   Iconos de las apps (botones de acceso y menú)
+   ===================================================================== */
+:root[data-skin^='cozy'] .app-ic {
+  background: radial-gradient(circle, rgba(0, 0, 0, 0.16) 0.75px, transparent 1.2px) 0 0 / 5px 5px, color-mix(in srgb, var(--c2) 58%, #8a6a45);
+  outline: 1.6px dashed rgba(255, 248, 236, 0.8); outline-offset: -5px;
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--c2) 50%, #2b1d12), 0 8px 16px rgba(60, 40, 20, 0.18);
+}
+:root[data-skin^='cozy'] .app-ic svg { color: #fff8ec; stroke: currentColor; }
+:root[data-skin^='poet'] .app-ic {
+  background: var(--noise), var(--surface); color: color-mix(in srgb, var(--c2) 45%, var(--ink));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c2) 40%, var(--ink)), inset 0 0 0 4px var(--surface), inset 0 0 0 5px color-mix(in srgb, var(--c2) 35%, var(--gold)), 0 6px 14px rgba(40, 20, 10, 0.16);
+}
+:root[data-skin='poet-blue'] .app-ic { color: color-mix(in srgb, var(--c2) 25%, var(--ink)); }
+:root[data-skin^='poet'] .app-ic svg { color: inherit; stroke: currentColor; stroke-width: 1.6; }
+:root[data-skin^='poet'] .hub-tile b, :root[data-skin^='poet'] .am-item b { font-weight: 600; }
+
+/* =====================================================================
+   SIETE NODOS: mar pintado al óleo, gasa azul, luz dorada y la letra de Siete Nodos
+   ===================================================================== */
+:root[data-skin='siete-nodos'] {
+  --display: 'Cormorant Garamond', Georgia, serif;
+  --sans: 'Jost', system-ui, -apple-system, sans-serif;
+  --serif: 'Cormorant Garamond', Georgia, serif;
+  --script: 'Mrs Saint Delafield', 'Cormorant Garamond', cursive;
+  --bg: #f4f1e8; --surface: #f8f5ec; --surface-2: #e9ecf3; --ink: #1c2f5c; --ink-2: #33477a; --muted: #6b7898;
+  --line: #d6dbe7; --line-2: #bcc5d9;
+  --ok: #2f6f6a; --ok-bg: #d6e6e3; --warn: #a8742a; --warn-bg: #f4e6c8; --bad: #9a3443; --bad-bg: #f1d9dc;
+  --sw-mint: #dbe7e6; --sw-pink: #ecdfe6; --sw-butter: #f3e7c6; --sw-lilac: #e0e0f1; --sw-peach: #efe1d4; --sw-sky: #d8e3f2; --sw-pistachio: #e1e8d6; --sw-sand: #ebe6da;
+  --dot-mint: #2f7f78; --dot-pink: #a25478; --dot-butter: #c3922a; --dot-lilac: #5b5bb0; --dot-peach: #c06a3e; --dot-sky: #2b5bb0; --dot-pistachio: #5f8a34; --dot-sand: #8a7a5a;
+  --accent: #2b4a9a; --accent-2: #1b3274; --accent-ink: #fbf6e6; --gold: #d9b25a;
+  --r-lg: 24px; --r-md: 18px; --r-sm: 14px;
+  --sea: url('./skins/sietenodos-mar-movil.jpg');
+}
+@media (min-aspect-ratio: 1/1) { :root[data-skin='siete-nodos'] { --sea: url('./skins/sietenodos-mar.jpg'); } }
+
+:root[data-skin='siete-nodos'] body, :root[data-skin='siete-nodos'] .hub {
+  background: #1c3270 var(--sea) center / cover no-repeat fixed;
+}
+:root[data-skin='siete-nodos'] .hub { background-attachment: scroll; }
+
+/* Letra: títulos en Cormorant, el saludo con la letra de la firma */
+:root[data-skin='siete-nodos'] .card-h h2, :root[data-skin='siete-nodos'] .card-h h3, :root[data-skin='siete-nodos'] .section-t,
+:root[data-skin='siete-nodos'] .sheet-h h2, :root[data-skin='siete-nodos'] .client-card h3, :root[data-skin='siete-nodos'] .client-head h1,
+:root[data-skin='siete-nodos'] details.sect > summary h2, :root[data-skin='siete-nodos'] .cal-tools h2, :root[data-skin='siete-nodos'] .plan-card b,
+:root[data-skin='siete-nodos'] .stat .n, :root[data-skin='siete-nodos'] .client-card .nums b, :root[data-skin='siete-nodos'] .st-tile b,
+:root[data-skin='siete-nodos'] .td-hero h3, :root[data-skin='siete-nodos'] .st-sub-h h1, :root[data-skin='siete-nodos'] .st-prof-t b {
+  font-family: var(--display); font-weight: 600; letter-spacing: 0;
+}
+:root[data-skin='siete-nodos'] .card-h h2, :root[data-skin='siete-nodos'] .card-h h3 { font-size: 24px; font-style: italic; }
+:root[data-skin='siete-nodos'] .stat .n { font-size: clamp(44px, 6vw, 60px); font-variant-numeric: lining-nums; }
+:root[data-skin='siete-nodos'] .page-head h1, :root[data-skin='siete-nodos'] .hub-h {
+  font-family: var(--script); font-weight: 400; letter-spacing: 0; font-size: clamp(50px, 7vw, 74px); line-height: 1.1;
+  color: #fbf6e6; text-shadow: 0 2px 18px rgba(10, 20, 60, 0.55); padding: 6px 0 0;
+}
+:root[data-skin='siete-nodos'] .page-head .kicker, :root[data-skin='siete-nodos'] .hub-k, :root[data-skin='siete-nodos'] .hub-s {
+  color: #f6dfa2; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; font-size: 12px; text-shadow: 0 1px 8px rgba(10, 20, 60, 0.6);
+}
+:root[data-skin='siete-nodos'] .page-head { padding-bottom: 6px; }
+:root[data-skin='siete-nodos'] .main::after { content: ''; display: block; height: 70px; margin-top: 24px; background: url('./skins/sietenodos-logo.png') no-repeat center / auto 48px; opacity: 0.85; }
+:root[data-skin='siete-nodos'] .hub-tile b { color: #fbf6e6; text-shadow: 0 1px 8px rgba(10, 20, 60, 0.7); }
+
+/* Barra de arriba: azul noche con la firma de Siete Nodos */
+:root[data-skin='siete-nodos'] .topbar { background: rgba(20, 36, 84, 0.55); border-bottom: 1px solid rgba(217, 178, 90, 0.35); }
+:root[data-skin='siete-nodos'] .wordmark { color: transparent !important; position: relative; }
+:root[data-skin='siete-nodos'] .wordmark > * { visibility: hidden; }
+:root[data-skin='siete-nodos'] .wordmark::after { content: ''; position: absolute; left: 0; top: 50%; width: 132px; height: 34px; transform: translateY(-50%); background: url('./skins/sietenodos-logo.png') no-repeat left center / contain; }
+:root[data-skin='siete-nodos'] .hub .wordmark::after { width: 150px; height: 38px; }
+
+/* Tarjetas: papel claro sobre el cuadro, con un filete dorado */
+:root[data-skin='siete-nodos'] .card, :root[data-skin='siete-nodos'] .client-card, :root[data-skin='siete-nodos'] .plan-card, :root[data-skin='siete-nodos'] .st-prof, :root[data-skin='siete-nodos'] .stat {
+  background-color: rgba(248, 245, 236, 0.9) !important; backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  box-shadow: inset 0 0 0 1px rgba(217, 178, 90, 0.45), 0 14px 34px rgba(10, 20, 60, 0.28);
+}
+:root[data-skin='siete-nodos'] .stat { box-shadow: inset 0 -3px 0 var(--c), inset 0 0 0 1px rgba(217, 178, 90, 0.45), 0 14px 34px rgba(10, 20, 60, 0.28); }
+:root[data-skin='siete-nodos'] .st-tile { background: linear-gradient(160deg, color-mix(in srgb, var(--c) 30%, #f8f5ec), rgba(248, 245, 236, 0.92) 70%); box-shadow: inset 0 0 0 1px rgba(217, 178, 90, 0.4), 0 12px 28px rgba(10, 20, 60, 0.25); }
+
+/* Botones */
+:root[data-skin='siete-nodos'] .btn, :root[data-skin='siete-nodos'] .icon-btn, :root[data-skin='siete-nodos'] .chip-btn { background-color: rgba(248, 245, 236, 0.92); box-shadow: inset 0 0 0 1px rgba(28, 47, 92, 0.22); }
+:root[data-skin='siete-nodos'] .card .btn, :root[data-skin='siete-nodos'] .sheet .btn { background-color: var(--surface-2); box-shadow: none; }
+:root[data-skin='siete-nodos'] .btn.primary, :root[data-skin='siete-nodos'] .card .btn.primary, :root[data-skin='siete-nodos'] .sheet .btn.primary, :root[data-skin='siete-nodos'] .hub-done {
+  background: linear-gradient(180deg, #3a5cb2, var(--accent) 50%, var(--accent-2)); color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1.5px rgba(217, 178, 90, 0.75), 0 6px 16px rgba(27, 50, 116, 0.35);
+}
+:root[data-skin='siete-nodos'] .btn.ghost { background: transparent; box-shadow: none; }
+:root[data-skin='siete-nodos'] .page-head .btn:not(.primary) { background: rgba(248, 245, 236, 0.85); }
+:root[data-skin='siete-nodos'] .seg { background: var(--surface-2); }
+:root[data-skin='siete-nodos'] .seg button[aria-pressed='true'], :root[data-skin='siete-nodos'] .chip-btn[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
+:root[data-skin='siete-nodos'] .rb.st[data-l='terminado'] { background: #2f7f78; border-color: #2f7f78; }
+:root[data-skin='siete-nodos'] .rb.st[data-l='programado'] { background: #c3922a; border-color: #c3922a; }
+:root[data-skin='siete-nodos'] .rb.st[data-l='subido'] { background: #2b5bb0; border-color: #2b5bb0; }
+
+/* Barra de abajo: cristal azul noche con filete dorado */
+:root[data-skin='siete-nodos'] .gnav {
+  background: rgba(22, 38, 88, 0.62); backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: inset 0 0 0 1px rgba(217, 178, 90, 0.55), 0 14px 34px rgba(5, 12, 40, 0.45);
+}
+:root[data-skin='siete-nodos'] .gn-ind { background: rgba(246, 223, 162, 0.22); box-shadow: inset 0 0 0 1px rgba(246, 223, 162, 0.35); }
+:root[data-skin='siete-nodos'] .gn-i { color: rgba(240, 236, 226, 0.72); }
+:root[data-skin='siete-nodos'] .gn-i.on { color: #f6dfa2; }
+
+/* Hojas y avisos */
+:root[data-skin='siete-nodos'] .sheet, :root[data-skin='siete-nodos'] .sheet-h, :root[data-skin='siete-nodos'] .sheet-f, :root[data-skin='siete-nodos'] .am-sheet { background-color: #f6f3ea; }
+:root[data-skin='siete-nodos'] .sheet { box-shadow: 0 30px 80px rgba(5, 12, 40, 0.5), inset 0 0 0 1px rgba(217, 178, 90, 0.5); }
+:root[data-skin='siete-nodos'] .scrim { background: rgba(14, 26, 66, 0.45); }
+:root[data-skin='siete-nodos'] .toast { background: var(--accent-2); color: var(--accent-ink); box-shadow: inset 0 0 0 1px rgba(217, 178, 90, 0.6), 0 10px 26px rgba(0, 0, 0, 0.3); }
+:root[data-skin='siete-nodos'] .empty { color: var(--muted); }
+
+/* Iconos de las apps: azulejos azules con filete dorado */
+:root[data-skin='siete-nodos'] .app-ic {
+  background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--c2) 45%, #6f8fd6), color-mix(in srgb, var(--c2) 35%, #1b3274));
+  box-shadow: inset 0 0 0 1.5px rgba(217, 178, 90, 0.7), 0 8px 18px rgba(5, 12, 40, 0.35);
+}
+:root[data-skin='siete-nodos'] .app-ic svg { color: #fbf6e6; stroke: currentColor; }
+
+/* Selector de temas */
+.sp-siete-nodos .sp-sw { background: url('./skins/sietenodos-logo.png') no-repeat center / auto 34px, url('./skins/sietenodos-mar.jpg') center / cover; box-shadow: inset 0 0 0 1px #d9b25a; }
+:root[data-skin='siete-nodos'] .st-sub-h h1 { color: #fbf6e6; font-family: var(--script); font-weight: 400; font-size: clamp(44px, 6vw, 60px); text-shadow: 0 2px 18px rgba(10, 20, 60, 0.55); }
+:root[data-skin='siete-nodos'] .st-sub-h p { color: #f6dfa2; text-shadow: 0 1px 8px rgba(10, 20, 60, 0.6); }
+:root[data-skin='siete-nodos'] .st-back { background: rgba(248, 245, 236, 0.9); }

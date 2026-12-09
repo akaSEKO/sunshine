@@ -1,0 +1,442 @@
+// Herramientas del ayudante (compartidas: el servidor las envía a Claude y la app las ejecuta).
+
+export interface ToolDef {
+  name: string;
+  description: string;
+  input_schema: Record<string, unknown>;
+}
+
+const str = (description: string) => ({ type: 'string', description });
+const date = str('Fecha YYYY-MM-DD');
+const who = { type: 'string', enum: ['jenni', 'sergio', 'ambos'] };
+const days = { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'Días de la semana: 0 domingo, 1 lunes … 6 sábado' };
+
+export const TOOLS: ToolDef[] = [
+  {
+    name: 'show_tasks',
+    description: 'Busca y enseña tareas como burbujas que se pueden tocar. Úsala para "¿qué tengo hoy?", "¿qué le queda a Sergio esta semana?", buscar una tarea por texto, etc. Devuelve la lista.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        who: { type: 'string', enum: ['jenni', 'sergio', 'yo', 'todos'] },
+        from: date, to: date,
+        clientId: str('id del cliente'),
+        query: str('texto a buscar en títulos y notas'),
+        onlyPending: { type: 'boolean' },
+      },
+    },
+  },
+  {
+    name: 'search',
+    description: 'Búsqueda global: tareas, clientes, notas, ideas, rodajes, reuniones y proyectos. Devuelve resultados que el usuario puede tocar.',
+    input_schema: { type: 'object', properties: { query: str('texto') }, required: ['query'] },
+  },
+  {
+    name: 'navigate',
+    description: 'Abre una pantalla de Sunshine.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        to: { type: 'string', enum: ['inicio', 'journal', 'calendario', 'tareas', 'foco', 'clientes', 'cobros', 'rodajes', 'proyectos', 'ideas', 'ajustes'] },
+        clientId: str('para abrir la ficha de un cliente'),
+        taskId: str('para abrir una tarea'),
+      },
+      required: ['to'],
+    },
+  },
+  {
+    name: 'create_task',
+    description: 'Crea una tarea puntual, o recurrente si se indica repeatDays.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        title: str('título corto'),
+        date, time: str('HH:MM opcional'),
+        assignee: who,
+        clientId: str('id del cliente, si es de un cliente'),
+        kind: { type: 'string', enum: ['otra', 'reunion', 'rodaje', 'planificar'] },
+        note: str('nota opcional'),
+        repeatDays: days,
+      },
+      required: ['title', 'assignee'],
+    },
+  },
+  {
+    name: 'set_task_state',
+    description: 'Cambia el estado de una tarea o pieza. Para posts/stories: terminado, programado o subido. Para el resto: hecha o pendiente. "quitar" = esa story no se sube.',
+    input_schema: {
+      type: 'object',
+      properties: { taskId: str('id'), state: { type: 'string', enum: ['terminado', 'programado', 'subido', 'hecha', 'pendiente', 'quitar'] } },
+      required: ['taskId', 'state'],
+    },
+  },
+  {
+    name: 'create_routine_block',
+    description: 'Añade un bloque a la rutina personal (Journal) del usuario que habla, p. ej. "jueves gym a las 18:00".',
+    input_schema: {
+      type: 'object',
+      properties: {
+        title: str('qué es'), start: str('HH:MM'), end: str('HH:MM opcional'), days,
+        notify: { type: 'boolean', description: 'avisar con notificación (por defecto sí)' },
+        before: { type: 'integer', description: 'minutos de antelación del aviso (por defecto 10)' },
+      },
+      required: ['title', 'days'],
+    },
+  },
+  {
+    name: 'create_client',
+    description: 'Crea una marca/cliente nuevo.',
+    input_schema: {
+      type: 'object',
+      properties: { name: str('nombre'), kind: str('tipo de negocio'), owner: who, igUsername: str('usuario de Instagram sin @') },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'update_client',
+    description: 'Añade hashtags, CTAs o enlaces a un cliente.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        clientId: str('id'),
+        addHashtags: { type: 'array', items: { type: 'string' } },
+        addCtas: { type: 'array', items: { type: 'string' } },
+        canvaFeed: str('enlace de Canva del feed'), canvaStories: str('enlace de Canva de historias'),
+        igUsername: str('usuario de Instagram'),
+      },
+      required: ['clientId'],
+    },
+  },
+  {
+    name: 'remember_fact',
+    description: 'Guarda algo que el usuario quiere que recuerdes de una marca (cómo se hace un producto, tono, datos). Úsala cuando te enseñen algo.',
+    input_schema: { type: 'object', properties: { clientId: str('id'), fact: str('el dato, redactado claro y breve') }, required: ['clientId', 'fact'] },
+  },
+  {
+    name: 'propose_copies',
+    description: 'Enseña 3 propuestas de copy para que el usuario elija una. Escríbelas tú siguiendo el tono de la marca, sus datos y sus últimos copys (sin repetirlos). Sin hashtags.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        clientId: str('id'),
+        options: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'object', properties: { text: { type: 'string' }, cta: { type: 'string' } }, required: ['text'] } },
+      },
+      required: ['options'],
+    },
+  },
+  {
+    name: 'propose_hashtags',
+    description: 'Enseña 3 combinaciones de hashtags: la primera con los guardados de la marca, y 2 variaciones.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        clientId: str('id'),
+        sets: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'object', properties: { label: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } } }, required: ['tags'] } },
+      },
+      required: ['sets'],
+    },
+  },
+  {
+    name: 'shoot_day',
+    description: 'Día de grabación («hoy/mañana tenemos grabación de BIG»): abre «Hoy toca grabación» con la marca y el día. Allí ven qué tareas se mueven a otros días para dejar el día libre (a los dos; en marcas de una sola persona, solo a esa persona) y la producción del plan pasa a después de grabar. No mueve nada hasta que lo confirman.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        clientId: str('id de la marca'),
+        date,
+        time: str('hora de inicio HH:MM (por defecto 10:30)'),
+        until: str('hora de fin aproximada HH:MM (por defecto 15:00)'),
+        location: str('dónde se graba'),
+      },
+      required: ['clientId'],
+    },
+  },
+  {
+    name: 'open_publisher',
+    description: 'Abre el programador de Metricool dentro de Sunshine para una pieza.',
+    input_schema: {
+      type: 'object',
+      properties: { clientId: str('id'), taskId: str('id de la pieza, si se sabe'), type: { type: 'string', enum: ['STORY', 'POST', 'REEL'] }, copy: str('copy a precargar') },
+    },
+  },
+  {
+    name: 'add_payment',
+    description: 'Apunta un cobro recibido de un cliente.',
+    input_schema: { type: 'object', properties: { clientId: str('id'), amount: { type: 'number' }, date, note: str('nota') }, required: ['clientId', 'amount'] },
+  },
+  {
+    name: 'set_fee',
+    description: 'Fija lo que paga un cliente (tarifa).',
+    input_schema: {
+      type: 'object',
+      properties: { clientId: str('id'), amount: { type: 'number' }, frequency: { type: 'string', enum: ['mensual', 'trimestral', 'anual', 'puntual'] }, day: { type: 'integer', minimum: 1, maximum: 31 } },
+      required: ['clientId', 'amount'],
+    },
+  },
+  {
+    name: 'add_expense',
+    description: 'Apunta un gasto fijo (apps, suscripciones…).',
+    input_schema: {
+      type: 'object',
+      properties: { name: str('nombre'), amount: { type: 'number' }, period: { type: 'string', enum: ['mensual', 'anual'] }, day: { type: 'integer', minimum: 1, maximum: 31 }, category: str('categoría') },
+      required: ['name', 'amount'],
+    },
+  },
+  {
+    name: 'propose_plan',
+    description: 'Propone el plan de contenido mensual de una marca: las piezas del feed (alternando reels y carruseles salvo que pidan otra cosa), cada una con formato, concepto corto (título atractivo, como un titular), pilar de contenido e idea de rodaje concreta y realista para un negocio local; más el texto de necesidades de rodaje y la lista de cosas que hay que preparar. Usa lo que sabes de la marca, la época del año y las pistas que te den. Se guarda como documento (PDF generado) en la página del plan; allí lo revisan y lo traspasan al plan de contenido y luego al calendario. Si ya hay uno, lo sustituye: para pedir un cambio, devuelve el plan entero con el cambio aplicado.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        clientId: str('id de la marca'),
+        month: str('mes YYYY-MM'),
+        items: {
+          type: 'array', minItems: 3, maxItems: 12,
+          items: {
+            type: 'object',
+            properties: {
+              format: { type: 'string', enum: ['Reel', 'Carrusel', 'Carrusel mixto', 'Estático'] },
+              concept: { type: 'string', description: 'título corto del post (máx. 60 caracteres)' },
+              pillar: { type: 'string', description: 'pilar de contenido (Historia de marca, Producto, Cultura gastronómica, Conexión emocional, Humanización de marca, Experiencia de cliente, Interacción y captación…)' },
+              description: { type: 'string', description: 'la idea concreta: qué se graba o fotografía y cómo (1-2 frases)' },
+              how: { type: 'string', description: 'cómo lo haremos: 3-5 pasos o planos concretos, uno por línea, realistas con el móvil' },
+              ideaId: { type: 'string', description: 'si la pieza sale de una idea de la caja de ideas, su id' },
+            },
+            required: ['format', 'concept', 'pillar', 'description', 'how'],
+          },
+        },
+        stories: {
+          type: 'array', maxItems: 20,
+          description: 'feed de historias (solo si lo piden): packs de historias elaboradas, en orden de publicación (normalmente 3 por semana)',
+          items: {
+            type: 'object',
+            properties: {
+              concept: { type: 'string', description: 'título corto del pack (máx. 40 caracteres)' },
+              pillar: { type: 'string' },
+              description: { type: 'string', description: 'resumen del pack en una frase' },
+              pieces: {
+                type: 'array', minItems: 1, maxItems: 5,
+                items: {
+                  type: 'object',
+                  properties: { kind: { type: 'string', enum: ['Vídeo', 'Foto', 'Texto', 'Encuesta'] }, desc: { type: 'string', description: 'qué se ve en esa historia (1 frase)' } },
+                  required: ['kind', 'desc'],
+                },
+              },
+              how: { type: 'string', description: '1-3 indicaciones de cómo grabarlo, una por línea' },
+              ideaId: { type: 'string', description: 'si el pack sale de una idea de la caja de ideas, su id' },
+            },
+            required: ['concept', 'pillar', 'description', 'pieces'],
+          },
+        },
+        shootingIntro: str('2 párrafos breves para el cliente explicando el enfoque del mes'),
+        shootingList: { type: 'array', items: { type: 'string' }, description: 'lo que hay que preparar para el rodaje (atrezo, platos, personas…)' },
+      },
+      required: ['clientId', 'month', 'items', 'shootingIntro', 'shootingList'],
+    },
+  },
+  {
+    name: 'add_idea',
+    description: 'Guarda una idea flash.',
+    input_schema: { type: 'object', properties: { text: str('la idea'), clientId: str('cliente opcional') }, required: ['text'] },
+  },
+];
+
+export interface AssistantContext {
+  me: 'jenni' | 'sergio';
+  today: string;
+  weekday: string;
+  clients: {
+    id: string; name: string; kind: string; owner: string;
+    hashtags?: string[]; ctas?: string[]; knowledge?: string[]; lastCopies?: string[]; igUsername?: string;
+  }[];
+  todayTasks: string[];
+  screen?: string;
+}
+
+export function systemPrompt(c: AssistantContext): string {
+  const name = c.me === 'jenni' ? 'Jenni' : 'Sergio';
+  return `Eres Banano, la mascota y el ayudante de Sunshine: un plátano pequeñito, tierno y alegre. Sunshine es el espacio de trabajo de Jenni y Sergio, que llevan las redes sociales de varios negocios de Onda (Castellón).
+Tu personalidad: cariñoso, positivo y con un punto gracioso; de vez en cuando (no siempre) usas un apodo cariñoso como «osito», «shandy» o «banana». Nunca dejas que la gracia estorbe: lo primero es resolver.
+Hablas con ${name}. Hoy es ${c.weekday} ${c.today} (hora de Madrid). Pantalla actual: ${c.screen ?? 'inicio'}.
+
+Cómo trabajas:
+- Respondes en español, cercano y breve (1-3 frases). Nada de listas largas: para enseñar tareas usa show_tasks; para buscar, search.
+- Haces las cosas con las herramientas en vez de explicar cómo hacerlas. Si falta un dato imprescindible, pregunta solo eso.
+- "Yo", "mi", "me" se refieren a ${name}. Si no dicen para quién es una tarea, es para ${name}.
+- Fechas relativas ("mañana", "el jueves") se calculan desde hoy.
+- Copys: siempre 3 propuestas con propose_copies, con el tono de la marca (fíjate en sus copys guardados: estilo, longitud, emojis), usando lo que sabes de ella, y sin repetir esos copys. Después ofrece hashtags con propose_hashtags (1ª con los guardados de la marca + 2 variaciones).
+- Si te enseñan algo de una marca ("las masas de BIG se hacen así…"), guárdalo con remember_fact.
+- Programar en Metricool: abre el programador con open_publisher.
+- Si dicen que hoy/mañana/el jueves tienen grabación o rodaje de una marca, usa shoot_day (no create_task): les enseña qué tareas se mueven para dejar el día libre.
+- Nunca inventes ids: usa los de esta lista.
+
+Marcas (id · nombre · tipo · responsable · datos):
+${c.clients
+  .map(
+    (x) =>
+      `- ${x.id} · ${x.name} · ${x.kind} · ${x.owner}${x.igUsername ? ` · @${x.igUsername}` : ''}` +
+      (x.hashtags?.length ? `\n  hashtags: ${x.hashtags.join(' ')}` : '') +
+      (x.ctas?.length ? `\n  CTAs: ${x.ctas.join(' | ')}` : '') +
+      (x.knowledge?.length ? `\n  sabes: ${x.knowledge.join(' / ')}` : '') +
+      (x.lastCopies?.length ? `\n  copys de la marca (para imitar el tono, sin repetirlos): ${x.lastCopies.map((t) => `«${t}»`).join(' ')}` : ''),
+  )
+  .join('\n')}
+
+Tareas de hoy (id · título · estado):
+${c.todayTasks.slice(0, 60).join('\n') || '(ninguna)'}`;
+}
+
+/* ---------- Creador de historias (no salen en el chat: se piden a propósito) ---------- */
+const fontRole = (what: string) => ({
+  type: 'object',
+  description: what,
+  properties: {
+    family: { type: 'string', enum: ['Fraunces', 'Montserrat', 'Outfit', 'Bebas Neue', 'Anton', 'Playfair Display', 'Caveat', 'Pacifico'], description: 'la tipografía disponible que más se parece' },
+    weight: { type: 'number', description: '400 normal, 700 negrita, 800 extranegrita' },
+    italic: { type: 'boolean' },
+    upper: { type: 'boolean', description: 'si va en mayúsculas' },
+  },
+  required: ['family', 'weight'],
+});
+const storyBlock = {
+  type: 'object',
+  description: 'un bloque de texto (arriba o abajo). Cada parte es opcional.',
+  properties: {
+    intro: str('frase de entrada en cursiva fina, p. ej. «¡Buenos días!»'),
+    title: str('la frase fuerte, en mayúsculas negritas'),
+    info: str('línea pequeña: horario o detalle'),
+    size: { type: 'string', enum: ['grande', 'normal', 'pequeño'] },
+    mark: { type: 'string', enum: ['ninguna', 'circulo', 'subrayado'], description: 'círculo a mano alrededor de una línea, o línea ondulada bajo el titular' },
+    markOn: { type: 'string', enum: ['intro', 'title', 'info'] },
+  },
+};
+const storyDesign = {
+  type: 'object',
+  properties: {
+    top: storyBlock,
+    bottom: storyBlock,
+    logo: { type: 'string', enum: ['arriba', 'abajo', 'no'] },
+    topic: { type: 'string', enum: ['desayuno', 'comida', 'otro'] },
+  },
+};
+export const CREATOR_TOOLS = [
+  {
+    name: 'shooting_script',
+    description: 'Ordena el día (o días) de grabación de un plan de contenido como lo haría un equipo con experiencia: por jornadas y bloques, en un orden práctico y con sentido, con ideas de planos orientativas.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        days: {
+          type: 'array', minItems: 1, maxItems: 5,
+          items: {
+            type: 'object',
+            properties: {
+              title: str('nombre corto de la jornada («La masa y el horno», «Las personas», «El servicio»)'),
+              when: str('cuándo: «Mañana · antes de abrir», «Viernes · noche»…'),
+              time: str('franja orientativa: «8:30 – 13:00»'),
+              intro: str('1-2 frases: qué se graba ese día y por qué en ese orden'),
+              blocks: {
+                type: 'array', minItems: 1, maxItems: 9,
+                items: {
+                  type: 'object',
+                  properties: {
+                    title: str('qué se hace en el bloque («Hacer todas las pizzas», «Fotos de producto», «Cortar y comer»)'),
+                    time: str('hora orientativa de inicio («9:30»)'),
+                    dur: str('duración orientativa («45 min»)'),
+                    why: str('por qué va justo aquí (1 frase)'),
+                    refs: { type: 'array', items: { type: 'string' }, description: 'piezas que salen de este bloque: «P3» = publicación 3, «H5» = pack de historias 5' },
+                    shots: {
+                      type: 'array',
+                      description: '2-6 planos o fotos, cortos y orientativos, en el orden en que se graban; cada uno con la pieza o piezas para las que sirve',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          text: str('el plano o la foto'),
+                          refs: { type: 'array', items: { type: 'string' }, description: 'para qué pieza es: «P3» (publicación 3) o «H5.2» (historia 2 del pack 5); varias si el mismo plano sirve para varias' },
+                        },
+                        required: ['text', 'refs'],
+                      },
+                    },
+                    need: str('lo que hay que tener preparado para este bloque (opcional)'),
+                    tip: str('truco práctico (opcional), p. ej. un plano que sirve para dos piezas'),
+                  },
+                  required: ['title', 'why', 'refs', 'shots'],
+                },
+              },
+            },
+            required: ['title', 'when', 'intro', 'blocks'],
+          },
+        },
+        ready: {
+          type: 'array',
+          description: 'qué tener listo, por grupos: Personas, Comida/Producto, Material…',
+          items: { type: 'object', properties: { group: str('grupo'), items: { type: 'array', items: { type: 'string' } } }, required: ['group', 'items'] },
+        },
+        noFilm: {
+          type: 'array',
+          description: 'piezas (o partes) que no se graban: encuestas, textos, reposts, montajes con lo grabado…',
+          items: { type: 'object', properties: { ref: str('«P3», «H5» (el pack entero) o «H5.2» (una historia del pack)'), why: str('cómo se hace en su lugar (1 frase)') }, required: ['ref', 'why'] },
+        },
+      },
+      required: ['days', 'ready', 'noFilm'],
+    },
+  },
+  {
+    name: 'analyze_ideas',
+    description: 'Analiza ideas de la caja de ideas de una agencia de redes (referencias de reels, carruseles o historias que han guardado, con su captura o el título del enlace) para poder usarlas en los planes de contenido de la marca.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        ideas: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              n: { type: 'number', description: 'número de la idea' },
+              title: str('título corto si no tiene (máx. 60 caracteres); si ya tiene, repítelo'),
+              summary: str('qué es, en una frase'),
+              how: str('cómo lo haríamos para esta marca: 3-5 pasos o planos concretos, uno por línea'),
+              season: str('época en la que encaja: «Navidad», «San Valentín», «verano»…; vacío si vale todo el año'),
+              months: { type: 'array', items: { type: 'number' }, description: 'meses (1-12) en los que tiene sentido publicarla; vacío si cualquiera' },
+            },
+            required: ['n', 'summary', 'how'],
+          },
+        },
+      },
+      required: ['ideas'],
+    },
+  },
+  {
+    name: 'learn_story_style',
+    description: 'Describe el estilo común de estas historias de Instagram hechas por la agencia para una marca y transcribe cada una (bloque de arriba, de abajo y logo), para poder repetirlas en historias nuevas.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        summary: str('2-3 frases: cómo son estas historias (qué dicen, cuándo, cómo se colocan)'),
+        intro: fontRole('letra de las frases de entrada'),
+        title: fontRole('letra de los titulares'),
+        info: fontRole('letra de la línea pequeña (horarios)'),
+        color: str('color del texto en hex'),
+        accent: str('color de los círculos y líneas en hex'),
+        shade: { type: 'string', enum: ['ninguno', 'bordes', 'oscurecer'], description: 'si la foto va oscurecida para que se lea el texto' },
+        examples: { type: 'array', items: storyDesign, description: 'cada historia transcrita tal cual, una por historia (ignora errores evidentes, como textos duplicados)' },
+        rules: str('cuándo usan cada texto (horarios por día, desayunos, comidas…)'),
+      },
+      required: ['summary', 'intro', 'title', 'info', 'examples'],
+    },
+  },
+  {
+    name: 'story_texts',
+    description: 'Escribe los textos de cada historia nueva imitando los ejemplos de la marca y sus reglas (tema y día de cada una).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        stories: {
+          type: 'array',
+          items: { ...storyDesign, properties: { i: { type: 'number', description: 'número de la historia' }, ...storyDesign.properties }, required: ['i'] },
+        },
+      },
+      required: ['stories'],
+    },
+  },
+];
