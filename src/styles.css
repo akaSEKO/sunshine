@@ -2244,3 +2244,23 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 :root[data-theme='dark'] .rc-add { color: #8fb0ff; }
 .sb-lib { display: flex; flex-wrap: wrap; align-items: center; border-radius: 12px; margin-bottom: 6px; }
 .sb-ref.sm { font-size: 10.5px; padding: 1px 7px 1px 5px; margin-right: 6px; }
+
+/* ── Filas de botones grandes (Inicio, Rodajes, apartados de cada marca) ── */
+.qt { display: grid; grid-template-columns: repeat(min(var(--n), 4), minmax(0, 1fr)); gap: 10px; margin: 0 0 16px; }
+.qt .pe-tile { min-height: 86px; }
+.qt.compact { grid-template-columns: repeat(min(var(--n), 7), minmax(0, 1fr)); gap: 8px; }
+.qt.compact .pe-tile { min-height: 0; padding: 10px 8px; justify-items: center; text-align: center; }
+.qt.compact .pe-tile-ic { margin-bottom: 4px; width: 32px; height: 32px; }
+.qt.compact .pe-tile b { font-size: 12px; }
+@media (max-width: 760px) {
+  .qt { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .qt[style*='--n: 3'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .qt[style*='--n: 3'] .pe-tile small { display: none; }
+  .qt.compact { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.photo-steps { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.photo-steps li { display: flex; gap: 8px; align-items: flex-start; background: var(--surface); border-radius: 14px; padding: 10px 12px; font-size: 13px; line-height: 1.35; }
+.photo-steps b { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--bg); display: grid; place-items: center; font-size: 12px; }
+.photo-steps em { font-style: normal; font-weight: 700; }
+@media (max-width: 760px) { .photo-steps { grid-template-columns: 1fr; } }
+.qt.compact .pe-tile b { hyphens: auto; overflow-wrap: anywhere; }

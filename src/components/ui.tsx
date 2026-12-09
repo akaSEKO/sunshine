@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { ArrowLeft, X } from 'lucide-react';
 import { goBack, href, type Route } from '../router';
 import type { Assignee, Client, Swatch } from '../domain/types';
@@ -190,5 +190,24 @@ export function BackLink({ to, children }: { to: Route; children: ReactNode }) {
     <a className="btn ghost sm back-link" style={{ marginBottom: 10 }} href={href(to)} onClick={(e) => { e.preventDefault(); goBack(to); }}>
       <ArrowLeft />{children}
     </a>
+  );
+}
+
+export interface Tile { key: string; label: string; sub?: string; icon: ComponentType; c: string; onClick: () => void; on?: boolean }
+/** Fila de botones grandes con icono (accesos rápidos o apartados de una página). */
+export function TileRow({ tiles, compact, label }: { tiles: Tile[]; compact?: boolean; label?: string }) {
+  return (
+    <nav className={`qt${compact ? ' compact' : ''}`} aria-label={label} style={{ ['--n' as string]: tiles.length }}>
+      {tiles.map((t) => {
+        const I = t.icon;
+        return (
+          <button key={t.key} type="button" className={`pe-tile${t.on ? ' on' : ''}`} style={{ ['--tc' as string]: t.c }} aria-pressed={t.on} onClick={t.onClick}>
+            <span className="pe-tile-ic"><I /></span>
+            <b>{t.label}</b>
+            {t.sub && <small>{t.sub}</small>}
+          </button>
+        );
+      })}
+    </nav>
   );
 }

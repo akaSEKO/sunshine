@@ -93,9 +93,11 @@ export default function PhotoEdit() {
           <h1>Edición de foto</h1>
         </div>
       </div>
-      <p className="muted photo-help">
-        Elige la foto en la marca → «Copiar foto» → «Abrir ChatGPT y pegar»: se abre vuestra conversación de edición de esa marca: pega la foto, pide retoques («menos brillo»…) y descárgala. Luego vuelve y pulsa «Ir a Metricool».
-      </p>
+      <ol className="photo-steps">
+        <li><b>1</b><span>Elegid la foto en su marca y tocad <em>Copiar foto</em>.</span></li>
+        <li><b>2</b><span><em>Abrir ChatGPT y pegar</em>: pedid los retoques («menos brillo»…) y descargadla.</span></li>
+        <li><b>3</b><span>Volved aquí y tocad <em>Ir a Metricool</em>.</span></li>
+      </ol>
       <div className="photo-grid">
         {clients.map((c) => <BrandCard key={c.id} c={c} />)}
       </div>

@@ -1,6 +1,6 @@
 import IdeaBox from './IdeaBox';
 import { useRef, useState } from 'react';
-import { ArrowLeft, CalendarCheck, ChevronLeft, ChevronRight, Copy, ImagePlus, Link2, MessageCircle, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Archive, ArrowLeft, CalendarCheck, Camera, ChevronLeft, ChevronRight, Copy, History as HistoryIcon, IdCard, ImagePlus, LayoutGrid, Library, Link2, MessageCircle, Plus, RefreshCw, Repeat, Trash2 } from 'lucide-react';
 import { CanvaButtons, openPublisher } from '../components/Publisher';
 import { uid, useStore } from '../store/store';
 import type { Client, PostCard, Rule, Task } from '../domain/types';
@@ -8,7 +8,7 @@ import { POST_STATES } from '../domain/types';
 import { addMonths, capitalize, fmtMonthYear, fmtShort, monthKey, weekdayName, fromISO, type ISODate } from '../domain/dates';
 import { ASSIGNEE_LABEL, pieceState } from '../domain/selectors';
 import { manualCreationDate } from '../domain/engine';
-import { AssigneeSeg, DaysPicker, Field, Modal, Seg, SwatchPicker, toast, BackLink } from '../components/ui';
+import { AssigneeSeg, DaysPicker, Field, Modal, Seg, SwatchPicker, toast, BackLink, TileRow } from '../components/ui';
 import { Media, uploadMedia } from '../lib/media';
 import { PiecePill } from '../components/tasks';
 import { ShootSheet } from './Shoots';
@@ -52,13 +52,14 @@ export default function ClientDetail({ id }: { id: string }) {
         <button className="btn sm" onClick={() => setApproval(true)}><Link2 />Enlace para el cliente</button>
       </div>
       {approval && <ApprovalLink client={client} onClose={() => setApproval(false)} />}
-      <div className="tabs" role="tablist">
-        {([
-          ['feed', 'Feed'], ['resumen', 'Ficha'], ['ideas', 'Ideas'], ['reserva', 'Stories de reserva'], ['rodajes', 'Rodajes'], ['reglas', 'Automatizaciones'], ['historico', 'Histórico'],
-        ] as [Tab, string][]).map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>
-        ))}
-      </div>
+      <TileRow
+        compact
+        label="Apartados de la marca"
+        tiles={([
+          ['feed', 'Feed', LayoutGrid, '#e2559b'], ['resumen', 'Ficha', IdCard, '#5b7cff'], ['ideas', 'Biblioteca', Library, '#f0a52a'], ['reserva', 'Stories de reserva', Archive, '#9a6bff'],
+          ['rodajes', 'Rodajes', Camera, '#ff7a45'], ['reglas', 'Automatiza\u00ADciones', Repeat, '#2fae8f'], ['historico', 'Histórico', HistoryIcon, '#7d8597'],
+        ] as [Tab, string, typeof Camera, string][]).map(([k, l, icon, c]) => ({ key: k, label: l, icon, c, on: tab === k, onClick: () => setTab(k) }))}
+      />
       {tab === 'resumen' && <Info client={client} />}
       {tab === 'feed' && <Feed client={client} />}
       {tab === 'ideas' && <IdeaBox clientId={client.id} embedded />}

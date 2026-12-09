@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Camera, Plus, Trash2, Undo2, X } from 'lucide-react';
+import { Camera, Clapperboard, History, Plus, Trash2, Undo2, Users, X } from 'lucide-react';
 import { openShootDay, openShootList } from '../components/ShootDay';
 import { uid, useStore } from '../store/store';
 import type { CheckItem, Meeting, Shoot } from '../domain/types';
 import { fmtShort, todayISO } from '../domain/dates';
-import { AssigneeSeg, Avatar, Field, Modal, toast } from '../components/ui';
+import { AssigneeSeg, Avatar, Field, Modal, TileRow, toast } from '../components/ui';
 
 function Checklist({ items, onChange, placeholder }: { items: CheckItem[]; onChange: (i: CheckItem[]) => void; placeholder: string }) {
   const [txt, setTxt] = useState('');
@@ -171,12 +171,17 @@ export default function Shoots() {
           <h1>Rodajes y reuniones</h1>
         </div>
         <div className="actions">
-          <button className="btn" onClick={() => setPast(!past)}>{past ? 'Ver próximos' : 'Ver anteriores'}</button>
-          <button className="btn" onClick={() => setMeeting('new')}><Plus />Reunión</button>
-          <button className="btn" onClick={() => setShoot('new')}><Plus />Rodaje</button>
-          <button className="btn primary" onClick={() => openShootDay({})}><Camera />Hoy toca grabación</button>
+          <button className="btn ghost sm" onClick={() => setPast(!past)}><History />{past ? 'Ver próximos' : 'Ver anteriores'}</button>
         </div>
       </div>
+      <TileRow
+        label="Nuevo"
+        tiles={[
+          { key: 'grabar', label: 'Hoy toca grabación', sub: 'Libera el día y ordena el plan', icon: Camera, c: '#5b7cff', onClick: () => openShootDay({}) },
+          { key: 'rodaje', label: 'Nuevo rodaje', sub: 'Otro día, con su lista', icon: Clapperboard, c: '#ff7a45', onClick: () => setShoot('new') },
+          { key: 'reunion', label: 'Nueva reunión', sub: 'Con hora y lugar', icon: Users, c: '#2fae8f', onClick: () => setMeeting('new') },
+        ]}
+      />
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <section className="card">
           <div className="card-h"><h2>Rodajes</h2></div>

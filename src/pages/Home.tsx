@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowUpRight, Camera, CalendarCheck, MessageSquareText, Plus, Shuffle } from 'lucide-react';
 import { useStore } from '../store/store';
+import { TileRow } from '../components/ui';
 import {
   forUser, isDone, isPiece, madeNotScheduled, missedStories, monthRange, overdue, pieceState, progress, weekRange, byKind,
 } from '../domain/selectors';
@@ -127,13 +128,16 @@ export default function Home() {
           <p className="kicker">{capitalize(fmtLong(today))}{hol ? ` · ${hol.label}` : weekday(today) === 5 ? ' · mañana de Patri' : ''}</p>
           <h1>{greeting()}, {me === 'jenni' ? 'Jenni' : 'Sergio'}</h1>
         </div>
-        <div className="actions">
-          <button className="btn" onClick={() => setWeek(true)}><CalendarCheck />Programar la semana</button>
-          <button className="btn" onClick={() => setMsg(true)}><MessageSquareText />Mensaje de un cliente</button>
-          <button className="btn" onClick={() => openShootDay({})}><Camera />Hoy toca grabación</button>
-          <button className="btn primary" onClick={() => setNewTask(true)}><Plus />Nueva tarea</button>
-        </div>
       </div>
+      <TileRow
+        label="Accesos rápidos"
+        tiles={[
+          { key: 'tarea', label: 'Nueva tarea', sub: 'Para hoy u otro día', icon: Plus, c: '#ff7a45', onClick: () => setNewTask(true) },
+          { key: 'grabar', label: 'Hoy toca grabación', sub: 'Os dejo el día libre', icon: Camera, c: '#5b7cff', onClick: () => openShootDay({}) },
+          { key: 'semana', label: 'Programar la semana', sub: 'Copys y Metricool', icon: CalendarCheck, c: '#2fae8f', onClick: () => setWeek(true) },
+          { key: 'msg', label: 'Mensaje de un cliente', sub: 'Lo paso a tareas', icon: MessageSquareText, c: '#e2559b', onClick: () => setMsg(true) },
+        ]}
+      />
 
       <div className="grid g4" style={{ marginBottom: 16 }}>
         <Stat swatch="mint" title="Stories de hoy" n={st.open} sub={st.total ? `por subir · ${st.prog} de ${st.total} programadas` : 'Hoy no hay stories'} onClick={() => scrollTo('hoy')} />
