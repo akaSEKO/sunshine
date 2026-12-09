@@ -158,7 +158,8 @@ function layoutBlock(ctx: Ctx, b: StoryBlock, t: StoryTemplate): Line[] {
     const gap = out.length ? px * 0.1 : 0;
     lines.forEach((l, i) => out.push({ text: l, role: 'title', px, h: px * 1.04, w: ctx.measureText(l).width, gapBefore: i ? 0 : gap }));
   }
-  add('info', b.info, pf, 900, 2, 1.25);
+  // La línea pequeña (horario, «reserva tu mesa»…) tiene que leerse bien en el móvil: nunca diminuta
+  add('info', b.info, Math.max(pf, 38, pi * 0.8), 900, 2, 1.25);
   return out;
 }
 
@@ -268,8 +269,50 @@ export function drawStory(canvas: HTMLCanvasElement, img: CanvasImageSource & Dr
     if (where === 'arriba') topY = y + h + 50;
     else botY = y - 44;
   }
+  const bY = botY - (where === 'abajo' ? 0 : 30);
+  // Si el texto cae sobre una zona clara (un plato blanco, una pared…), se oscurece un poco esa franja
+  if (d.top) protect(ctx, topY - 30, topY + blockHeight(layoutBlock(ctx, d.top, t)) + 30, scale);
+  if (d.bottom) protect(ctx, bY - blockHeight(layoutBlock(ctx, d.bottom, t)) - 30, bY + 30, scale);
   if (d.top) drawBlock(ctx, d.top, t, topY, true);
-  if (d.bottom) drawBlock(ctx, d.bottom, t, botY - (where === 'abajo' ? 0 : 30), false);
+  if (d.bottom) drawBlock(ctx, d.bottom, t, bY, false);
+}
+
+/** Brillo medio de una franja de la historia (0-1) y cuánto hay casi blanco. */
+function brightness(ctx: Ctx, y0: number, y1: number, scale: number): { mean: number; white: number } | null {
+  try {
+    const x = Math.round(120 * scale);
+    const y = Math.max(0, Math.round(y0 * scale));
+    const w = Math.round((STORY_W - 240) * scale);
+    const h = Math.max(1, Math.min(Math.round(STORY_H * scale) - y, Math.round((y1 - y0) * scale)));
+    const px = ctx.getImageData(x, y, w, h).data;
+    let sum = 0;
+    let white = 0;
+    let n = 0;
+    const step = Math.max(4, Math.floor(px.length / 4 / 4000)) * 4;
+    for (let i = 0; i < px.length; i += step) {
+      const l = (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
+      sum += l;
+      if (l > 0.78) white++;
+      n++;
+    }
+    return n ? { mean: sum / n, white: white / n } : null;
+  } catch {
+    return null; // foto de otro sitio sin permiso para leerla: se deja como está
+  }
+}
+
+function protect(ctx: Ctx, y0: number, y1: number, scale: number) {
+  const b = brightness(ctx, y0, y1, scale);
+  if (!b || (b.mean < 0.5 && b.white < 0.12)) return;
+  const k = Math.min(0.55, 0.22 + Math.max(b.mean - 0.45, 0) * 0.9 + b.white * 0.5);
+  const pad = 70;
+  const g = ctx.createLinearGradient(0, y0 - pad, 0, y1 + pad);
+  g.addColorStop(0, 'rgba(0,0,0,0)');
+  g.addColorStop(0.25, `rgba(0,0,0,${k})`);
+  g.addColorStop(0.75, `rgba(0,0,0,${k})`);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, y0 - pad, STORY_W, y1 - y0 + pad * 2);
 }
 
 /** Abre una foto (File, Blob o URL) lista para dibujar, opcionalmente reducida. */

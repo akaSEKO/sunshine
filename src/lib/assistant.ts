@@ -318,7 +318,7 @@ Así son las nuestras (una por línea):
 ${kit.examples.slice(0, 60).map(designTxt).join('\n')}
 Reglas: ${kit.rules || 'las mismas que en nuestras historias'}
 
-Escribe una historia por cada una de estas, con el mismo tono, largo y composición que los ejemplos (mezcla las composiciones: titular arriba y logo abajo, logo arriba y titular abajo, saludo arriba y titular abajo…). No hace falta describir la foto. Usa el horario que te doy tal cual cuando lo haya y no pongas horario en las de comidas. Que no se repitan frases en días seguidos.`,
+Escribe una historia por cada una de estas, con el mismo tono, largo y composición que los ejemplos (mezcla las composiciones: titular arriba y logo abajo, logo arriba y titular abajo, saludo arriba y titular abajo…). No hace falta describir la foto. Usa el horario que te doy tal cual cuando lo haya y no pongas horario en las de comidas. Que no se repitan frases en días seguidos. Ningún bloque se queda pobre: si un bloque tiene texto, que lleve al menos dos partes (frase de entrada en cursiva + titular en negrita, o titular + línea pequeña); nunca un bloque con solo una frase suelta. Mira cada foto: si arriba es muy clara (plato blanco, pared, cielo), pon el texto principal abajo, y al revés.`,
   });
   items.forEach((p) => {
     content.push({ type: 'text', text: `Historia ${p.i} · ${p.weekday} ${p.date} · ${p.topic}${p.hours ? ` · horario: ${p.hours}` : ''}` });
