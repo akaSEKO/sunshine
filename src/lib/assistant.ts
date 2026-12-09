@@ -33,6 +33,8 @@ export function buildContext(state: AppState, today: ISODate, screen?: string): 
       id: c.id, name: c.name, kind: c.kind, owner: c.owner, igUsername: c.igUsername,
       hashtags: c.hashtags, ctas: c.ctas, knowledge: [...(c.knowledge ?? []), ...(c.identity ? [`Identidad: ${c.identity}`] : []), ...(c.instructions ? [`Indicaciones: ${c.instructions}`] : []), ...(c.autoKnowledge ?? []).slice(-15).map((k) => k.text)].slice(0, 40),
       lastCopies: c.lastCopies?.slice(0, 6).map((x) => x.text.slice(0, 400)),
+      pillars: c.pillars?.filter((p) => p.name.trim()).map((p) => `${p.name}${p.desc ? ` (${p.desc})` : ''}${p.perMonth ? ` · ${p.perMonth} al mes` : ''}`),
+      performance: c.performance ? [c.performance.summary, c.performance.works.length ? `funciona: ${c.performance.works.join('; ')}` : '', c.performance.avoid.length ? `funciona peor: ${c.performance.avoid.join('; ')}` : ''].filter(Boolean).join(' · ').slice(0, 900) : undefined,
     })),
     todayTasks: Object.values(state.tasks)
       .filter((t) => t.date === today && t.status !== 'omitida' && (forUser(t, state.currentUser) || isPiece(t)))
@@ -174,6 +176,18 @@ export async function analyzeIdeas(state: AppState, today: ISODate, clientId: st
   const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'analyze_ideas');
   const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
   return ((tu?.input?.ideas ?? []) as { n: number; title?: string; summary: string; how: string; style?: string; season?: string; months?: number[] }[]).filter((x) => typeof x.n === 'number');
+}
+
+/** Banano lee un informe de resultados (texto de CSV/PDF o capturas) y apunta qué funciona. */
+export async function learnPerformance(state: AppState, today: ISODate, clientId: string, input: { text?: string; images?: string[]; name: string }) {
+  const c = state.clients.find((x) => x.id === clientId);
+  const content: Block[] = [{ type: 'text', text: `Informe de resultados de ${c?.name} (${input.name}). Hoy es ${today}. Saca qué ha funcionado mejor y peor y por qué.${input.text ? `\n\n${input.text.slice(0, 24000)}` : ''}` }];
+  for (const im of (input.images ?? []).slice(0, 6)) content.push(img(im));
+  const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'learn_performance');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  const x = (tu?.input ?? {}) as { period?: string; summary?: string; top?: { what: string; why: string }[]; works?: string[]; avoid?: string[] };
+  if (!x.summary) throw new Error('Banano no ha podido leer el informe. Probad con otro archivo o con capturas.');
+  return { at: new Date().toISOString(), source: input.name, period: x.period, summary: x.summary, top: x.top ?? [], works: x.works ?? [], avoid: x.avoid ?? [] };
 }
 
 export interface ScoutResult {

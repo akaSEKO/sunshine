@@ -95,6 +95,7 @@ function Info({ client }: { client: Client }) {
               <dd>{(client[k] as string) || <span className="muted">Sin rellenar</span>}</dd>
             </div>
           ))}
+          <dt>Pilares de contenido</dt><dd>{client.pillars?.length ? client.pillars.map((p) => p.name + (p.perMonth ? ` (${p.perMonth}/mes)` : '')).join(' · ') : <span className="muted">Sin pilares · se ponen en Ajustes → Marcas</span>}</dd>
           <dt>Responsable</dt><dd>{ASSIGNEE_LABEL[client.owner]}</dd>
           <dt>Días de cierre</dt><dd>{client.closedDays.length ? client.closedDays.map(weekdayName).join(', ') : 'Ninguno'}</dd>
           <dt>Día de producción</dt><dd>{weekdayName(client.productionDay)} (semanas 1 y 2)</dd>

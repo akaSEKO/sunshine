@@ -1,5 +1,5 @@
 // Copia de seguridad: descarga todas las tablas de Supabase a backups/AAAA-MM-DD.json
-// Se ejecuta cada lunes desde GitHub Actions (y a mano con: node scripts/backup.mjs)
+// La copia semanal la hace el servidor (worker/backup.ts). Este script es para hacerla a mano: node scripts/backup.mjs
 // Necesita SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY como secretos del repositorio.
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -9,7 +9,7 @@ if (!url || !key) {
   console.error('Faltan SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY');
   process.exit(1);
 }
-const TABLES = ['members', 'clients', 'rules', 'tasks', 'posts', 'ideas', 'flash', 'shoots', 'meetings', 'projects', 'holidays', 'deleted'];
+const TABLES = ['members', 'clients', 'rules', 'tasks', 'posts', 'ideas', 'flash', 'shoots', 'meetings', 'projects', 'holidays', 'notes', 'personal', 'finance', 'plans', 'library', 'deleted'];
 const PAGE = 1000;
 const out = { exportedAt: new Date().toISOString(), tables: {} };
 

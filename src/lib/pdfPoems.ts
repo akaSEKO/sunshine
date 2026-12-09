@@ -34,3 +34,17 @@ export async function readPoemsPdf(file: File, author: string, onProgress?: (p: 
   }
   return parsePoems(pages, author);
 }
+
+/** Todo el texto de un PDF (para informes de Metricool o de Instagram). */
+export async function readPdfText(file: File, maxPages = 20): Promise<string> {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const workerUrl = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default;
+  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const out: string[] = [];
+  for (let i = 1; i <= Math.min(doc.numPages, maxPages); i++) {
+    const tc = await (await doc.getPage(i)).getTextContent();
+    out.push(tc.items.map((x) => ('str' in x ? x.str : '')).join(' '));
+  }
+  return out.join('\n');
+}

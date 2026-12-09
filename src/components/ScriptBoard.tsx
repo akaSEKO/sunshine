@@ -1,8 +1,9 @@
 // Guion técnico en la app: los planos de cada bloque para ir tachándolos durante la grabación
 // (se ve igual en los dos móviles), con filtro de reels y vídeos y edición rápida (doble clic → «Hecho»).
 // Los cambios de nombre de una pieza y de un plano llegan también al plan, al PDF y al calendario.
-import { useState } from 'react';
-import { Check, Clapperboard, Library, PenLine } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Clapperboard, Library, PenLine, Smartphone, Undo2, X } from 'lucide-react';
+import { lockScreenSupported, startLockScreen, stopLockScreen, updateLockScreen, type ShotNow } from '../lib/lockScreen';
 import type { Client, ContentPlan, PieceRef, ShootScript, UserId } from '../domain/types';
 import { itemColor, packColor } from '../domain/plans';
 import { shotOf } from '../domain/script';
@@ -102,6 +103,40 @@ export function ScriptBoard({
     if (sh.done) ticked++;
   })));
 
+  // Modo rodaje: el plano que toca, en la app y en la pantalla de bloqueo
+  const [lock, setLock] = useState(false);
+  const marked = useRef<[number, number, number][]>([]);
+  const queue: { d: number; b: number; s: number; text: string; block: string; done: boolean }[] = [];
+  script.days.forEach((d, di) => d.blocks.forEach((b, bi) => b.shots.forEach((x, si) => {
+    const sh = shotOf(x);
+    if (keep(sh.refs?.length ? sh.refs : b.refs)) queue.push({ d: di, b: bi, s: si, text: sh.text, block: b.title, done: !!sh.done });
+  })));
+  const curIdx = queue.findIndex((q) => !q.done);
+  const cur = curIdx >= 0 ? queue[curIdx] : undefined;
+  const nowMeta = (): ShotNow | null => (cur ? { title: cur.text, artist: `Plano ${curIdx + 1} de ${queue.length} · ${cur.block}`, album: `${client.name} · Sunshine` } : null);
+  const api = useRef({ next: () => {}, prev: () => {} });
+  api.current.next = () => {
+    if (!cur) return;
+    marked.current.push([cur.d, cur.b, cur.s]);
+    onToggle(cur.d, cur.b, cur.s);
+  };
+  api.current.prev = () => {
+    const last = marked.current.pop();
+    if (last) onToggle(...last);
+  };
+  useEffect(() => {
+    if (lock) updateLockScreen(nowMeta());
+  });
+  useEffect(() => () => stopLockScreen(), []);
+  const startLock = async () => {
+    const ok = await startLockScreen(nowMeta(), { next: () => api.current.next(), prev: () => api.current.prev(), stop: () => { stopLockScreen(); setLock(false); } });
+    if (ok) setLock(true);
+  };
+  const stopLock = () => {
+    stopLockScreen();
+    setLock(false);
+  };
+
   const color = (r: PieceRef) => {
     const n = Number(r.slice(1).split('.')[0]);
     if (r[0] === 'P') { const it = plan.items[n - 1]; return it ? itemColor(client, it, n, plan.items.length) : '#999'; }
@@ -117,10 +152,26 @@ export function ScriptBoard({
           <span className="sb-bar"><i style={{ width: `${total ? (ticked / total) * 100 : 0}%` }} /></span>
         </div>
         <div className="sb-filters">
+          {lockScreenSupported() && !lock && <button type="button" className="chip-btn" onClick={startLock}><Smartphone />Modo rodaje</button>}
           <Seg value={filter} onChange={setFilter} options={[{ v: 'todo', l: 'Todo' }, { v: 'video', l: 'Reels y vídeos' }, { v: 'foto', l: 'Fotos y carruseles' }]} label="Qué planos" />
           <button type="button" className="chip-btn" aria-pressed={hideDone} onClick={() => setHideDone((v) => !v)}>Ocultar grabados</button>
         </div>
       </div>
+      {lock && (
+        <div className="sb-live">
+          <div className="sb-live-h">
+            <small>Plano que toca{cur ? ` · ${curIdx + 1} de ${queue.length}` : ''}</small>
+            <button type="button" className="icon-btn ghost sm" aria-label="Salir del modo rodaje" onClick={stopLock}><X /></button>
+          </div>
+          <b>{cur ? cur.text : '¡Todo grabado! 🎉'}</b>
+          {cur && <span className="muted">{cur.block}</span>}
+          <div className="sb-live-b">
+            <button type="button" className="btn ghost sm" disabled={!marked.current.length} onClick={() => api.current.prev()}><Undo2 />Deshacer</button>
+            <button type="button" className="btn primary" disabled={!cur} onClick={() => api.current.next()}><Check />Hecho, siguiente</button>
+          </div>
+          <p className="muted sb-live-tip">Bloquea el móvil: el plano sale en la pantalla de bloqueo (y en el reloj). ⏭ lo tacha y pasa al siguiente; ⏮ deshace.</p>
+        </div>
+      )}
       {script.days.map((d, di) => {
         const blocks = d.blocks.map((b, bi) => ({ b, bi })).filter(({ b }) => b.shots.some((x) => keep(shotOf(x).refs?.length ? shotOf(x).refs! : b.refs)));
         if (!blocks.length) return null;

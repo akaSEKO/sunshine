@@ -16,6 +16,7 @@ import { assistant } from './assistant';
 import { brands, schedule, type McEnv } from './metricool';
 import { approvalPage, approvalVerdict, inbox, shortcutToken } from './public';
 import { igInfo, imageDataUrl } from './instagram';
+import { weeklyBackup } from './backup';
 
 interface Env extends McEnv {
   ASSETS: { fetch: (req: Request) => Promise<Response> };
@@ -274,6 +275,10 @@ async function rows(sb: SupabaseClient, table: string, filter?: (q: any) => any)
 export async function runSchedule(env: Env, when = new Date()) {
   const sb = db(env);
   const { date, minutes } = madridNow(when);
+  // Lunes entre las 6:15 y las 7:15: copia de seguridad semanal (una vez)
+  if (new Date(`${date}T12:00:00Z`).getUTCDay() === 1 && minutes >= 375 && minutes < 435) {
+    await weeklyBackup(sb, date).catch((e) => console.error('copia', e));
+  }
   const [members, prefs, tasks, clients, holidays, projects, personal, finance, library] = await Promise.all([
     sb.from('members').select('name').then((r) => (r.data ?? []).map((m) => m.name as UserId)),
     getPrefs(sb),

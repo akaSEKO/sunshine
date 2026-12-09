@@ -248,6 +248,7 @@ export interface AssistantContext {
   clients: {
     id: string; name: string; kind: string; owner: string;
     hashtags?: string[]; ctas?: string[]; knowledge?: string[]; lastCopies?: string[]; igUsername?: string;
+    pillars?: string[]; performance?: string;
   }[];
   todayTasks: string[];
   screen?: string;
@@ -268,6 +269,8 @@ Cómo trabajas:
 - Si te enseñan algo de una marca ("las masas de BIG se hacen así…"), guárdalo con remember_fact.
 - Programar en Metricool: abre el programador con open_publisher.
 - Si dicen que hoy/mañana/el jueves tienen grabación o rodaje de una marca, usa shoot_day (no create_task): les enseña qué tareas se mueven para dejar el día libre.
+- Pilares de contenido: si la marca los tiene, cada plan los reparte (más o menos 1-2 publicaciones por pilar al mes, o lo que diga cada pilar) y cada publicación lleva el suyo en «pillar».
+- Lo que ha funcionado: úsalo para entender por qué gustó (el gancho, el tema, el formato, el ritmo) y proponer cosas en esa dirección, pero variadas: nunca copies una publicación que fue bien ni llenes el plan de lo mismo; mezcla con ideas nuevas para seguir probando.
 - Nunca inventes ids: usa los de esta lista.
 
 Marcas (id · nombre · tipo · responsable · datos):
@@ -278,7 +281,9 @@ ${c.clients
       (x.hashtags?.length ? `\n  hashtags: ${x.hashtags.join(' ')}` : '') +
       (x.ctas?.length ? `\n  CTAs: ${x.ctas.join(' | ')}` : '') +
       (x.knowledge?.length ? `\n  sabes: ${x.knowledge.join(' / ')}` : '') +
-      (x.lastCopies?.length ? `\n  copys de la marca (para imitar el tono, sin repetirlos): ${x.lastCopies.map((t) => `«${t}»`).join(' ')}` : ''),
+      (x.lastCopies?.length ? `\n  copys de la marca (para imitar el tono, sin repetirlos): ${x.lastCopies.map((t) => `«${t}»`).join(' ')}` : '') +
+      (x.pillars?.length ? `\n  pilares de contenido: ${x.pillars.join(' / ')}` : '') +
+      (x.performance ? `\n  lo que ha funcionado en sus redes: ${x.performance}` : ''),
   )
   .join('\n')}
 
@@ -379,6 +384,21 @@ export const CREATOR_TOOLS = [
         },
       },
       required: ['days', 'ready', 'noFilm'],
+    },
+  },
+  {
+    name: 'learn_performance',
+    description: 'Lee un informe de resultados de redes de una marca (exportación de Metricool, informe en PDF o capturas de las estadísticas de Instagram) y saca qué ha funcionado mejor y peor y por qué, para inspirar los próximos planes sin repetir lo mismo.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        period: str('el periodo que cubre el informe, si se ve (p. ej. «noviembre 2026»)'),
+        summary: str('resumen en 1-2 frases de cómo van las redes de la marca'),
+        top: { type: 'array', items: { type: 'object', properties: { what: str('la publicación (fecha, formato y de qué iba)'), why: str('por qué crees que funcionó: gancho, tema, formato, momento…') }, required: ['what', 'why'] }, description: 'las 3-5 que mejor funcionaron' },
+        works: { type: 'array', items: { type: 'string' }, description: '3-6 patrones que funcionan (temas, formatos, ganchos, horas), dichos en general, no como copia de una publicación' },
+        avoid: { type: 'array', items: { type: 'string' }, description: '1-4 cosas que funcionan peor' },
+      },
+      required: ['summary', 'top', 'works', 'avoid'],
     },
   },
   {

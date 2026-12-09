@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Brain, ChevronDown, ExternalLink, ImagePlus, Loader2, Plus, X } from 'lucide-react';
 import { learnNow } from '../lib/brandMemory';
+import { learnPerformance } from '../lib/assistant';
+import { readPdfText } from '../lib/pdfPoems';
+import { thumbB64 } from '../lib/storyRender';
 import { planImgRefs, planMain, planPalette } from '../domain/plans';
 import { uploadMedia, useMedia } from '../lib/media';
 import { useStore } from '../store/store';
@@ -167,6 +170,80 @@ function PlanTemplate({ c, up }: { c: Client; up: (p: Partial<Client>) => void }
   );
 }
 
+/** Pilares de contenido: de qué hablan las publicaciones de la marca (Banano los reparte en cada plan). */
+function Pillars({ c, up }: { c: Client; up: (p: Partial<Client>) => void }) {
+  const [list, setList] = useState(c.pillars ?? []);
+  useEffect(() => setList(c.pillars ?? []), [c.pillars]);
+  const save = (l = list) => up({ pillars: l.filter((p) => p.name.trim()).map((p) => ({ name: p.name.trim(), desc: p.desc?.trim() || undefined, perMonth: p.perMonth || undefined })) });
+  const set = (i: number, p: Partial<NonNullable<Client['pillars']>[number]>) => setList(list.map((x, k) => (k === i ? { ...x, ...p } : x)));
+  return (
+    <div className="pil">
+      <div className="label">Pilares de contenido</div>
+      <p className="muted" style={{ fontSize: 12.5, margin: '0 0 8px' }}>De qué hablan sus publicaciones. Banano los reparte en cada plan (si ponéis cuántas al mes, lo respeta).</p>
+      {list.map((p, i) => (
+        <div className="pil-row" key={i}>
+          <input className="input" value={p.name} onChange={(e) => set(i, { name: e.target.value })} onBlur={() => save()} placeholder="Ej.: Familia y cenas compartidas" />
+          <input className="input" value={p.desc ?? ''} onChange={(e) => set(i, { desc: e.target.value })} onBlur={() => save()} placeholder="Qué entra aquí (opcional)" />
+          <input className="input pil-n" type="number" min={0} max={9} value={p.perMonth ?? ''} onChange={(e) => set(i, { perMonth: Number(e.target.value) || undefined })} onBlur={() => save()} placeholder="Al mes" aria-label="Publicaciones al mes" />
+          <button type="button" className="icon-btn ghost sm" aria-label="Quitar pilar" onClick={() => { const l = list.filter((_, k) => k !== i); setList(l); save(l); }}><X /></button>
+        </div>
+      ))}
+      <button type="button" className="chip-btn" onClick={() => setList([...list, { name: '' }])}><Plus />Añadir pilar</button>
+    </div>
+  );
+}
+
+/** Lo que ha funcionado: subís un informe (Metricool en CSV o PDF, o capturas de las estadísticas de Instagram) y Banano lo resume. */
+function Performance({ c, up }: { c: Client; up: (p: Partial<Client>) => void }) {
+  const { state, today } = useStore();
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const perf = c.performance;
+  const read = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setBusy(true);
+    try {
+      const fs = [...files];
+      const texts: string[] = [];
+      const images: string[] = [];
+      for (const f of fs) {
+        if (f.type.startsWith('image/')) images.push(await thumbB64(f, 1400));
+        else if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) texts.push(await readPdfText(f));
+        else texts.push(await f.text());
+      }
+      const p = await learnPerformance(state, today, c.id, { text: texts.join('\n\n'), images, name: fs.map((f) => f.name).join(', ') });
+      up({ performance: p });
+      toast(`Banano ya sabe qué funciona en ${c.name}.`);
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="perf">
+      <div className="perf-h">
+        <div className="label">Lo que ha funcionado</div>
+        <button type="button" className="btn sm" disabled={busy || !cloudEnabled} onClick={() => file.current?.click()}>{busy ? <Loader2 className="spin" /> : <Plus />}{perf ? 'Actualizar con otro informe' : 'Subir un informe'}</button>
+        <input ref={file} type="file" hidden multiple accept=".csv,.txt,.tsv,.pdf,image/*" onChange={(e) => { void read(e.target.files); e.target.value = ''; }} />
+      </div>
+      {perf ? (
+        <div className="perf-b">
+          <p style={{ margin: 0 }}>{perf.summary}{perf.period ? <span className="muted"> · {perf.period}</span> : null}</p>
+          {perf.top.length > 0 && <ul>{perf.top.map((t) => <li key={t.what}><b>{t.what}</b> — {t.why}</li>)}</ul>}
+          {perf.works.length > 0 && <p style={{ margin: 0 }}><b>Funciona:</b> {perf.works.join(' · ')}</p>}
+          {perf.avoid.length > 0 && <p style={{ margin: 0 }}><b>Funciona peor:</b> {perf.avoid.join(' · ')}</p>}
+          <p className="muted" style={{ fontSize: 12, margin: 0 }}>Del {new Date(perf.at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })} · {perf.source} · <button type="button" className="linklike" onClick={() => up({ performance: undefined })}>Borrar</button></p>
+        </div>
+      ) : (
+        <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>
+          Exportad el informe de la marca en Metricool (CSV o PDF) o haced capturas de las estadísticas de Instagram, y subidlo aquí. Banano entiende por qué funcionó lo que funcionó y lo tiene en cuenta en los planes, sin repetir lo mismo. No cuesta nada extra.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function ClientTpl({ c, brands }: { c: Client; brands: { blogId: string; name: string; instagram?: string }[] | null }) {
   const { api } = useStore();
   const up = (p: Partial<Client>) => api.updateClient(c.id, p);
@@ -194,6 +271,8 @@ function ClientTpl({ c, brands }: { c: Client; brands: { blogId: string; name: s
         <Url c={c} up={up} k="canvaStories" label="Canva · historias" ph={`Enlace de «historias ${c.name}»`} />
         <Field label="Hashtags guardados"><ListEditor chips items={c.hashtags ?? []} onChange={(hashtags) => up({ hashtags })} placeholder="#onda #pizzanapoletana…" /></Field>
         <Field label="CTAs"><ListEditor items={c.ctas ?? []} onChange={(ctas) => up({ ctas })} placeholder="Reserva por DM 📩" /></Field>
+        <Pillars c={c} up={up} />
+        <Performance c={c} up={up} />
       </div>
     </Section>
   );

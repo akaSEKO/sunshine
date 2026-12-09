@@ -98,6 +98,10 @@ export interface Client {
   autoKnowledge?: { text: string; at: string }[];
   /** Cuándo aprendió por última vez (para no repetir) */
   learnedAt?: string;
+  /** Pilares de contenido de la marca (de qué hablan sus publicaciones) */
+  pillars?: { name: string; desc?: string; perMonth?: number }[];
+  /** Lo que mejor (y peor) ha funcionado, leído de los informes que subís */
+  performance?: { at: string; source: string; period?: string; summary: string; works: string[]; avoid: string[]; top: { what: string; why: string }[] };
   /** Stories de reserva: ideas que sirven cualquier día */
   storyBank?: StoryBankItem[];
   /** Enlace privado para que el cliente apruebe las piezas */

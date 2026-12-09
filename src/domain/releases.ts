@@ -4,6 +4,17 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.2',
+    date: '2026-12-09',
+    title: 'Pilares, resultados y modo rodaje',
+    items: [
+      { e: '🧱', t: 'Pilares de contenido', d: 'En Ajustes → Marcas, los pilares de cada marca (y cuántas al mes). Banano los reparte en cada plan.' },
+      { e: '📈', t: 'Lo que ha funcionado', d: 'Subid el informe de Metricool o capturas de Instagram: Banano entiende por qué gustó y lo tiene en cuenta, sin repetir lo mismo.' },
+      { e: '🔒', t: 'Modo rodaje en la pantalla de bloqueo', d: 'En el guion técnico: el plano que toca sale con el móvil bloqueado (y en el reloj); ⏭ lo tacha y pasa al siguiente.' },
+      { e: '💾', t: 'Copia de seguridad cada lunes', d: 'Automática y privada; se descargan en Ajustes → Datos y copias.' },
+    ],
+  },
+  {
     v: '1.1',
     date: '2026-12-09',
     title: 'Planes que se conectan solos',

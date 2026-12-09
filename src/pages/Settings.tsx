@@ -1,5 +1,6 @@
 import { setUiSound, ui, uiSoundOn } from '../lib/uisound';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { supabase } from '../lib/supabase';
 import { Copy, Download, Plus, Trash2 } from 'lucide-react';
 import { uid, useStore } from '../store/store';
 import type { Rule, ThemePref } from '../domain/types';
@@ -182,13 +183,14 @@ export default function Settings() {
       <>
             <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
               {mode === 'nube'
-                ? 'Todo se guarda automáticamente en la base de datos compartida. Además se hace una copia semanal automática en GitHub. Desde aquí podéis descargar una copia cuando queráis.'
+                ? 'Todo se guarda automáticamente en la base de datos compartida. Además, cada lunes a primera hora Sunshine hace una copia de todo y la guarda en su almacén privado (se quedan las 8 últimas). Desde aquí podéis descargar cualquiera, o una copia de ahora mismo.'
                 : 'En esta vista previa los datos se guardan solo en este navegador.'}
             </p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button className="btn" onClick={download}><Download />Exportar datos</button>
               <button className="btn" onClick={copy}><Copy />Copiar datos</button>
             </div>
+            {mode === 'nube' && <WeeklyBackups />}
             {mode === 'demo' && <div style={{ marginTop: 14 }}>
               {confirmReset ? (
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -225,5 +227,37 @@ function UiSoundToggle() {
       <input type="checkbox" checked={on} onChange={(e) => { setUiSound(e.target.checked); setOn(e.target.checked); if (e.target.checked) ui('pick'); }} />
       Sonidos suaves al moverte por la app (pestañas, menús…)
     </label>
+  );
+}
+
+/** Las copias semanales que hace el servidor (almacén privado). */
+function WeeklyBackups() {
+  const [list, setList] = useState<string[] | null>(null);
+  useEffect(() => {
+    void supabase?.storage
+      .from('media')
+      .list('backups', { limit: 20, sortBy: { column: 'name', order: 'desc' } })
+      .then(({ data }) => setList((data ?? []).map((f) => f.name).filter((n) => /^\d{4}-\d{2}-\d{2}\.json$/.test(n))));
+  }, []);
+  const open = async (name: string) => {
+    const { data } = (await supabase?.storage.from('media').createSignedUrl(`backups/${name}`, 600, { download: `sunshine-${name}` })) ?? {};
+    if (data?.signedUrl) location.href = data.signedUrl;
+    else toast('No se ha podido descargar.');
+  };
+  return (
+    <div style={{ marginTop: 14 }}>
+      <div className="label">Copias de los lunes</div>
+      {list === null ? (
+        <p className="muted" style={{ fontSize: 13 }}>Cargando…</p>
+      ) : list.length === 0 ? (
+        <p className="muted" style={{ fontSize: 13 }}>Todavía no hay ninguna: la primera se hará el próximo lunes por la mañana.</p>
+      ) : (
+        <div className="chips-row" style={{ marginTop: 6 }}>
+          {list.map((n) => (
+            <button key={n} className="chip-btn" onClick={() => void open(n)}><Download />{new Date(n.slice(0, 10) + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}</button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

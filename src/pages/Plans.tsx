@@ -1187,7 +1187,10 @@ function PostSheet({
             <Field label="Día">{whenSelect}</Field>
           </div>
           <Field label="Título"><input className="input" value={item.concept} onChange={(e) => onSet({ concept: e.target.value })} placeholder="Ej.: La masa que espera 48 horas" /></Field>
-          <Field label="Pilar de contenido"><input className="input" value={item.pillar} onChange={(e) => onSet({ pillar: e.target.value })} placeholder="Producto, equipo, clientes…" /></Field>
+          <Field label="Pilar de contenido">
+            <input className="input" list={`pil-${client.id}`} value={item.pillar} onChange={(e) => onSet({ pillar: e.target.value })} placeholder={client.pillars?.length ? 'Elegid uno de la marca o escribid' : 'Producto, equipo, clientes…'} />
+            <datalist id={`pil-${client.id}`}>{(client.pillars ?? []).map((p) => <option key={p.name} value={p.name} />)}</datalist>
+          </Field>
           <Field label="La idea"><DictTextarea minHeight={90} value={item.description} onChange={(v) => onSet({ description: v })} placeholder="Qué se cuenta y cómo" /></Field>
           <div className="ps-color">
             <span className="label">Color en el PDF</span>
