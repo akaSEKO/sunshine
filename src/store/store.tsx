@@ -9,7 +9,10 @@ import { todayISO, type ISODate } from '../domain/dates';
 import { supabase } from '../lib/supabase';
 import { CloudSync, type SyncStatus } from './cloud';
 import { toast } from '../components/ui';
-import { makeApi, uid } from './api';
+import { apiHooks, makeApi, uid } from './api';
+import { notifyPartner } from '../lib/notify';
+
+apiHooks.mcChange = (p) => notifyPartner({ type: 'mc-cambio', ...p });
 
 export { uid };
 

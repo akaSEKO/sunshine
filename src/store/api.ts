@@ -123,6 +123,9 @@ function restoreMoved(s: AppState, moved?: { id: string; from: ISODate; modified
   return { ...s, tasks };
 }
 
+/** Avisos que dependen del navegador (los pone la app; en las pruebas no hay). */
+export const apiHooks: { mcChange?: (p: { taskId: string; taskTitle: string; client?: string; when?: string; what: string[] }) => void } = {};
+
 export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () => AppState) {
   const me = () => get().currentUser;
   const now = () => new Date().toISOString();
@@ -131,6 +134,17 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
     const t = s.tasks[id];
     if (!t) return s;
     return { ...s, tasks: { ...s.tasks, [id]: { ...t, ...patch } } };
+  };
+
+  /** Si ya estaba en Metricool y cambia algo que allí importa: se apunta y se avisa a los dos. */
+  const MC_LABEL: Partial<Record<keyof PostCard, string>> = { copy: 'el copy', hashtagsText: 'los hashtags', media: 'las fotos o vídeos', scheduledAt: 'el día o la hora', igType: 'el tipo', fbType: 'el tipo en Facebook', networks: 'las redes', firstComment: 'el primer comentario', collaborators: 'los colaboradores', music: 'la canción', location: 'la ubicación', userTags: 'las etiquetas', altText: 'el texto alternativo', autoPublish: 'cómo se publica' };
+  const trackMc = (s: AppState, cur: PostCard, next: PostCard): PostCard => {
+    if (!cur.metricool?.ok || JSON.stringify(cur.metricool) !== JSON.stringify(next.metricool)) return next;
+    const what = (Object.keys(MC_LABEL) as (keyof PostCard)[]).filter((k) => JSON.stringify(cur[k] ?? null) !== JSON.stringify(next[k] ?? null)).map((k) => MC_LABEL[k]!);
+    if (!what.length) return next;
+    const t = s.tasks[cur.id];
+    apiHooks.mcChange?.({ taskId: cur.id, taskTitle: cur.title || t?.title || '', client: s.clients.find((c) => c.id === t?.clientId)?.name, when: cur.metricool.when, what });
+    return { ...next, mcChanged: { at: now(), by: me(), what: [...new Set([...(cur.mcChanged?.what ?? []), ...what])] } };
   };
 
   const syncPost = (s: AppState, id: string): AppState => {
@@ -231,10 +245,12 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
         const t = s.tasks[id];
         const cur: PostCard = s.posts[id] ?? { id, state: t ? stateForPrep(t.prep ?? 'pendiente', t.status, 'Idea') : 'Idea' };
         const { state: _ignored, ...rest } = patch;
-        return { ...s, posts: { ...s.posts, [id]: { ...cur, ...rest, id } } };
+        const next = trackMc(s, cur, { ...cur, ...rest, id });
+        return { ...s, posts: { ...s.posts, [id]: next } };
       }),
-    upsertPost: (card: PostCard) =>
+    upsertPost: (card0: PostCard) =>
       set((s) => {
+        const card = s.posts[card0.id] ? trackMc(s, s.posts[card0.id], card0) : card0;
         let n: AppState = { ...s, posts: { ...s.posts, [card.id]: card } };
         const t = s.tasks[card.id];
         if (t) {

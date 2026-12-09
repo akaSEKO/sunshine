@@ -2605,3 +2605,4 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
   .ib-kind { font-size: 9.5px; padding: 2px 6px; left: 5px; top: 5px; }
   .ib-used { font-size: 9.5px; }
 }
+.up-checks .ck.warn { background: color-mix(in srgb, #d9363e 14%, var(--surface)); color: #b3262d; }

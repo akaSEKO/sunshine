@@ -196,6 +196,17 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
       const icon = marks.length === 1 ? ({ terminado: '✅', programado: '🗓️', subido: '🚀' } as Record<string, string>)[marks[0]] ?? '' : '✨';
       p = { title: `${icon} ${head}`, body: bodyText, url: items.length === 1 ? `/#tarea-${encodeURIComponent(items[0].id)}` : '/#inicio', tag: `estado-${me}` };
     }
+    // Algo ya programado en Metricool se ha cambiado en Sunshine: aviso a los dos con el detalle
+    if (body.type === 'mc-cambio') {
+      const what = (Array.isArray(body.what) ? body.what : []).map((x: unknown) => clip(String(x), 40)).slice(0, 8);
+      const pm: Payload = {
+        title: `⚠️ Cambiar también en Metricool · ${clip(String(body.client ?? ''), 30)}`,
+        body: `${NAME[me]} ha cambiado ${what.join(', ') || 'algo'} de «${title}»${body.when ? ` (${clip(String(body.when), 30)})` : ''}. En Metricool sigue la versión anterior: cambiadlo allí.`,
+        url,
+        tag: `mc-${body.taskId}`,
+      };
+      return json(await sendTo(env, sb, [me, other], pm));
+    }
     if (!p) return json({ ok: true, skipped: true });
     return json(await sendTo(env, sb, [other], p));
   }

@@ -8,6 +8,7 @@ export type NotifyPayload =
   | { type: 'permanente'; taskId: string; taskTitle: string; text: string }
   | { type: 'asignada'; taskId: string; taskTitle: string; to: 'jenni' | 'sergio' | 'ambos' }
   | { type: 'idea'; text: string }
+  | { type: 'mc-cambio'; taskId: string; taskTitle: string; client?: string; when?: string; what: string[] }
   | { type: 'estado'; items: { id: string; title: string; client?: string; mark: 'terminado' | 'programado' | 'subido' }[] };
 
 export async function apiFetch(path: string, body?: unknown, method = 'POST'): Promise<Response | null> {

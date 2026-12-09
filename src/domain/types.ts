@@ -187,6 +187,8 @@ export interface PostCard {
   /** Si esta ficha la ha rellenado un plan de contenido: qué había antes y qué escribió el plan */
   fromPlan?: { planId: string; idx: number; prev: PlanFields; wrote: PlanFields; story?: boolean };
   metricool?: { at: string; by: UserId; ok: boolean; message?: string; id?: string; when?: string };
+  /** Cambios hechos en Sunshine después de programarla (Metricool no se entera solo) */
+  mcChanged?: { at: string; by: UserId; what: string[] };
   /** Copy escrito por Banano con «copys de todo el plan» (para saber que está sin revisar) */
   copyBy?: 'banano';
 }

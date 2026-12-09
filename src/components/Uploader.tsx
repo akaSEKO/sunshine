@@ -356,6 +356,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
     if (c?.copyBy === 'banano' && c.copy) info.push('Copy de Banano sin revisar');
     if (whenOf[t.id]?.bumped) info.push('Hora movida para no coincidir con otra de la marca');
     if (files.length && c?.media?.length && c.media.some((m) => !files.some((f) => f.ref === m))) info.push(`La ficha ya tenía ${c.media.length} archivo${c.media.length === 1 ? '' : 's'}: se cambian por estos`);
+    if (c?.mcChanged?.what.length) info.push(`Cambiado aquí después de programar (${c.mcChanged.what.join(', ')}): cambiadlo también en Metricool`);
     if (c?.metricool?.ok) info.push(`Ya está en Metricool${c.metricool.when ? ` (${fmtShort(c.metricool.when.slice(0, 10))} ${c.metricool.when.slice(11, 16)})` : ''}`);
     return { files, ig, nets, block, manual, info };
   };
@@ -609,7 +610,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
         if (!r) throw new Error('Inicia sesión para programar.');
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error((j.error ?? `Error ${r.status}`) + (ig === 'TRIAL' ? ' · Si Instagram no os deja reels de prueba, cambiadlo a Reel.' : ''));
-        api.patchPost(t.id, { ...base, metricool: { at: new Date().toISOString(), by: state.currentUser, ok: true, id: j.id ?? 'ok', when: at } });
+        api.patchPost(t.id, { ...base, mcChanged: undefined, metricool: { at: new Date().toISOString(), by: state.currentUser, ok: true, id: j.id ?? 'ok', when: at } });
         if (!draft && !marksOf(t.task).programado) toggleMark(api, state, t.task, 'programado', true);
         if (!story && card.copy?.trim()) {
           const prev = (client.lastCopies ?? []).filter((x) => x.text !== card.copy!.trim());
@@ -728,7 +729,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
           <div className="up-d">{fmtShort(t.date)}{t.next && <span className="up-star"> ★ siguiente</span>}</div>
           <div className="up-pt">{t.title}</div>
           <div className="up-checks">
-            {scheduled && <span className="ck ok">✓ en Metricool</span>}
+            {scheduled && (c?.mcChanged ? <span className="ck warn">⚠️ cambiar en Metricool</span> : <span className="ck ok">✓ en Metricool</span>)}
             {!t.story && <span className={`ck${c?.copy?.trim() ? (c.copyBy === 'banano' ? ' ai' : ' ok') : ''}`}>{c?.copy?.trim() ? (c.copyBy === 'banano' ? '✨ copy de Banano' : '✓ copy') : 'sin copy'}</span>}
             {c?.music && <span className="ck ok">♪ canción</span>}
             {!ids.length && !!c?.media?.length && <span className="ck">📎 {c.media.length} en la ficha</span>}
@@ -1153,6 +1154,12 @@ function PieceSheet({ t, files, siblings, w, ig, check, live, onReorder, onUnpla
                 {!story && <div className="ps2-ig-t"><b>{handle}</b> {d.copy || <span className="muted">Sin copy todavía</span>}{d.hashtagsText ? `\n\n${d.hashtagsText}` : ''}</div>}
               </div>
             </div>
+            {card.mcChanged && (
+              <div className="ps2-card">
+                <p className="ps2-note bad"><TriangleAlert />Después de programarla se ha cambiado aquí: {card.mcChanged.what.join(', ')}. En Metricool sigue la versión anterior.</p>
+                <button className="btn sm" onClick={() => api.patchPost(t.id, { mcChanged: undefined })}><Check />Ya lo he cambiado en Metricool</button>
+              </div>
+            )}
             {(check.block.length > 0 || check.info.some((x) => !(d.copy?.trim() && /copy/i.test(x))) || result) && (
               <div className="ps2-card">
                 {check.block.map((x) => <p key={x} className="ps2-note bad"><TriangleAlert />{x}</p>)}
