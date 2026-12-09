@@ -211,6 +211,8 @@ export interface PlanItem {
   refUrl?: string;
   /** Identificador fijo de la publicación (para que el guion la siga aunque se mueva o cambie) */
   key?: string;
+  /** Foto propia para verla en el tablero del feed (p. ej. una ya hecha del mes anterior) */
+  cover?: string;
 }
 
 /** Una historia dentro de un pack */

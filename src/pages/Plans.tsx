@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { IdeaEditor } from './IdeaBox';
 import {
-  ArrowDown, ArrowUp, Check, History, Maximize2, CalendarCheck, CalendarDays, ChevronDown, ChevronRight, Clapperboard, Download, ExternalLink, FileText, Film, Instagram, Library, Lightbulb, Link2, Loader2, PenLine, Plus, RefreshCw, Replace, Sparkles, Trash2, Type, Undo2, X,
+  ArrowDown, ArrowUp, Check, GalleryHorizontal, History, Image as ImageIcon, ImagePlus, Maximize2, Play, CalendarCheck, CalendarDays, ChevronDown, ChevronRight, Clapperboard, Download, ExternalLink, FileText, Film, Instagram, Library, Lightbulb, Link2, Loader2, PenLine, Plus, RefreshCw, Replace, Sparkles, Trash2, Type, Undo2, X,
 } from 'lucide-react';
 import { uid, useStore } from '../store/store';
 import type { Client, ContentIdea, ContentPlan, PieceRef, PlanItem, ShootShot, StoryPack, StoryPiece } from '../domain/types';
@@ -17,12 +17,12 @@ import { cloudEnabled } from '../lib/supabase';
 import { missingTables } from '../store/cloud';
 import { PlanCopies, PlanMedia } from '../components/PlanTools';
 import { exportPlanPdf, PlanDocEditor, PlanPreview, type DocEdit } from '../components/PlanDoc';
-import { ClientChip, Field, Modal, Seg, toast, BackLink } from '../components/ui';
+import { ClientChip, Field, Modal, Seg, toast, BackLink, TileRow } from '../components/ui';
 import { go, href, replaceRoute } from '../router';
 import { LibraryPicker, fromLibrary, kindIcon, openIdea } from '../components/Library';
 import { DictTextarea, MicButton } from '../components/Mic';
 import { ScriptBoard } from '../components/ScriptBoard';
-import { useMedia } from '../lib/media';
+import { uploadMedia, useMedia } from '../lib/media';
 import { ideaTitle } from '../domain/ideas';
 
 const FORMATS: PlanItem['format'][] = ['Reel', 'Carrusel', 'Carrusel mixto', 'Estático'];
@@ -231,6 +231,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
   const setTab = (t: PlanTab) => replaceRoute({ name: 'plan', id, tab: t === 'plan' ? undefined : t });
   const [picking, setPicking] = useState<number | null>(null);
   const [versions, setVersions] = useState(false);
+  const [openPost, setOpenPost] = useState<number | null>(null);
 
   /** Genera el documento (nuevo, o el actual con un cambio). */
   const generate = async (withChange?: string) => {
@@ -516,17 +517,20 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
       {/* El plan: publicaciones, historias y lo que se necesita para grabar */}
       {(hasPlan || plan.items.length > 0) && (
       <section className="card plan-step" ref={planRef}>
-        <div className="pe-doc">
-          <div className="pe-doc-t">
-            <h2>Publicaciones</h2>
-            <p>Tocad «Editar» en cualquiera para cambiarla, o cambiadla por una de la biblioteca. El PDF, el guion técnico y el calendario se actualizan solos.</p>
-          </div>
-          <div className="pe-doc-b">
-            <button className={`btn sm${showPreview && editing !== 'plan' ? ' primary' : ''}`} onClick={() => { setShowPreview((v) => !v); setEditing(''); }}><FileText />{showPreview && editing !== 'plan' ? 'Ocultar PDF' : 'Ver PDF'}</button>
-            <button className={`btn sm${editing === 'plan' ? ' primary' : ''}`} onClick={() => { setEditing((v) => (v === 'plan' ? '' : 'plan')); setShowPreview(false); }}><PenLine />{editing === 'plan' ? 'Editando el PDF' : 'Editar el PDF'}</button>
-            <button className="btn sm" disabled={!!busy || !hasPlan} onClick={() => download('plan')}>{busy === 'pdf-plan' ? <Loader2 className="spin" /> : <Download />}Descargar PDF</button>
-          </div>
+        <div className="pe-doc-t" style={{ marginBottom: 12 }}>
+          <h2>Publicaciones</h2>
+          <p>Así se verá el feed: la 1 es la de abajo a la derecha. Tocad una para editarla.</p>
         </div>
+        <TileRow
+          compact
+          label="El PDF del plan"
+          tiles={[
+            { key: 'ver', label: showPreview && editing !== 'plan' ? 'Ocultar PDF' : 'Ver PDF', icon: FileText, c: '#ff7a45', on: showPreview && editing !== 'plan', onClick: () => { setShowPreview((v) => !v); setEditing(''); } },
+            { key: 'editar', label: editing === 'plan' ? 'Editando PDF' : 'Editar PDF', icon: PenLine, c: '#5b7cff', on: editing === 'plan', onClick: () => { setEditing((v) => (v === 'plan' ? '' : 'plan')); setShowPreview(false); } },
+            { key: 'bajar', label: busy === 'pdf-plan' ? 'Preparando…' : 'Descargar', icon: Download, c: '#2fae8f', onClick: () => { if (!busy && hasPlan) void download('plan'); } },
+            { key: 'nueva', label: 'Añadir', icon: Plus, c: '#e2559b', onClick: () => { up({ items: [...plan.items, { format: 'Reel', concept: '', pillar: '', description: '' }] }); setOpenPost(plan.items.length); } },
+          ]}
+        />
         {showPreview && editing !== 'plan' && <div style={{ marginBottom: 14 }}><PlanPreview plan={cleanList(withDays(state, plan))} client={client} /></div>}
         {editing === 'plan' && (
           <div style={{ marginBottom: 14 }}>
@@ -536,36 +540,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
           <>
             <div className="plan-layout">
               <div>
-                <div className="pc2-list">
-                  {plan.items.map((it, i) => (
-                    <PostCard
-                      key={it.key ?? i}
-                      n={i + 1}
-                      item={it}
-                      client={client}
-                      total={plan.items.length}
-                      date={assign[i]?.date}
-                      first={i === 0}
-                      last={i === plan.items.length - 1}
-                      whenSelect={
-                        <select className={`select plan-when${assign[i] ? '' : ' none'}`} value={it.slot ?? ''} onChange={(e) => setItem(i, { slot: e.target.value || undefined })} aria-label="Fecha del post">
-                          <option value="">{assign[i] && !it.slot ? `Automático · ${fmtShort(assign[i]!.date)}` : 'Automático · sin post'}</option>
-                          {slots.map((t) => {
-                            const other = assign.findIndex((x, k) => k !== i && x?.id === t.id);
-                            return <option key={t.id} value={t.id}>{fmtShort(t.date)}{other >= 0 ? ` (ahora es la ${other + 1})` : ''}</option>;
-                          })}
-                        </select>
-                      }
-                      onSet={(p) => setItem(i, p)}
-                      onMove={(d) => move(i, d)}
-                      onRemove={() => { const before = plan; up({ items: plan.items.filter((_, k) => k !== i) }); toast(`Publicación ${i + 1} quitada (también del guion).`, () => api.upsertPlan(before)); }}
-                      onLibrary={() => setPicking(i)}
-                      onApply={(idea) => swapFromLibrary(i, idea)}
-                      onUnlink={() => unlinkRef(i)}
-                    />
-                  ))}
-                </div>
-                <button className="btn sm" style={{ marginTop: 10 }} onClick={() => up({ items: [...plan.items, { format: 'Reel', concept: '', pillar: '', description: '' }] })}><Plus />Añadir publicación</button>
+                <FeedBoard plan={plan} client={client} dates={assign.map((t) => t?.date)} onOpen={setOpenPost} />
 
                 <h3 className="plan-sub-h">Feed de historias</h3>
                 {packs.length === 0 ? (
@@ -694,6 +669,31 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
       {tab === 'copys' && <PlanCopies plan={plan} client={client} />}
       {tab === 'montajes' && <PlanMedia plan={plan} client={client} />}
       {versions && <PlanVersions plan={plan} onClose={() => setVersions(false)} />}
+      {openPost !== null && plan.items[openPost] && (
+        <PostSheet
+          n={openPost + 1}
+          item={plan.items[openPost]}
+          client={client}
+          total={plan.items.length}
+          date={assign[openPost]?.date}
+          whenSelect={
+            <select className={`select plan-when${assign[openPost] ? '' : ' none'}`} value={plan.items[openPost].slot ?? ''} onChange={(e) => setItem(openPost, { slot: e.target.value || undefined })} aria-label="Fecha del post">
+              <option value="">{assign[openPost] && !plan.items[openPost].slot ? `Automático · ${fmtShort(assign[openPost]!.date)}` : 'Automático · sin post'}</option>
+              {slots.map((t) => {
+                const other = assign.findIndex((x, k) => k !== openPost && x?.id === t.id);
+                return <option key={t.id} value={t.id}>{fmtShort(t.date)}{other >= 0 ? ` (ahora es la ${other + 1})` : ''}</option>;
+              })}
+            </select>
+          }
+          onSet={(p) => setItem(openPost, p)}
+          onMove={(d) => { const j = openPost + d; if (j < 0 || j >= plan.items.length) return; move(openPost, d); setOpenPost(j); }}
+          onRemove={() => { const i = openPost; const before = plan; setOpenPost(null); up({ items: plan.items.filter((_, k) => k !== i) }); toast(`Publicación ${i + 1} quitada (también del guion).`, () => api.upsertPlan(before)); }}
+          onLibrary={() => setPicking(openPost)}
+          onApply={(idea) => swapFromLibrary(openPost, idea)}
+          onUnlink={() => unlinkRef(openPost)}
+          onClose={() => setOpenPost(null)}
+        />
+      )}
       {picking !== null && plan.items[picking] && (
         <LibraryPicker client={client} kind={plan.items[picking].format === 'Reel' ? 'Reel' : 'Carrusel'} onPick={(idea) => swapFromLibrary(picking, idea)} onClose={() => setPicking(null)} />
       )}
@@ -1078,6 +1078,147 @@ function PlanVersions({ plan, onClose }: { plan: ContentPlan; onClose: () => voi
           </div>
         ))}
       </div>
+    </Modal>
+  );
+}
+
+/** Lo que se ve en el cuadrado del tablero: foto propia, la de la referencia o el color. */
+function useTileImg(item: PlanItem): string | undefined {
+  const { state } = useStore();
+  const idea = item.ideaId ? state.ideas.find((x) => x.id === item.ideaId) : undefined;
+  return useMedia(item.cover ?? idea?.thumb ?? idea?.shot);
+}
+
+function FeedTile({ n, item, client, total, date, onOpen }: { n: number; item: PlanItem; client: Client; total: number; date?: string; onOpen: () => void }) {
+  const img = useTileImg(item);
+  const reel = item.format === 'Reel';
+  const hasRef = !!(item.ideaId || item.refUrl);
+  const hasShots = howLines(item).length > 0;
+  return (
+    <button type="button" className={`fb-tile${img ? ' photo' : ''}`} style={{ background: img ? '#111' : itemColor(client, item, n, total) }} onClick={onOpen} aria-label={`Publicación ${n}: ${item.concept || 'sin título'}`}>
+      {img && <img src={img} alt="" />}
+      {reel && img && <span className="fb-play" aria-hidden><Play /></span>}
+      <span className="fb-top">
+        <span className="fb-n">{n}</span>
+        <span className="fb-k">{reel ? <Clapperboard /> : item.format === 'Estático' ? <ImageIcon /> : <GalleryHorizontal />}</span>
+      </span>
+      <span className="fb-b">
+        <b>{item.concept || 'Sin título'}</b>
+        <span className="fb-meta">
+          {date && <small>{fmtShort(date)}</small>}
+          <i className={hasRef ? 'y' : ''} title={hasRef ? 'Con referencia' : 'Sin referencia'} />
+          <i className={hasShots ? 'y' : ''} title={hasShots ? 'Con planos' : 'Sin planos'} />
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/** El plan como el feed de Instagram: la última arriba a la izquierda y la 1 abajo del todo. */
+function FeedBoard({ plan, client, dates, onOpen }: { plan: ContentPlan; client: Client; dates: (string | undefined)[]; onOpen: (i: number) => void }) {
+  const order = plan.items.map((it, i) => ({ it, i })).reverse();
+  return (
+    <div className="fb">
+      <div className="fb-grid">
+        {order.map(({ it, i }) => <FeedTile key={it.key ?? i} n={i + 1} item={it} client={client} total={plan.items.length} date={dates[i]} onOpen={() => onOpen(i)} />)}
+      </div>
+      <p className="fb-legend"><i className="y" /> referencia <i className="y" /> planos · el ▶ es un reel</p>
+    </div>
+  );
+}
+
+/** Al tocar una publicación del tablero: todo lo suyo por pestañas. */
+function PostSheet({
+  n, item, client, total, date, whenSelect, onSet, onMove, onRemove, onLibrary, onApply, onUnlink, onClose,
+}: {
+  n: number; item: PlanItem; client: Client; total: number; date?: string; whenSelect: ReactNode;
+  onSet: (p: Partial<PlanItem>) => void; onMove: (d: -1 | 1) => void; onRemove: () => void; onLibrary: () => void; onApply: (i: ContentIdea) => void; onUnlink: () => void; onClose: () => void;
+}) {
+  const [tab, setTab] = useState<'idea' | 'planos' | 'ref' | 'foto'>(item.concept ? 'planos' : 'idea');
+  const img = useTileImg(item);
+  const own = useMedia(item.cover);
+  const file = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const lines = howLines(item);
+  const upload = async (f?: File | null) => {
+    if (!f) return;
+    setBusy(true);
+    try {
+      onSet({ cover: await uploadMedia(f, 1080) });
+    } catch (e) {
+      toast('No se ha podido subir: ' + (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      wide
+      title={
+        <span className="ps-h">
+          <span className="ps-img" style={{ background: img ? '#111' : itemColor(client, item, n, total) }}>{img ? <img src={img} alt="" /> : n}</span>
+          <span><small>Publicación {n} · {item.format}{date ? ` · ${fmtShort(date)}` : ''}</small>{item.concept || 'Sin título'}</span>
+        </span>
+      }
+      onClose={onClose}
+      footer={
+        <>
+          <button className="icon-btn ghost danger" aria-label={`Quitar la publicación ${n}`} onClick={() => { if (confirm(`¿Quitar la publicación ${n}? También se quitan sus planos del guion.`)) onRemove(); }}><Trash2 /></button>
+          <button className="btn ghost sm" disabled={n === 1} onClick={() => onMove(-1)}><ArrowUp />Antes</button>
+          <button className="btn ghost sm" disabled={n === total} onClick={() => onMove(1)}><ArrowDown />Después</button>
+          <span style={{ flex: 1 }} />
+          <button className="btn primary" onClick={onClose}><Check />Hecho</button>
+        </>
+      }
+    >
+      <div className="seg ps-tabs" role="tablist">
+        {([['idea', 'Idea'], ['planos', `Planos${lines.length ? ` (${lines.length})` : ''}`], ['ref', 'Referencia'], ['foto', 'Foto']] as const).map(([k, l]) => (
+          <button key={k} type="button" role="tab" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>
+        ))}
+      </div>
+      {tab === 'idea' && (
+        <div className="form">
+          <div className="row2">
+            <Field label="Formato">
+              <select className="select" value={item.format} onChange={(e) => onSet({ format: e.target.value as PlanItem['format'] })}>
+                {FORMATS.map((f) => <option key={f}>{f}</option>)}
+              </select>
+            </Field>
+            <Field label="Día">{whenSelect}</Field>
+          </div>
+          <Field label="Título"><input className="input" value={item.concept} onChange={(e) => onSet({ concept: e.target.value })} placeholder="Ej.: La masa que espera 48 horas" /></Field>
+          <Field label="Pilar de contenido"><input className="input" value={item.pillar} onChange={(e) => onSet({ pillar: e.target.value })} placeholder="Producto, equipo, clientes…" /></Field>
+          <Field label="La idea"><DictTextarea minHeight={90} value={item.description} onChange={(v) => onSet({ description: v })} placeholder="Qué se cuenta y cómo" /></Field>
+          <div className="ps-color">
+            <span className="label">Color en el PDF</span>
+            <ColorDot client={client} item={item} n={n} total={total} onPick={(color) => onSet({ color })} />
+            <span className="muted" style={{ fontSize: 12 }}>Tocad para cambiarlo</span>
+          </div>
+        </div>
+      )}
+      {tab === 'planos' && (
+        <div className="form">
+          <Field label="Planos (uno por línea · van al guion técnico)">
+            <DictTextarea minHeight={170} value={item.how ?? ''} onChange={(v) => onSet({ how: v })} placeholder={'Plano cenital cortando la pizza\nOrégano cayendo a cámara lenta'} />
+          </Field>
+          {!item.how?.trim() && lines.length > 0 && <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Sin planos escritos: el guion usa las frases de la idea.</p>}
+        </div>
+      )}
+      {tab === 'ref' && <RefControls big n={n} item={item} client={client} onLibrary={onLibrary} onApply={onApply} onUnlink={onUnlink} />}
+      {tab === 'foto' && (
+        <div className="ps-foto">
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>Para ver el feed como quedará: una foto vuestra (por ejemplo, una ya hecha del mes anterior). Si no ponéis ninguna, se ve la de la referencia y, si tampoco hay, el color.</p>
+          {own ? (
+            <div className="ps-foto-img"><img src={own} alt="" /><button type="button" className="btn sm" onClick={() => onSet({ cover: undefined })}><X />Quitar la foto</button></div>
+          ) : (
+            <button type="button" className="ib-shot-add" onClick={() => file.current?.click()} disabled={busy}>
+              {busy ? <Loader2 className="spin" /> : <ImagePlus />}
+              <span>Subir una foto<small>Solo para el tablero; el PDF no cambia</small></span>
+            </button>
+          )}
+          <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }} />
+        </div>
+      )}
     </Modal>
   );
 }
