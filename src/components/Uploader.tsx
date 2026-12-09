@@ -406,9 +406,10 @@ function Uploader({ onClose }: { onClose: () => void }) {
       files.some((f) => f.st === 'error') && 'Un archivo no se ha subido',
       type === 'REEL' && (files.length !== 1 || !files[0].video) && 'Un reel lleva un solo vídeo',
       files.length > 10 && 'Máximo 10 en un carrusel',
-      live && !client?.metricoolBlogId && 'Falta asociar la marca de Metricool',
+      live && t.story && !client?.metricoolBlogId && 'Esta marca no está en Metricool: la historia se sube a mano',
     ].filter(Boolean) as string[];
   };
+  const mcOf = (t: Target) => state.clients.find((c) => c.id === t.clientId)?.metricoolBlogId;
   const ready = used.filter((t) => !problemsOf(t).length && results[t.id]?.ok !== true);
   const pending = items.some((i) => i.st === 'cola' || i.st === 'subiendo');
 
@@ -433,8 +434,8 @@ function Uploader({ onClose }: { onClose: () => void }) {
       if (!t.story) {
         api.upsertPost({ ...(card ?? { id: t.id, state: 'Idea' as const }), media, image: media.find((_, k) => !files[k].video) ?? card?.image, pubType: type, scheduledAt: at });
       }
-      if (!live) {
-        setResults((r) => ({ ...r, [t.id]: { ok: true, msg: 'Guardado en la ficha' } }));
+      if (!live || !client?.metricoolBlogId) {
+        setResults((r) => ({ ...r, [t.id]: { ok: true, msg: live ? 'Guardado en la ficha (la marca no está en Metricool)' : 'Guardado en la ficha' } }));
         continue;
       }
       try {
@@ -519,7 +520,8 @@ function Uploader({ onClose }: { onClose: () => void }) {
           {(!t.story || !ids.length) && <div className="up-drop">{ids.length ? '+' : t.story ? 'Suelta la historia' : 'Suelta aquí'}</div>}
         </div>
         {pr.length > 0 && <div className="up-warn"><TriangleAlert />{pr[0]}</div>}
-        {!pr.length && noCopy && !res && <div className="up-note">Sin copy: irá como borrador a Metricool</div>}
+        {!pr.length && ids.length > 0 && !res && live && !t.story && !mcOf(t) && <div className="up-note">Esta marca no está en Metricool: se guarda en la ficha</div>}
+        {!pr.length && noCopy && !res && (!live || mcOf(t)) && <div className="up-note">{live ? 'Sin copy: irá como borrador a Metricool' : 'Sin copy todavía'}</div>}
         {res && <div className={res.ok ? 'up-ok' : 'up-warn'}>{res.ok ? <Check /> : <TriangleAlert />}{res.msg}</div>}
       </div>
     );
