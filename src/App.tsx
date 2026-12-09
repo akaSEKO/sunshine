@@ -1,6 +1,8 @@
 import { BirthdaySurprise } from './components/Birthday';
-import { ShootDayHost } from './components/ShootDay';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ShootDayHost, ShootListHost } from './components/ShootDay';
+import { IdeaHost, InboxHost } from './components/Library';
+import { autoLearn } from './lib/brandMemory';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from './store/store';
 import { useRoute, type Route } from './router';
 import { SKINS } from './domain/types';
@@ -15,15 +17,7 @@ import ClientDetail from './pages/ClientDetail';
 import Shoots from './pages/Shoots';
 import Projects from './pages/Projects';
 import Flash from './pages/Flash';
-import Settings from './pages/Settings';
 import Login from './pages/Login';
-import Journal from './pages/Journal';
-import Focus from './pages/Focus';
-import Finance from './pages/Finance';
-import PhotoEdit from './pages/PhotoEdit';
-import Plans, { PlanEditor } from './pages/Plans';
-import Creator from './pages/Creator';
-import IdeaBox from './pages/IdeaBox';
 import { Assistant } from './components/Assistant';
 import { PublisherHost } from './components/Publisher';
 import { RowMenuHost } from './components/RowMenu';
@@ -33,6 +27,17 @@ import { openTask } from './components/tasks';
 import { setBadge } from './lib/push';
 import { anim, SOFT } from './lib/motion';
 import { ui } from './lib/uisound';
+
+// Pantallas pesadas: se cargan al abrirlas (la app arranca antes)
+const Settings = lazy(() => import('./pages/Settings'));
+const Journal = lazy(() => import('./pages/Journal'));
+const Focus = lazy(() => import('./pages/Focus'));
+const Finance = lazy(() => import('./pages/Finance'));
+const PhotoEdit = lazy(() => import('./pages/PhotoEdit'));
+const Plans = lazy(() => import('./pages/Plans'));
+const PlanEditor = lazy(() => import('./pages/Plans').then((m) => ({ default: m.PlanEditor })));
+const Creator = lazy(() => import('./pages/Creator'));
+const IdeaBox = lazy(() => import('./pages/IdeaBox'));
 
 function useTheme(inFocus: boolean) {
   const { state } = useStore();
@@ -58,7 +63,15 @@ function useTheme(inFocus: boolean) {
 const pageKey = (r: Route) => (r.name === 'tareas' ? `tareas-${r.user}` : r.name === 'cliente' || r.name === 'plan' ? `${r.name}-${r.id}` : r.name === 'creador' ? `creador-${r.id ?? ''}-${r.tool ?? ''}` : r.name);
 
 export default function App() {
-  const { state, today, mode, auth, sync } = useStore();
+  const { state, today, mode, auth, sync, api } = useStore();
+  // Memoria de marca automática: un rato después de abrir, una vez al día
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  useEffect(() => {
+    if (mode !== 'nube' || auth !== 'dentro') return;
+    const t = setTimeout(() => void autoLearn(stateRef.current, today, api.updateClient), 45_000);
+    return () => clearTimeout(t);
+  }, [mode, auth, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const route = useRoute();
   const [flash, setFlash] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -149,7 +162,7 @@ export default function App() {
       case 'ideas': return <Flash />;
       case 'fotos': return <PhotoEdit />;
       case 'planes': return <Plans />;
-      case 'plan': return <PlanEditor id={route.id} />;
+      case 'plan': return <PlanEditor id={route.id} tab={route.tab} />;
       case 'creador': return <Creator id={route.id} tool={route.tool} />;
       case 'caja': return <IdeaBox clientId={route.id} />;
       case 'ajustes': return <Settings />;
@@ -190,7 +203,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="main" ref={mainRef}>{page}</main>
+      <main className="main" ref={mainRef}><Suspense fallback={<div className="page-loading" aria-label="Cargando" />}>{page}</Suspense></main>
 
       <GlassNav route={route} />
       <Assistant onFlash={() => setFlash(true)} />
@@ -200,7 +213,10 @@ export default function App() {
       <TaskSheetHost />
       <PublisherHost />
       <ShootDayHost />
+      <ShootListHost />
       <BirthdaySurprise ready={boot === 'app' && !splashOn} />
+      <IdeaHost />
+      <InboxHost ready={!splashOn && boot === 'app'} />
       <RowMenuHost />
       {boot === 'hub' && <Hub first={hubFirst} onClose={() => setBoot('app')} />}
       {splash}

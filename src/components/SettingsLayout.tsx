@@ -1,19 +1,20 @@
 // Ajustes divididos en apartados: un botón grande por apartado; cada uno abre su página.
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  Bell, BrainCircuit, CalendarOff, ChevronLeft, Database, Feather, Palette, Plug, Repeat, Smartphone, Store,
+  Bell, BrainCircuit, CalendarOff, ChevronLeft, Database, Feather, Palette, Plug, Repeat, Share, Smartphone, Store,
 } from 'lucide-react';
 import { useStore } from '../store/store';
 import { SKINS } from '../domain/types';
 import { ui } from '../lib/uisound';
 
-export type SectionKey = 'poesia' | 'apariencia' | 'avisos' | 'marcas' | 'memoria' | 'auto' | 'festivos' | 'conexiones' | 'datos' | 'instalar';
+export type SectionKey = 'atajos' | 'poesia' | 'apariencia' | 'avisos' | 'marcas' | 'memoria' | 'auto' | 'festivos' | 'conexiones' | 'datos' | 'instalar';
 
 interface Meta { key: SectionKey; title: string; sub: string; icon: typeof Bell; c: string; c2: string; group: 'tu' | 'equipo' | 'app' }
 export const SECTIONS: Meta[] = [
   { key: 'apariencia', title: 'Apariencia y cuenta', sub: 'Temas, sonidos y quién usa el dispositivo', icon: Palette, c: '#ffb3d9', c2: '#e14fa0', group: 'tu' },
   { key: 'avisos', title: 'Notificaciones', sub: 'Avisos, celebraciones y diagnóstico', icon: Bell, c: '#ffd84d', c2: '#ffab2e', group: 'tu' },
   { key: 'poesia', title: 'Poesía', sub: 'Alejandra Pizarnik: frases de Foco y poema del día', icon: Feather, c: '#a9c3e8', c2: '#3f63a8', group: 'tu' },
+  { key: 'atajos', title: 'Atajos del iPhone', sub: 'De Instagram a la biblioteca', icon: Share, c: '#f58fd0', c2: '#8a49ff', group: 'tu' },
   { key: 'instalar', title: 'Instalar la app', sub: 'iPhone, Mac y Windows', icon: Smartphone, c: '#d6d6d6', c2: '#8a8a8a', group: 'tu' },
   { key: 'marcas', title: 'Marcas', sub: 'Plantillas, hashtags, Canva y Metricool', icon: Store, c: '#ffab84', c2: '#ff6f3c', group: 'equipo' },
   { key: 'memoria', title: 'Memoria de Banano', sub: 'Lo que sabe de cada marca', icon: BrainCircuit, c: '#ffe27a', c2: '#ffc21a', group: 'equipo' },

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ArrowUpRight, Camera, Plus, Shuffle } from 'lucide-react';
+import { ArrowUpRight, Camera, CalendarCheck, MessageSquareText, Plus, Shuffle } from 'lucide-react';
 import { useStore } from '../store/store';
 import {
-  forUser, isDone, isPiece, madeNotScheduled, missedStories, monthRange, overdue, pieceState, progress, weekRange, workFor, byKind,
+  forUser, isDone, isPiece, madeNotScheduled, missedStories, monthRange, overdue, pieceState, progress, weekRange, byKind,
 } from '../domain/selectors';
 import { addDays, capitalize, diffDays, fmtDayMonth, fmtLong, fmtRelative, fmtShort, weekday } from '../domain/dates';
 import type { Task, UserId } from '../domain/types';
@@ -13,6 +13,9 @@ import { Linkified } from '../components/Notes';
 import { Avatar } from '../components/ui';
 import { isHoliday } from '../domain/engine';
 import { FilmedCards, SpreadLateSheet, openShootDay } from '../components/ShootDay';
+import { WeekScheduler } from '../components/WeekScheduler';
+import { StoryBankPicker, isEmptyStory } from '../components/StoryBank';
+import { MessageToTasks } from '../components/MessageToTasks';
 import { isMovable } from '../domain/shootDay';
 
 function greeting() {
@@ -52,6 +55,9 @@ export default function Home() {
   const { state, today } = useStore();
   const [newTask, setNewTask] = useState(false);
   const [spread, setSpread] = useState(false);
+  const [week, setWeek] = useState(false);
+  const [bankFor, setBankFor] = useState<Task | null>(null);
+  const [msg, setMsg] = useState(false);
   const me = state.currentUser;
   const clients = state.clients.filter((c) => !c.archived);
   const all = Object.values(state.tasks);
@@ -122,6 +128,8 @@ export default function Home() {
           <h1>{greeting()}, {me === 'jenni' ? 'Jenni' : 'Sergio'}</h1>
         </div>
         <div className="actions">
+          <button className="btn" onClick={() => setWeek(true)}><CalendarCheck />Programar la semana</button>
+          <button className="btn" onClick={() => setMsg(true)}><MessageSquareText />Mensaje de un cliente</button>
           <button className="btn" onClick={() => openShootDay({})}><Camera />Hoy toca grabación</button>
           <button className="btn primary" onClick={() => setNewTask(true)}><Plus />Nueva tarea</button>
         </div>
@@ -146,11 +154,15 @@ export default function Home() {
               const list = todayPieces.filter((t) => t.clientId === c.id).sort((a, b) => (a.kind === b.kind ? (a.time ?? '99').localeCompare(b.time ?? '99') : a.kind === 'post' ? -1 : 1));
               if (!list.length) return null;
               const left = list.filter((t) => ['sin-crear', 'sin-programar'].includes(pieceState(t))).length;
+              const empty = c.storyBank?.length ? list.find((t) => isEmptyStory(state, t)) : undefined;
               return (
                 <div className={`group sw-${c.swatch}`} key={c.id}>
                   <div className="group-h">
                     <a href={`#cliente-${c.id}`} style={{ textDecoration: 'none' }}><b>{c.name}</b></a>
-                    <span style={{ fontSize: 12.5 }}>{left ? `${left} por cubrir` : 'Todo listo'}</span>
+                    <span style={{ fontSize: 12.5, display: 'flex', gap: 8, alignItems: 'center' }}>
+                      {empty && <button className="btn sm" onClick={() => setBankFor(empty)}>💡 Story de reserva</button>}
+                      {left ? `${left} por cubrir` : 'Todo listo'}
+                    </span>
                   </div>
                   {list.map((t) => (
                     <PieceRow key={t.id} t={t} showClient={false} />
@@ -305,6 +317,9 @@ export default function Home() {
       </div>
       {newTask && <NewTaskSheet onClose={() => setNewTask(false)} />}
       {spread && <SpreadLateSheet late={movableLate} onClose={() => setSpread(false)} />}
+      {week && <WeekScheduler onClose={() => setWeek(false)} />}
+      {bankFor && <StoryBankPicker task={bankFor} onClose={() => setBankFor(null)} />}
+      {msg && <MessageToTasks onClose={() => setMsg(false)} />}
     </>
   );
 }

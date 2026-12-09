@@ -51,6 +51,14 @@ export interface Task {
   completedAt?: string;
 }
 
+export interface StoryBankItem {
+  id: string;
+  text: string;
+  kind?: string;
+  /** Días en que se ha usado */
+  used?: string[];
+}
+
 export interface Client {
   id: string;
   name: string;
@@ -86,6 +94,14 @@ export interface Client {
   igUsername?: string;
   /** Últimos copys publicados (para no repetirse) */
   lastCopies?: { at: string; text: string }[];
+  /** Lo que Banano ha aprendido solo de vuestro trabajo (copys, planes, notas…) */
+  autoKnowledge?: { text: string; at: string }[];
+  /** Cuándo aprendió por última vez (para no repetir) */
+  learnedAt?: string;
+  /** Stories de reserva: ideas que sirven cualquier día */
+  storyBank?: StoryBankItem[];
+  /** Enlace privado para que el cliente apruebe las piezas */
+  approvalToken?: string;
   /** Día de producción preferido (0-6) para crear su contenido en semanas 1-2 */
   productionDay: number;
   archived?: boolean;
@@ -150,6 +166,10 @@ export interface PostCard {
   /** Si esta ficha la ha rellenado un plan de contenido: qué había antes y qué escribió el plan */
   fromPlan?: { planId: string; idx: number; prev: PlanFields; wrote: PlanFields; story?: boolean };
   metricool?: { at: string; by: UserId; ok: boolean; message?: string };
+  /** Lo que ha dicho el cliente desde su enlace de aprobación */
+  approval?: { state: 'ok' | 'cambios'; comment?: string; at: string };
+  /** Copy escrito por Banano con «copys de todo el plan» (para saber que está sin revisar) */
+  copyBy?: 'banano';
 }
 
 export interface Attachment {
@@ -187,6 +207,8 @@ export interface PlanItem {
   ideaId?: string;
   /** Post del calendario al que quedó pegada al aprobar el plan (si se borra u omite, busca otro hueco) */
   anchor?: string;
+  /** Enlace a un post de Instagram de referencia */
+  refUrl?: string;
 }
 
 /** Una historia dentro de un pack */
@@ -279,6 +301,8 @@ export interface ShootScript {
   edited?: string;
   /** Orden de las secciones y las que se han quitado */
   layout?: { order?: string[]; hidden?: string[] };
+  /** Planos ya grabados (clave «día.bloque.plano»), compartido entre los dos */
+  done?: Record<string, { by: UserId; at: string }>;
 }
 
 export interface PlanLook {
@@ -335,6 +359,13 @@ export interface ContentIdea {
   /** Plan de contenido en el que Banano la ha usado */
   usedInPlan?: string;
   createdBy?: UserId;
+  /** Texto del post de Instagram (sin los hashtags) */
+  caption?: string;
+  hashtags?: string[];
+  /** Más capturas (la primera va en «shot») */
+  shots?: string[];
+  /** Ha llegado con el atajo del iPhone y falta decir de qué marca y qué es */
+  inbox?: boolean;
 }
 
 export interface CheckItem {
@@ -419,6 +450,8 @@ export interface Note {
   createdAt: string;
   updatedAt?: string;
   readBy: UserId[];
+  /** Escrita por el cliente desde su enlace de aprobación (nombre de la marca) */
+  byClient?: string;
 }
 
 // ---------- Journal personal (privado) ----------

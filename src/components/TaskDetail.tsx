@@ -1,6 +1,16 @@
 // Ficha de una tarea o pieza (post, story, rodaje…): lo de dentro primero, bonito y con botones.
 // Cabecera de color, estado con botones y tres pestañas: Contenido, Notas y Detalles.
-import { useState, type ReactNode } from 'react';
+import { Suspense, lazy, useState, type ReactNode } from 'react';
+import type { Client, ContentPlan } from '../domain/types';
+
+/** La hoja del plan (el editor del PDF pesa: se carga solo al abrirla) */
+const PlanSheet = lazy(() =>
+  import('./PlanDoc').then((m) => ({
+    default: ({ plan, client, idx, story }: { plan: ContentPlan; client: Client; idx: number; story?: boolean }) => (
+      <m.PlanSheetPage plan={plan} client={client} page={m.planPageIndex(plan, idx, story)} />
+    ),
+  })),
+);
 import {
   CalendarCheck, Check, Clapperboard, ExternalLink, FileText, Film, Image as ImageIcon, Images,
   LayoutGrid, Megaphone, MessageCircle, Pencil, Send, Smartphone, Sparkles, Star, Trash2, Upload, Users, X,
@@ -13,11 +23,12 @@ import { withDays } from '../domain/plans';
 import { marksOf, toggleMark, type Mark } from '../lib/marks';
 import { notifyPartner } from '../lib/notify';
 import { openPublisher } from './Publisher';
-import { PlanSheetPage, planPageIndex } from './PlanDoc';
 import { NotesPanel } from './Notes';
 import { AssigneeSeg, Field, Modal, toast } from './ui';
 import { BatchRow, timeLabel } from './tasks';
 import { go } from '../router';
+import { openShootList } from './ShootDay';
+import { StoryBankPicker, isEmptyStory } from './StoryBank';
 
 const WHO: Record<string, string> = { jenni: 'Jenni', sergio: 'Sergio', ambos: 'Los dos' };
 
@@ -122,6 +133,7 @@ function StatusSteps({ d, big }: { d: D; big?: boolean }) {
 function Inside({ d, onClose, flat }: { d: D; onClose: () => void; flat?: boolean }) {
   const { card, plan, planItem, planPack, client, state, t, piece } = d;
   const [sheet, setSheet] = useState(false);
+  const [bank, setBank] = useState(false);
   if (!t) return null;
   const idea = planItem?.description || planPack?.description || card?.idea;
   const how = planItem?.how;
@@ -170,6 +182,12 @@ function Inside({ d, onClose, flat }: { d: D; onClose: () => void; flat?: boolea
           {piece ? 'Todavía no tiene contenido. Cuando el plan de contenido le asigne una idea, aparecerá aquí.' : 'Sin descripción.'}
         </p>
       )}
+      {piece?.kind === 'story' && isEmptyStory(state, piece) && (
+        <div className="td-row">
+          <button className="btn sm" onClick={() => setBank(true)}><Sparkles />Usar una story de reserva</button>
+        </div>
+      )}
+      {bank && piece && <StoryBankPicker task={piece} onClose={() => setBank(false)} />}
       {plan && card?.fromPlan && client && (
         <div className="td-row">
           <button className="btn sm" onClick={() => setSheet((v) => !v)}><FileText />{sheet ? 'Ocultar la hoja' : 'Ver la hoja del plan'}</button>
@@ -178,7 +196,9 @@ function Inside({ d, onClose, flat }: { d: D; onClose: () => void; flat?: boolea
       )}
       {sheet && plan && card?.fromPlan && client && (
         <div style={{ marginTop: 12 }}>
-          <PlanSheetPage plan={withDays(state, plan)} client={client} page={planPageIndex(plan, card.fromPlan.idx, card.fromPlan.story)} />
+          <Suspense fallback={<p className="muted">Cargando la hoja…</p>}>
+            <PlanSheet plan={withDays(state, plan)} client={client} idx={card.fromPlan.idx} story={card.fromPlan.story} />
+          </Suspense>
         </div>
       )}
     </div>
@@ -195,6 +215,7 @@ function ActionTiles({ d, onClose }: { d: D; onClose: () => void }) {
     tiles.push({ l: 'Programar', s: 'en Metricool', icon: <Send />, on: () => openPublisher({ taskId: piece.id }), tone: 'mc' });
   if (canva) tiles.push({ l: 'Abrir Canva', s: piece?.kind === 'story' ? 'historias' : 'feed', icon: <ExternalLink />, on: () => window.open(canva, '_blank', 'noopener'), tone: 'canva' });
   if (piece?.kind === 'post' && client) tiles.push({ l: 'Ficha del feed', s: client.name, icon: <LayoutGrid />, on: () => { onClose(); go({ name: 'cliente', id: client.id }); } });
+  if (t.id.startsWith('lista:') && t.shootId) tiles.push({ l: 'Preparar el mensaje', s: 'lo que tiene que tener listo', icon: <MessageCircle />, on: () => { onClose(); openShootList(t.shootId!); }, tone: 'mc' });
   if (t.shootId) tiles.push({ l: 'Rodaje', s: 'ver la ficha', icon: <Clapperboard />, on: () => { onClose(); go({ name: 'rodajes' }); } });
   if (!tiles.length) return null;
   return (
@@ -272,6 +293,7 @@ function Hero({ d, compact }: { d: D; compact?: boolean }) {
           <span>{kind}</span>
           {client && <span className={`chip sw-${client.swatch}`}>{client.name}</span>}
           {t.priority && <span className="td-star"><Star />Prioridad</span>}
+          {card?.approval && <span className={`td-appr ${card.approval.state}`}>{card.approval.state === 'ok' ? '👍 El cliente lo aprueba' : '✏️ El cliente pide cambios'}</span>}
         </div>
         <h3>{title || <em>{isPiece(t) ? `${kind} sin título todavía` : 'Sin título'}</em>}</h3>
         <p>{capitalize(fmtLong(t.date))}{timeLabel(t) ? ` · ${timeLabel(t)}` : ''} · {WHO[t.assignee]}</p>

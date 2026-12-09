@@ -44,8 +44,8 @@ export function PublisherHost() {
   );
 }
 
-const MAX_MB = 50;
-const isVideo = (ref: string) => /^data:video|\.(mp4|mov|m4v|webm)(\?|$)/i.test(ref);
+export const MAX_MB = 50;
+export const isVideo = (ref: string) => /^data:video|\.(mp4|mov|m4v|webm)(\?|$)/i.test(ref);
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Abre Canva (en el móvil se abre la app si está instalada). */
@@ -68,6 +68,24 @@ export function CanvaButtons({ client, only }: { client?: Client; only?: 'feed' 
 let brandsCache: { blogId: string; name: string; instagram?: string }[] | null = null;
 let apiKnown: boolean | null = null;
 
+/** ¿Hay API de Metricool (plan con API)? Sin ella se programa a mano desde Metricool. */
+export async function metricoolReady(): Promise<boolean> {
+  if (brandsCache) return true;
+  if (!cloudEnabled || apiKnown === false) return false;
+  try {
+    const r = await apiFetch('/api/metricool/brands', undefined, 'GET');
+    const j = await r?.json().catch(() => null);
+    if (r?.ok && j?.brands) {
+      brandsCache = j.brands;
+      return true;
+    }
+  } catch {
+    /* sin conexión */
+  }
+  apiKnown = false;
+  return false;
+}
+
 function Thumb({ src }: { src: string }) {
   const url = useMedia(src);
   if (!url) return <span className="media-loading" />;
@@ -80,7 +98,7 @@ function nextPiece(state: ReturnType<typeof useStore>['state'], today: string, c
     .sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? '')))[0];
 }
 
-function when(t: Task | undefined, type: PubType, today: string, card?: PostCard) {
+export function when(t: Task | undefined, type: PubType, today: string, card?: PostCard) {
   let date = t && t.date >= today ? t.date : today;
   let time = card?.scheduledAt?.slice(11, 16) ?? (t?.time ? (t.timeMode === 'antes' ? `${pad(Math.max(0, Number(t.time.slice(0, 2)) - 1))}:${t.time.slice(3, 5)}` : t.time) : type === 'STORY' ? '12:00' : '13:30');
   if (card?.scheduledAt && card.scheduledAt.slice(0, 10) >= today) date = card.scheduledAt.slice(0, 10);

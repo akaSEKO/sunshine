@@ -4,7 +4,8 @@ import type {
 } from '../domain/types';
 import { seedState } from '../domain/seed';
 import { syncTasks } from '../domain/engine';
-import type { ISODate } from '../domain/dates';
+import { addDays, todayISO, type ISODate } from '../domain/dates';
+import { isWorkday } from '../domain/engine';
 import { isPiece, isUnread, itemsOf, noteTarget, notesOf, slotOf } from '../domain/selectors';
 import { sorted } from './sync';
 import type { Move } from '../domain/shootDay';
@@ -40,6 +41,27 @@ function putShoot(s: AppState, sh: Shoot): AppState {
   const exists = s.shoots.some((x) => x.id === sh.id);
   return { ...s, shoots: sorted('shoots', exists ? s.shoots.map((x) => (x.id === sh.id ? sh : x)) : [...s.shoots, sh]), tasks: { ...s.tasks, [tid]: task } };
 }
+/** Recordatorio para mandar al cliente lo que tiene que tener listo: 2 días laborables antes (o hoy, si no da tiempo). */
+function withListTask(s: AppState, sh: Shoot): AppState {
+  const client = s.clients.find((c) => c.id === sh.clientId);
+  if (!client) return s;
+  let d = sh.date;
+  for (let k = 0; k < 2; ) {
+    d = addDays(d, -1);
+    if (isWorkday(d, s.holidays)) k++;
+  }
+  const today = todayISO();
+  if (d < today) d = today;
+  if (d > sh.date) return s;
+  const id = `lista:${sh.id}`;
+  const task: Task = {
+    id, kind: 'otra', action: null, title: `Mandar a ${client.name} lo que tiene que tener listo`, clientId: client.id, date: d,
+    assignee: sh.responsible, status: s.tasks[id]?.status ?? 'pendiente', shootId: sh.id, modified: true,
+    note: `Para la grabación del ${sh.date}. Ábrela y pulsa «Preparar el mensaje».`,
+  };
+  return { ...s, tasks: { ...s.tasks, [id]: task } };
+}
+
 /** Cambiar de día a mano: la regla ya no la vuelve a mover. */
 function applyMoves(s: AppState, moves: Move[]): AppState {
   if (!moves.length) return s;
@@ -244,6 +266,7 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
         const sh = s.shoots.find((x) => x.id === id);
         const tasks = { ...restoreMoved(s, sh?.moved).tasks };
         delete tasks[`rodaje:${id}`];
+        delete tasks[`lista:${id}`];
         return { ...s, shoots: s.shoots.filter((x) => x.id !== id), tasks };
       }),
 
@@ -257,6 +280,7 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
       set((s) => {
         let n = putShoot(s, { ...sh, moved: [...(sh.moved ?? []), ...moves.map((m) => ({ id: m.id, from: m.from, modified: s.tasks[m.id]?.modified }))] });
         n = applyMoves(n, moves);
+        n = withListTask(n, sh);
         // Las fichas de las piezas a grabar: «Pendiente de grabación»
         const posts = { ...n.posts };
         for (const id of pieceIds) {

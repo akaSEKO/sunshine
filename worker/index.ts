@@ -14,6 +14,8 @@ import { generateVapidKeys, sendPush, type PushSubscriptionJSON, type VapidKeys 
 import { CATEGORIES, plan, type Category, type Notif, type Prefs } from './jobs';
 import { assistant } from './assistant';
 import { brands, schedule, type McEnv } from './metricool';
+import { approvalPage, approvalVerdict, inbox, shortcutToken } from './public';
+import { igInfo, imageDataUrl } from './instagram';
 
 interface Env extends McEnv {
   ASSETS: { fetch: (req: Request) => Promise<Response> };
@@ -108,6 +110,21 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/health') return json(await health(env));
   const sb = db(env);
   if (path === '/api/push/key') return json({ publicKey: (await vapid(sb)).publicKey });
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
+
+  // Entradas públicas protegidas por un enlace secreto (sin sesión)
+  if (path === '/api/inbox' && req.method === 'POST') {
+    const body = await req.json().catch(async () => ({ text: await req.text().catch(() => '') }));
+    const key = new URL(req.url).searchParams.get('k') ?? String(body?.k ?? '');
+    const r = await inbox(sb, key, body);
+    return json(r.data, r.status);
+  }
+  if (path.startsWith('/api/aprobar/') && req.method === 'POST') {
+    const body = await req.json().catch(() => ({}));
+    const r = await approvalVerdict(sb, decodeURIComponent(path.slice(13)), body, today);
+    if (r.notify) await sendTo(env, sb, ['jenni', 'sergio'], { ...r.notify, tag: `aprobar-${Date.now()}` }).catch(() => undefined);
+    return json(r.data, r.status);
+  }
 
   const me = await whoIs(req, sb);
   if (!me) return json({ error: 'No autorizado' }, 401);
@@ -176,6 +193,7 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     return json(await sendTo(env, sb, [other], p));
   }
   if (path === '/api/link') return json(await linkInfo(String(body.url ?? '')));
+  if (path === '/api/shortcut-token') return json({ token: await shortcutToken(sb, me, !!body.renew) });
   if (path === '/api/assistant') {
     const r = await assistant(env.ANTHROPIC_API_KEY, body);
     return json(r.data, r.status);
@@ -260,7 +278,8 @@ export async function runSchedule(env: Env, when = new Date()) {
     rows(sb, 'projects'),
     rows(sb, 'personal').catch(() => []),
     rows(sb, 'finance').catch(() => []),
-    rows(sb, 'library').catch(() => []),
+    // Los poemas solo hacen falta para el poema del día (8:30); el resto del día no se descargan
+    minutes >= 8 * 60 + 30 && minutes < 8 * 60 + 30 + 45 ? rows(sb, 'library').catch(() => []) : Promise.resolve([]),
   ]);
   const state: AppState = {
     ...seedState(),
@@ -307,7 +326,7 @@ export async function runSchedule(env: Env, when = new Date()) {
 
 /** Datos de un enlace de TikTok o YouTube (título y miniatura) para la caja de ideas.
  * Instagram no deja leer sus publicaciones desde fuera: para esas hace falta la captura de pantalla. */
-async function linkInfo(raw: string): Promise<{ platform: string; title?: string; author?: string; thumb?: string; error?: string }> {
+async function linkInfo(raw: string): Promise<{ platform: string; title?: string; author?: string; thumb?: string; caption?: string; hashtags?: string[]; error?: string }> {
   let u: URL;
   try {
     u = new URL(raw.trim());
@@ -316,7 +335,12 @@ async function linkInfo(raw: string): Promise<{ platform: string; title?: string
   }
   const host = u.hostname.replace(/^www\.|^m\./, '');
   const platform = /tiktok\.com$/.test(host) ? 'tiktok' : /(youtube\.com|youtu\.be)$/.test(host) ? 'youtube' : /instagram\.com$/.test(host) ? 'instagram' : 'otro';
-  if (platform === 'instagram' || platform === 'otro') return { platform };
+  if (platform === 'instagram') {
+    const ig = await igInfo(u.href);
+    if (!ig.caption && !ig.cover) return { platform, error: 'Instagram no ha dejado leerlo esta vez' };
+    return { platform, author: ig.author, caption: ig.caption, hashtags: ig.hashtags, title: ig.caption?.split('\n')[0]?.slice(0, 120), thumb: await imageDataUrl(ig.cover) };
+  }
+  if (platform === 'otro') return { platform };
   const api = platform === 'tiktok' ? `https://www.tiktok.com/oembed?url=${encodeURIComponent(u.href)}` : `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(u.href)}`;
   try {
     const r = await fetch(api, { headers: { 'User-Agent': 'Mozilla/5.0 Sunshine' } });
@@ -343,6 +367,15 @@ async function linkInfo(raw: string): Promise<{ platform: string; title?: string
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+    if (url.pathname.startsWith('/aprobar/')) {
+      try {
+        const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
+        return await approvalPage(db(env), decodeURIComponent(url.pathname.slice(9).replace(/\/$/, '')), today);
+      } catch (e) {
+        console.error(e);
+        return new Response('No se ha podido abrir', { status: 500 });
+      }
+    }
     if (url.pathname.startsWith('/api/')) {
       try {
         return await api(req, env, url.pathname);

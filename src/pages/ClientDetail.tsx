@@ -1,6 +1,6 @@
 import IdeaBox from './IdeaBox';
 import { useRef, useState } from 'react';
-import { ArrowLeft, CalendarCheck, ChevronLeft, ChevronRight, ImagePlus, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, CalendarCheck, ChevronLeft, ChevronRight, Copy, ImagePlus, Link2, MessageCircle, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { CanvaButtons, openPublisher } from '../components/Publisher';
 import { uid, useStore } from '../store/store';
 import type { Client, PostCard, Rule, Task } from '../domain/types';
@@ -8,19 +8,21 @@ import { POST_STATES } from '../domain/types';
 import { addMonths, capitalize, fmtMonthYear, fmtShort, monthKey, weekdayName, fromISO, type ISODate } from '../domain/dates';
 import { ASSIGNEE_LABEL, pieceState } from '../domain/selectors';
 import { manualCreationDate } from '../domain/engine';
-import { AssigneeSeg, DaysPicker, Field, Modal, Seg, SwatchPicker, toast } from '../components/ui';
+import { AssigneeSeg, DaysPicker, Field, Modal, Seg, SwatchPicker, toast, BackLink } from '../components/ui';
 import { Media, uploadMedia } from '../lib/media';
 import { PiecePill } from '../components/tasks';
 import { ShootSheet } from './Shoots';
 import { NotesPanel } from '../components/Notes';
 import { notesOf } from '../domain/selectors';
+import { StoryBankEditor } from '../components/StoryBank';
 
-type Tab = 'resumen' | 'feed' | 'ideas' | 'rodajes' | 'reglas' | 'historico';
+type Tab = 'resumen' | 'feed' | 'ideas' | 'reserva' | 'rodajes' | 'reglas' | 'historico';
 
 export default function ClientDetail({ id }: { id: string }) {
   const { state } = useStore();
   const client = state.clients.find((c) => c.id === id);
   const [tab, setTab] = useState<Tab>('feed');
+  const [approval, setApproval] = useState(false);
   if (!client)
     return (
       <div className="empty">
@@ -30,7 +32,7 @@ export default function ClientDetail({ id }: { id: string }) {
     );
   return (
     <>
-      <a href="#clientes" className="btn ghost sm" style={{ marginBottom: 10 }}><ArrowLeft />Clientes</a>
+      <BackLink to={{ name: 'clientes' }}>Clientes</BackLink>
       <div className={`client-head sw-${client.swatch}`}>
         {client.logo ? <Media className="logo" src={client.logo} alt="" /> : <span className="logo">{client.name.charAt(0)}</span>}
         <div style={{ flex: 1 }}>
@@ -40,15 +42,19 @@ export default function ClientDetail({ id }: { id: string }) {
           </div>
         </div>
       </div>
-      {(client.canvaFeed || client.canvaStories || client.metricoolBlogId) && (
-        <div className="chips-row" style={{ margin: '-6px 0 14px' }}>
-          <CanvaButtons client={client} />
-          <button className="btn sm" onClick={() => openPublisher({ clientId: client.id })}><CalendarCheck />Programar</button>
-        </div>
-      )}
+      <div className="chips-row" style={{ margin: '-6px 0 14px' }}>
+        {(client.canvaFeed || client.canvaStories || client.metricoolBlogId) && (
+          <>
+            <CanvaButtons client={client} />
+            <button className="btn sm" onClick={() => openPublisher({ clientId: client.id })}><CalendarCheck />Programar</button>
+          </>
+        )}
+        <button className="btn sm" onClick={() => setApproval(true)}><Link2 />Enlace para el cliente</button>
+      </div>
+      {approval && <ApprovalLink client={client} onClose={() => setApproval(false)} />}
       <div className="tabs" role="tablist">
         {([
-          ['feed', 'Feed'], ['resumen', 'Ficha'], ['ideas', 'Ideas'], ['rodajes', 'Rodajes'], ['reglas', 'Automatizaciones'], ['historico', 'Histórico'],
+          ['feed', 'Feed'], ['resumen', 'Ficha'], ['ideas', 'Ideas'], ['reserva', 'Stories de reserva'], ['rodajes', 'Rodajes'], ['reglas', 'Automatizaciones'], ['historico', 'Histórico'],
         ] as [Tab, string][]).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>
         ))}
@@ -56,6 +62,7 @@ export default function ClientDetail({ id }: { id: string }) {
       {tab === 'resumen' && <Info client={client} />}
       {tab === 'feed' && <Feed client={client} />}
       {tab === 'ideas' && <IdeaBox clientId={client.id} embedded />}
+      {tab === 'reserva' && <StoryBankEditor client={client} />}
       {tab === 'rodajes' && <ClientShoots client={client} />}
       {tab === 'reglas' && <Rules client={client} />}
       {tab === 'historico' && <History client={client} />}
@@ -455,5 +462,49 @@ function History({ client }: { client: Client }) {
       {months.length === 0 && <div className="empty">Sin historial todavía.</div>}
       <p className="muted" style={{ fontSize: 12.5 }}>{fromISO(client.createdAt).getFullYear() ? `En la app desde ${fmtShort(client.createdAt)}.` : ''}</p>
     </section>
+  );
+}
+
+/** Enlace secreto para que el cliente vea sus próximas piezas y diga «Me gusta» o pida cambios (sin cuenta). */
+function ApprovalLink({ client, onClose }: { client: Client; onClose: () => void }) {
+  const { api } = useStore();
+  const newToken = () => {
+    const b = crypto.getRandomValues(new Uint8Array(18));
+    return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+  const token = client.approvalToken;
+  const url = token ? `${location.origin}/aprobar/${token}` : '';
+  const msg = `¡Hola! Aquí podéis ver lo próximo que vamos a publicar de ${client.name} y decirnos si os gusta o qué cambiaríais: ${url}`;
+  const copy = () => void navigator.clipboard?.writeText(url).then(() => toast('Enlace copiado.'), () => toast('No se ha podido copiar.'));
+  return (
+    <Modal
+      title="Enlace para el cliente"
+      sub={`${client.name} ve las piezas de las próximas 3 semanas (con fotos, vídeos y copy) y puede aprobarlas o pedir cambios. No necesita cuenta.`}
+      onClose={onClose}
+      footer={
+        token ? (
+          <>
+            <button className="btn ghost danger" onClick={() => { if (confirm('¿Desactivar el enlace? El cliente ya no podrá abrirlo.')) { api.updateClient(client.id, { approvalToken: undefined }); toast('Enlace desactivado.'); } }}><Trash2 />Desactivar</button>
+            <span style={{ flex: 1 }} />
+            <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer"><MessageCircle />WhatsApp</a>
+            <button className="btn primary" onClick={copy}><Copy />Copiar</button>
+          </>
+        ) : (
+          <button className="btn primary" onClick={() => api.updateClient(client.id, { approvalToken: newToken() })}><Link2 />Crear el enlace</button>
+        )
+      }
+    >
+      {token ? (
+        <div className="form">
+          <div className="appr-url">{url}</div>
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+            Cuando el cliente aprueba o pide un cambio, os llega un aviso y queda como nota en la pieza (con el nombre de la marca). Si alguien que no debe tiene el enlace, cambiadlo:
+          </p>
+          <button className="btn sm" style={{ justifySelf: 'start' }} onClick={() => { if (confirm('El enlace anterior dejará de funcionar. ¿Crear uno nuevo?')) api.updateClient(client.id, { approvalToken: newToken() }); }}><RefreshCw />Crear un enlace nuevo</button>
+        </div>
+      ) : (
+        <p style={{ margin: 0 }}>Todavía no hay enlace. Al crearlo, lo podéis mandar por WhatsApp.</p>
+      )}
+    </Modal>
   );
 }

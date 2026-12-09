@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { Camera, Plus, Trash2, Undo2, X } from 'lucide-react';
-import { openShootDay } from '../components/ShootDay';
+import { openShootDay, openShootList } from '../components/ShootDay';
 import { uid, useStore } from '../store/store';
 import type { CheckItem, Meeting, Shoot } from '../domain/types';
 import { fmtShort, todayISO } from '../domain/dates';
-import { ASSIGNEE_LABEL } from '../domain/selectors';
 import { AssigneeSeg, Avatar, Field, Modal, toast } from '../components/ui';
 
 function Checklist({ items, onChange, placeholder }: { items: CheckItem[]; onChange: (i: CheckItem[]) => void; placeholder: string }) {
@@ -84,6 +83,9 @@ export function ShootSheet({ id, clientId, onClose }: { id?: string; clientId?: 
             <Field label="Fecha"><input className="input" type="date" value={s.date} onChange={(e) => e.target.value && set({ date: e.target.value })} /></Field>
             <Field label="Hora"><input className="input" type="time" value={s.time ?? ''} onChange={(e) => set({ time: e.target.value || undefined })} /></Field>
           </div>
+          {existing && (
+            <button type="button" className="btn" onClick={() => { onClose(); openShootList(existing.id); }}>Lista para el cliente (lo que tiene que tener listo)</button>
+          )}
           <Field label="Hasta (más o menos)"><input className="input" type="time" value={s.until ?? ''} onChange={(e) => set({ until: e.target.value || undefined })} /></Field>
           {existing?.moved?.length ? (
             <div className="callout">

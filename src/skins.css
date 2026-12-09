@@ -23,12 +23,12 @@
   --aida: radial-gradient(circle at 50% 50%, var(--hole) 0.75px, transparent 1.25px);
 }
 :root[data-skin='cozy-cream'] {
-  --bg: #efe5d2; --surface: #f7f0e1; --surface-2: #e7dbc2; --ink: #3a2a1e; --ink-2: #5a4332; --muted: #8a7360;
+  --bg: #efe5d2; --surface: #f7f0e1; --surface-2: #e7dbc2; --ink: #3a2a1e; --ink-2: #5a4332; --muted: #74604e;
   --line: #dccdb0; --line-2: #cbb890; --hole: rgba(120, 90, 50, 0.2);
   --ok: #5d7a3e; --ok-bg: #dfe6cc; --warn: #c45f1d; --warn-bg: #f4dcbf; --bad: #a3401f; --bad-bg: #f1d3c4;
   --sw-mint: #dde4c8; --sw-pink: #f1d5c9; --sw-butter: #f5e2ae; --sw-lilac: #e2d8ee; --sw-peach: #f6d3b2; --sw-sky: #d8e0df; --sw-pistachio: #e4e6c0; --sw-sand: #e9ddc6;
   --dot-mint: #5f8a3e; --dot-pink: #c4573f; --dot-butter: #cf921c; --dot-lilac: #8467b8; --dot-peach: #e2762c; --dot-sky: #5f8a96; --dot-pistachio: #7f962c; --dot-sand: #a5825a;
-  --accent: #d9692a; --accent-ink: #fff8ec;
+  --accent: #c4581f; --accent-ink: #fff8ec;
   --deco-border: url('./skins/border.svg');
 }
 :root[data-skin='cozy-brown'] {
@@ -37,7 +37,7 @@
   --ok: #b2c77e; --ok-bg: #3f4a2c; --warn: #f2a65a; --warn-bg: #5a3a1f; --bad: #f28d6c; --bad-bg: #5b2d22;
   --sw-mint: #4b5838; --sw-pink: #683f36; --sw-butter: #6b5424; --sw-lilac: #4f4063; --sw-peach: #774222; --sw-sky: #3d4f55; --sw-pistachio: #55582d; --sw-sand: #5d4b3b;
   --dot-mint: #aac37a; --dot-pink: #f3a28c; --dot-butter: #f2c252; --dot-lilac: #c5acee; --dot-peach: #f59c4d; --dot-sky: #9dbcc7; --dot-pistachio: #cdd56c; --dot-sand: #dcc29b;
-  --accent: #e2762c; --accent-ink: #fff4e2;
+  --accent: #b9551c; --accent-ink: #fff4e2;
   --deco-border: url('./skins/border-warm.svg');
 }
 
@@ -151,7 +151,7 @@
    ===================================================================== */
 :root[data-skin^='poet'] {
   --display: 'IM Fell English', 'EB Garamond', Georgia, serif;
-  --sans: 'EB Garamond', Georgia, 'Times New Roman', serif;
+  --sans: 'Libre Baskerville', Georgia, 'Times New Roman', serif;
   --serif: 'IM Fell English', Georgia, serif;
   --script: 'Pinyon Script', 'IM Fell English', cursive;
   --r-lg: 6px; --r-md: 5px; --r-sm: 4px;
@@ -167,7 +167,7 @@
   --deco-a: url('./skins/butterfly-brown.svg'); --deco-b: url('./skins/sprig-brown.svg'); --flourish: url('./skins/flourish-brown.svg');
 }
 :root[data-skin='poet-blue'] {
-  --bg: #c9d6e4; --surface: #f3f0e9; --surface-2: #dfe5ec; --ink: #1e2f4b; --ink-2: #33486a; --muted: #6a7b93;
+  --bg: #c9d6e4; --surface: #f3f0e9; --surface-2: #dfe5ec; --ink: #1e2f4b; --ink-2: #33486a; --muted: #55677f;
   --line: #c9d2dc; --line-2: #b0bdcc;
   --ok: #3e6c67; --ok-bg: #d5e3df; --warn: #8a6a2a; --warn-bg: #ece3cc; --bad: #8a2f3a; --bad-bg: #ecd6d8;
   --sw-mint: #d4e2df; --sw-pink: #e4dbe2; --sw-butter: #ebe4cf; --sw-lilac: #dad9ea; --sw-peach: #e7ddd2; --sw-sky: #d0deec; --sw-pistachio: #dbe2d0; --sw-sand: #e4e1d9;
@@ -179,28 +179,25 @@
 
 /* Fondo: papel envejecido con manchas, viñeta y adornos */
 :root[data-skin='poet-brown'] body, :root[data-skin='poet-brown'] .hub {
-  background-color: var(--bg);
-  background-image: var(--deco-a), var(--deco-b), radial-gradient(ellipse at center, transparent 55%, rgba(110, 60, 25, 0.28) 100%), var(--blotch), var(--noise);
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat;
-  background-position: right -14px top 52%, left -8px bottom 20px, center, 0 0, 0 0;
-  background-size: 84px auto, 110px auto, cover, 420px, 180px;
-  background-attachment: fixed, fixed, fixed, scroll, scroll;
+  background-color: var(--bg); background-image: var(--blotch), var(--noise); background-size: 420px, 180px;
 }
+/* Lo que se queda quieto (mariposa, flores, viñeta) va en una capa fija: Safari del iPhone no admite fondos fijos */
+:root[data-skin^='poet'] body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background-image: var(--deco-a), var(--deco-b), var(--fixed-extra, none), radial-gradient(ellipse at center, transparent 55%, var(--vignette) 100%);
+  background-repeat: no-repeat; background-position: right -14px top 52%, left -8px bottom 20px, 0 0, center; background-size: 84px auto, 110px auto, cover, cover;
+}
+:root[data-skin='poet-brown'] { --vignette: rgba(110, 60, 25, 0.28); }
 :root[data-skin='poet-blue'] body, :root[data-skin='poet-blue'] .hub {
-  background-color: var(--bg);
-  background-image: var(--deco-a), var(--deco-b),
-    radial-gradient(ellipse 60% 40% at 15% 10%, rgba(255, 255, 255, 0.55), transparent 70%),
-    radial-gradient(ellipse 50% 35% at 85% 55%, rgba(255, 255, 255, 0.55), transparent 70%),
-    radial-gradient(ellipse at center, transparent 55%, rgba(30, 50, 90, 0.2) 100%),
-    url('./skins/toile-blue.svg'), var(--noise);
-  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat, repeat;
-  background-position: right -14px top 52%, left -8px bottom 20px, 0 0, 0 0, center, 0 0, 0 0;
-  background-size: 84px auto, 110px auto, cover, cover, cover, 240px, 180px;
-  background-attachment: fixed, fixed, fixed, fixed, fixed, scroll, scroll;
+  background-color: var(--bg); background-image: url('./skins/toile-blue.svg'), var(--noise); background-size: 240px, 180px;
+}
+:root[data-skin='poet-blue'] {
+  --vignette: rgba(30, 50, 90, 0.2);
+  --fixed-extra: radial-gradient(ellipse 60% 40% at 15% 10%, rgba(255, 255, 255, 0.55), transparent 70%), radial-gradient(ellipse 50% 35% at 85% 55%, rgba(255, 255, 255, 0.55), transparent 70%);
 }
 
 /* Tipografía: imprenta antigua + Garamond, caligrafía en los detalles */
-:root[data-skin^='poet'] body { font-size: 16px; font-size-adjust: 0.47; }
+:root[data-skin^='poet'] body { font-size: 15px; }
 :root[data-skin^='poet'] .page-head h1, :root[data-skin^='poet'] .card-h h2, :root[data-skin^='poet'] .card-h h3, :root[data-skin^='poet'] .section-t,
 :root[data-skin^='poet'] .sheet-h h2, :root[data-skin^='poet'] .client-card h3, :root[data-skin^='poet'] .client-head h1, :root[data-skin^='poet'] details.sect > summary h2,
 :root[data-skin^='poet'] .cal-tools h2, :root[data-skin^='poet'] .plan-card b, :root[data-skin^='poet'] .hub-h,
@@ -209,8 +206,8 @@
 }
 :root[data-skin^='poet'] .page-head h1 { font-size: clamp(32px, 4vw, 44px); line-height: 1.05; }
 :root[data-skin^='poet'] .card-h h2, :root[data-skin^='poet'] .card-h h3 { font-size: 22px; font-style: italic; }
-:root[data-skin^='poet'] .page-head .kicker, :root[data-skin^='poet'] .hub-k { font-family: var(--script); font-size: 24px; text-transform: none; letter-spacing: 0; color: var(--accent); margin-bottom: 2px; font-size-adjust: none; }
-:root[data-skin^='poet'] .trow .title, :root[data-skin^='poet'] .btn, :root[data-skin^='poet'] .seg button, :root[data-skin^='poet'] .group-h b { font-weight: 600; }
+:root[data-skin^='poet'] .page-head .kicker, :root[data-skin^='poet'] .hub-k { font-family: var(--script); font-size: 24px; text-transform: none; letter-spacing: 0; color: var(--accent); margin-bottom: 2px; }
+:root[data-skin^='poet'] .trow .title, :root[data-skin^='poet'] .btn, :root[data-skin^='poet'] .seg button, :root[data-skin^='poet'] .group-h b { font-weight: 700; letter-spacing: -0.01em; }
 :root[data-skin^='poet'] .label { font-variant: small-caps; letter-spacing: 0.06em; text-transform: lowercase; font-size: 14px; }
 
 /* Barra de arriba y título con floritura */
@@ -242,7 +239,7 @@
 }
 :root[data-skin^='poet'] .stat .n { font-size: clamp(40px, 5.4vw, 56px); }
 :root[data-skin^='poet'] .stat .n, :root[data-skin^='poet'] .client-card .nums b, :root[data-skin^='poet'] .stats .stat b, :root[data-skin^='poet'] .tile .ph .dd, :root[data-skin^='poet'] .tl-time {
-  font-family: 'EB Garamond', Georgia, serif; font-weight: 500; font-variant-numeric: lining-nums; font-size-adjust: none;
+  font-family: 'Libre Baskerville', Georgia, serif; font-weight: 400; font-variant-numeric: lining-nums;
 }
 :root[data-skin^='poet'] .stat .go { background: transparent; border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); }
 :root[data-skin^='poet'] .group, :root[data-skin^='poet'] .trow.tinted { background-image: var(--noise); background-size: 180px; border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); box-shadow: 0 2px 6px rgba(40, 20, 10, 0.08); }
@@ -362,10 +359,10 @@
 }
 @media (min-aspect-ratio: 1/1) { :root[data-skin='siete-nodos'] { --sea: url('./skins/sietenodos-mar.jpg'); } }
 
-:root[data-skin='siete-nodos'] body, :root[data-skin='siete-nodos'] .hub {
-  background: #1c3270 var(--sea) center / cover no-repeat fixed;
-}
-:root[data-skin='siete-nodos'] .hub { background-attachment: scroll; }
+:root[data-skin='siete-nodos'] body { background: #1c3270; }
+/* El cuadro va en una capa fija detrás de todo (en el iPhone los fondos «fixed» no funcionan) */
+:root[data-skin='siete-nodos'] body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: #1c3270 var(--sea) center / cover no-repeat; }
+:root[data-skin='siete-nodos'] .hub { background: #1c3270 var(--sea) center / cover no-repeat; }
 
 /* Letra: títulos en Cormorant, el saludo con la letra de la firma */
 :root[data-skin='siete-nodos'] .card-h h2, :root[data-skin='siete-nodos'] .card-h h3, :root[data-skin='siete-nodos'] .section-t,
@@ -396,7 +393,7 @@
 :root[data-skin='siete-nodos'] .hub .wordmark::after { width: 150px; height: 38px; }
 
 /* Tarjetas: papel claro sobre el cuadro, con un filete dorado */
-:root[data-skin='siete-nodos'] .card, :root[data-skin='siete-nodos'] .client-card, :root[data-skin='siete-nodos'] .plan-card, :root[data-skin='siete-nodos'] .st-prof, :root[data-skin='siete-nodos'] .stat {
+:root[data-skin='siete-nodos'] .card, :root[data-skin='siete-nodos'] .client-card, :root[data-skin='siete-nodos'] .st-prof, :root[data-skin='siete-nodos'] .stat {
   background-color: rgba(248, 245, 236, 0.9) !important; backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2);
   box-shadow: inset 0 0 0 1px rgba(217, 178, 90, 0.45), 0 14px 34px rgba(10, 20, 60, 0.28);
 }
@@ -446,3 +443,47 @@
 :root[data-skin='siete-nodos'] .st-sub-h h1 { color: #fbf6e6; font-family: var(--script); font-weight: 400; font-size: clamp(44px, 6vw, 60px); text-shadow: 0 2px 18px rgba(10, 20, 60, 0.55); }
 :root[data-skin='siete-nodos'] .st-sub-h p { color: #f6dfa2; text-shadow: 0 1px 8px rgba(10, 20, 60, 0.6); }
 :root[data-skin='siete-nodos'] .st-back { background: rgba(248, 245, 236, 0.9); }
+
+/* =====================================================================
+   DOCUMENTOS: siempre iguales, con cualquier tema
+   Plan de contenido (editor y PDF), guion de rodaje y lo que se descarga o se entrega
+   no heredan ni la letra, ni los colores, ni los adornos del tema.
+   ===================================================================== */
+:root[data-skin] :is(.pd-page, .pd-export, .sd-page, .sd-measure) {
+  --sans: 'Montserrat', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --serif: 'Instrument Serif', 'Times New Roman', serif;
+  --display: var(--sans);
+  --script: var(--serif);
+  --bg: #ffffff; --surface: #f4f4f4; --surface-2: #e9e9e9; --ink: #0f0f0f; --ink-2: #3a3a3a; --muted: #686868; --line: #e6e6e6; --line-2: #d6d6d6;
+  --ok: #2c7a52; --ok-bg: #dbeee2; --warn: #a95a0b; --warn-bg: #f9e2c6; --bad: #b23a2a; --bad-bg: #f6d8d2;
+  --r-lg: 22px; --r-md: 16px; --r-sm: 12px;
+  font-size: 15px; line-height: 1.5; letter-spacing: normal; font-style: normal; text-shadow: none; font-variant-numeric: normal;
+}
+:root[data-skin] :is(.pd-page, .pd-export, .sd-page, .sd-measure) :is(*, *::before, *::after) { text-shadow: none; }
+:root[data-skin] :is(.pd-page, .sd-page) .empty::before { content: none; display: none; }
+:root[data-skin] :is(.pd-page, .sd-page) :is(.chip, .input, .textarea, .label) { outline: 0; font-family: inherit; letter-spacing: inherit; text-transform: none; font-variant: normal; }
+
+
+/* Siete Nodos: lo que va directamente sobre el cuadro (botón de volver, títulos de sección, textos grises,
+   días de la semana…) en crema con sombra; dentro de tarjetas y hojas vuelve a la tinta azul */
+:root[data-skin='siete-nodos'] .main :is(.month .wd, .muted, .empty, h2, h3, .btn.ghost, .hint, .lead, .page-head p) {
+  color: #fbf6e6; text-shadow: 0 1px 8px rgba(10, 20, 60, 0.75);
+}
+:root[data-skin='siete-nodos'] .main .btn.ghost { background-color: rgba(20, 36, 84, 0.35); box-shadow: inset 0 0 0 1px rgba(251, 246, 230, 0.35); }
+:root[data-skin='siete-nodos'] .main :is(.card, .stat, .st-prof, .st-tile, .st-body, .sheet, .td, .group, .callout, .seg, .tabs, .modal,
+  [class*='card'], [class*='cell'], [class*='tile'], [class*='row'], [class*='box'], [class*='panel'], [class*='sheet'], [class*='item'], [class*='preview'], [class*='day'])
+  :is(.muted, .empty, h2, h3, .btn.ghost, .hint, .lead) {
+  color: revert-layer; text-shadow: none;
+}
+:root[data-skin='siete-nodos'] .main :is(.card, .stat, .st-prof, .st-tile, .st-body, .sheet, .td, .group, .callout, .modal,
+  [class*='card'], [class*='cell'], [class*='tile'], [class*='row'], [class*='box'], [class*='panel'], [class*='sheet'], [class*='item'], [class*='preview'], [class*='day']) :is(.muted, .empty, .hint) { color: var(--muted); }
+:root[data-skin='siete-nodos'] .main :is(.card, .stat, .st-prof, .st-tile, .st-body, .sheet, .td, .group, .callout, .modal,
+  [class*='card'], [class*='cell'], [class*='tile'], [class*='row'], [class*='box'], [class*='panel'], [class*='sheet'], [class*='item'], [class*='preview'], [class*='day']) :is(h2, h3, .btn.ghost, .lead) { color: var(--ink); }
+:root[data-skin='siete-nodos'] .main :is(.card, .sheet, [class*='card'], [class*='sheet'], [class*='box'], [class*='panel']) .btn.ghost { background-color: transparent; box-shadow: none; }
+:root[data-skin='siete-nodos'] .main .empty:not(:is(.card, [class*='card'], [class*='box'], [class*='panel']) *) { background: transparent; }
+
+/* Legibilidad en todos los temas */
+:root[data-skin='cozy-brown'] .page-head .kicker { color: #f2a865; }
+:root[data-skin] .btn.mc-btn { color: #2a1a0c; background: linear-gradient(135deg, #ffe08a, #f7a46b); box-shadow: none; }
+:root[data-skin] .plan-step-n:not(.done) { background: color-mix(in srgb, var(--ink) 14%, var(--surface)); color: var(--ink); }
+.plan-sq { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); }

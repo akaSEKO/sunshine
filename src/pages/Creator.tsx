@@ -7,7 +7,7 @@ import { planImgRefs, planMain } from '../domain/plans';
 import { assignTopics, breakfastHours, finishDesign, hasMeals, pickExamples, storyKitOf, WD } from '../domain/storyKits';
 import { addDays, fmtShort, weekday } from '../domain/dates';
 import { usePlanImgs } from '../components/PlanDoc';
-import { DaysPicker, Field, Modal, Seg, toast } from '../components/ui';
+import { DaysPicker, Field, Modal, Seg, toast, BackLink } from '../components/ui';
 import { href } from '../router';
 import { uploadMedia, useMedia, resolveMedia } from '../lib/media';
 import { cloudEnabled } from '../lib/supabase';
@@ -72,7 +72,7 @@ function BrandTools({ client }: { client: Client }) {
   ];
   return (
     <>
-      <a className="btn ghost sm" style={{ marginBottom: 10 }} href="#creador"><ArrowLeft />Creador</a>
+      <BackLink to={{ name: 'creador' }}>Creador</BackLink>
       <div className="page-head">
         <div>
           <p className="kicker">Creador</p>
@@ -126,7 +126,7 @@ function StoryCreator({ client }: { client: Client }) {
   const setKit = (p: Partial<StoryKit>) => api.updateClient(client.id, { storyKit: { refs: [], ...saved, ...p } });
   return (
     <>
-      <a className="btn ghost sm" style={{ marginBottom: 10 }} href={href({ name: 'creador', id: client.id })}><ArrowLeft />{client.name}</a>
+      <BackLink to={{ name: 'creador', id: client.id }}>{client.name}</BackLink>
       <div className="page-head">
         <div>
           <p className="kicker">Creador · {client.name}</p>

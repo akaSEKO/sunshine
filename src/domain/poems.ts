@@ -25,7 +25,6 @@ export interface LibraryPoem extends Poem {
 
 const ROMAN = /^(?:[IVXL]+)\.?$/;
 const YEAR = /^\(\s*\d{4}(?:\s*-\s*\d{4})?\s*\)$/;
-const isUpperish = (s: string) => /[A-ZÁÉÍÓÚÑ]/.test(s) && s === s.toUpperCase();
 
 /** Del PDF a poemas: títulos (letra más grande), libros (título + año), estrofas (saltos entre líneas). */
 export function parsePoems(pages: PdfLine[][], author = 'Alejandra Pizarnik'): LibraryPoem[] {

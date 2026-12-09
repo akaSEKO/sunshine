@@ -1,26 +1,43 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowLeft, ArrowUp, CalendarCheck, CalendarDays, ChevronDown, ChevronRight, Clapperboard, Download, FileText, Lightbulb, Loader2, PenLine, Plus, RefreshCw, Sparkles, Trash2, Undo2, X,
+  ArrowDown, ArrowUp, Maximize2, CalendarCheck, CalendarDays, ChevronDown, ChevronRight, Clapperboard, Download, ExternalLink, FileText, Film, Instagram, Library, Lightbulb, Link2, Loader2, PenLine, Plus, RefreshCw, Replace, Sparkles, Trash2, Type, Undo2, X,
 } from 'lucide-react';
 import { uid, useStore } from '../store/store';
-import type { Client, ContentIdea, ContentPlan, PlanItem, StoryPack, StoryPiece } from '../domain/types';
+import type { Client, ContentIdea, ContentPlan, PieceRef, PlanItem, StoryPack, StoryPiece } from '../domain/types';
+import { shotOf } from '../domain/script';
 import { ideasForPlan } from '../domain/ideas';
 import { dayLabel, draftAsPlan, itemColor, monthUpper, packColor, packSummary, planAssignment, planImgRefs, planMain, planPalette, planSlotsAll, planStart, transferDraft, withDays } from '../domain/plans';
 import { addMonths, capitalize, fmtShort } from '../domain/dates';
 import { quickPlan, shootingScript } from '../lib/assistant';
-import { exportScriptPdf, planSig, ScriptEditor, ScriptPreview } from '../components/ScriptDoc';
+import { exportScriptPdf, planSig, ScriptEditor, ScriptViewer } from '../components/ScriptDoc';
 import type { ShootScript } from '../domain/types';
 import { cloudEnabled } from '../lib/supabase';
 import { missingTables } from '../store/cloud';
+import { PlanCopies, PlanMedia } from '../components/PlanTools';
 import { exportPlanPdf, PlanDocEditor, PlanPreview, type DocEdit } from '../components/PlanDoc';
-import { ClientChip, Field, Modal, Seg, toast } from '../components/ui';
-import { go, href } from '../router';
+import { ClientChip, Field, Modal, Seg, toast, BackLink } from '../components/ui';
+import { go, href, replaceRoute } from '../router';
+import { LibraryPicker, fromLibrary, kindIcon, openIdea } from '../components/Library';
+import { DictTextarea, MicButton } from '../components/Mic';
+import { ScriptBoard } from '../components/ScriptBoard';
+import { useMedia } from '../lib/media';
+import { ideaTitle } from '../domain/ideas';
 
 const FORMATS: PlanItem['format'][] = ['Reel', 'Carrusel', 'Carrusel mixto', 'Estático'];
 const KINDS: StoryPiece['kind'][] = ['Vídeo', 'Foto', 'Texto', 'Encuesta'];
 const STORY_OPTS = [{ v: '0', l: 'Sin historias' }, { v: '8', l: '8' }, { v: '12', l: '12' }, { v: '16', l: '16' }];
 const blankPack = (): StoryPack => ({ concept: '', pillar: '', description: '', pieces: [{ kind: 'Vídeo', desc: '' }, { kind: 'Foto', desc: '' }], how: '' });
 const AUTO_KEY = 'sunshine.plan.auto';
+type PlanTab = 'plan' | 'refs' | 'guion' | 'copys' | 'montajes' | 'calendario';
+const TABS: { v: PlanTab; l: string; icon: typeof FileText; c: string }[] = [
+  { v: 'plan', l: 'Plan', icon: FileText, c: '#ff8a5b' },
+  { v: 'refs', l: 'Referencias', icon: Instagram, c: '#e2559b' },
+  { v: 'guion', l: 'Guion técnico', icon: Clapperboard, c: '#5b7cff' },
+  { v: 'copys', l: 'Copys', icon: Type, c: '#2fae8f' },
+  { v: 'montajes', l: 'Montajes', icon: Film, c: '#9a6bff' },
+  { v: 'calendario', l: 'Calendario', icon: CalendarCheck, c: '#f0a52a' },
+];
+const isTab = (t?: string): t is PlanTab => TABS.some((x) => x.v === t);
 
 const monthLabel = (m: string) => `${capitalize(monthUpper(m).toLowerCase())} ${m.slice(0, 4)}`;
 const blankItems = (n: number): PlanItem[] => Array.from({ length: n }, (_, i) => ({ format: i % 2 ? 'Carrusel' : 'Reel', concept: '', pillar: '', description: '' }));
@@ -194,7 +211,7 @@ function StepHead({ n, title, sub, done }: { n: number; title: string; sub?: str
   );
 }
 
-export function PlanEditor({ id }: { id: string }) {
+export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
   const { state, api, today } = useStore();
   const plan = state.plans.find((p) => p.id === id);
   const client = plan && state.clients.find((c) => c.id === plan.clientId);
@@ -208,6 +225,9 @@ export function PlanEditor({ id }: { id: string }) {
   const [undoN, setUndoN] = useState(0);
   const started = useRef(false);
   const planRef = useRef<HTMLElement>(null);
+  const tab: PlanTab = isTab(tabIn) ? tabIn : 'plan';
+  const setTab = (t: PlanTab) => replaceRoute({ name: 'plan', id, tab: t === 'plan' ? undefined : t });
+  const [picking, setPicking] = useState<number | null>(null);
 
   /** Genera el documento (nuevo, o el actual con un cambio). */
   const generate = async (withChange?: string) => {
@@ -288,6 +308,18 @@ export function PlanEditor({ id }: { id: string }) {
     });
   };
   const setItem = (i: number, p: Partial<PlanItem>) => up({ items: plan.items.map((it, k) => (k === i ? { ...it, ...p } : it)) });
+  /** «Cambiar por uno de la biblioteca»: nombre, idea, planos, enlace (y el estilo del copy sale de su texto). */
+  const swapFromLibrary = (i: number, idea: ContentIdea) => {
+    const f = fromLibrary(idea);
+    remember();
+    const prevId = plan.items[i]?.ideaId;
+    setItem(i, { concept: f.concept, description: f.description || plan.items[i].description, how: f.how ?? plan.items[i].how, ideaId: f.ideaId, refUrl: f.refUrl, ...(f.format ? { format: f.format } : {}) });
+    const marks: Record<string, Partial<ContentIdea>> = { [idea.id]: { usedInPlan: plan.id } };
+    if (prevId && prevId !== idea.id && !plan.items.some((x, k) => k !== i && x.ideaId === prevId)) marks[prevId] = { usedInPlan: undefined };
+    api.patchIdeas(marks);
+    setPicking(null);
+    toast(`La ${i + 1} es ahora «${f.concept}». El copy seguirá el estilo de la referencia.`, undo);
+  };
   const move = (i: number, d: -1 | 1) => {
     const j = i + d;
     if (j < 0 || j >= plan.items.length) return;
@@ -318,6 +350,7 @@ export function PlanEditor({ id }: { id: string }) {
       plan.status === 'aprobado' ? 'Traspasado: el calendario ya muestra el plan nuevo.' : had ? 'Traspasado: el plan de abajo se ha sustituido por el del PDF.' : 'Traspasado al plan de contenido.',
       () => api.upsertPlan(before),
     );
+    if (tab !== 'plan') setTab('plan');
     setTimeout(() => planRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   };
   const exportCal = () => {
@@ -346,23 +379,47 @@ export function PlanEditor({ id }: { id: string }) {
     [st[i], st[j]] = [st[j], st[i]];
     up({ stories: st });
   };
+  const withRef = plan.items.filter((x) => x.ideaId || x.refUrl).length;
+  const shotsAll = (plan.script?.days ?? []).flatMap((d) => d.blocks.flatMap((b) => b.shots)).length;
+  const shotsDone = Object.keys(plan.script?.done ?? {}).length;
+  const tabStatus = (t: PlanTab): string => {
+    if (t === 'plan') return hasPlan ? `${plan.items.length} piezas` : draft ? 'PDF generado' : 'Por generar';
+    if (t === 'refs') return plan.items.length ? `${withRef}/${plan.items.length} con referencia` : '';
+    if (t === 'guion') return plan.script ? (shotsAll ? `${Math.min(shotsDone, shotsAll)}/${shotsAll} planos` : 'Listo') : 'Por hacer';
+    if (t === 'calendario') return plan.status === 'aprobado' ? 'Exportado' : 'Sin exportar';
+    return '';
+  };
   const noTemplate = !planImgRefs(client).logo || !planImgRefs(client).parrilla;
   const st = stage(plan);
   const aiOff = !!busy || !cloudEnabled;
 
   return (
     <>
-      <a className="btn ghost sm" style={{ marginBottom: 10 }} href="#planes"><ArrowLeft />Planes de contenido</a>
-      <div className="page-head">
-        <div>
-          <p className="kicker" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><ClientChip client={client} /> {plan.items.length || draft?.items.length || plan.count || 9} publicaciones</p>
+      <BackLink to={{ name: 'planes' }}>Planes de contenido</BackLink>
+      <header className="pe-hero" style={{ ['--c' as string]: planMain(client) }}>
+        <div className="pe-hero-t">
+          <small>{client.name.toUpperCase()} · {plan.items.length || draft?.items.length || plan.count || 9} publicaciones{packs.length ? ` · ${packs.length} packs de historias` : ''}</small>
           <h1>Plan de {monthLabel(plan.month).toLowerCase()}</h1>
+          <span className="pe-hero-dots">{(plan.items.length ? plan.items : draft?.items ?? []).map((it, i, a) => <i key={i} style={{ background: itemColor(client, it, i + 1, a.length) }} />)}</span>
         </div>
-        <div className="chips-row">
+        <div className="pe-hero-r">
           <span className={`pill ${st.tone}`}>{st.label}</span>
-          <button className="icon-btn ghost danger" aria-label="Eliminar el plan" onClick={() => { if (confirm('¿Eliminar este plan? Si está en el calendario, se quita también de allí.')) { api.removePlan(plan.id); go({ name: 'planes' }); } }}><Trash2 /></button>
+          <button className="icon-btn ghost" aria-label="Eliminar el plan" onClick={() => { if (confirm('¿Eliminar este plan? Si está en el calendario, se quita también de allí.')) { api.removePlan(plan.id); go({ name: 'planes' }); } }}><Trash2 /></button>
         </div>
-      </div>
+      </header>
+      <nav className="pe-nav" aria-label="Apartados del plan">
+        {TABS.map((t) => {
+          const Icon = t.icon;
+          const sub = tabStatus(t.v);
+          return (
+            <button key={t.v} type="button" className={`pe-tile${tab === t.v ? ' on' : ''}`} style={{ ['--tc' as string]: t.c }} aria-pressed={tab === t.v} onClick={() => setTab(t.v)}>
+              <span className="pe-tile-ic"><Icon /></span>
+              <b>{t.l}</b>
+              {sub && <small>{sub}</small>}
+            </button>
+          );
+        })}
+      </nav>
       <SetupNotice />
       {noTemplate && (
         <p className="note warn">
@@ -370,6 +427,7 @@ export function PlanEditor({ id }: { id: string }) {
         </p>
       )}
 
+      {tab === 'plan' && (<>
       {/* 1 · Documento */}
       <section className="card plan-step">
         <StepHead n={1} title="Documento" sub="Banano genera el PDF. Con «Editar» cambiáis cualquier texto, color o página tocándolo; para cambios grandes, se lo pedís a Banano." done={transferred} />
@@ -385,7 +443,7 @@ export function PlanEditor({ id }: { id: string }) {
                 </Field>
               </div>
               <Field label="Pistas para Banano (opcional)">
-                <textarea className="textarea" style={{ minHeight: 44 }} value={plan.hints ?? ''} onChange={(e) => up({ hints: e.target.value || undefined })} placeholder="Navidad, desayunos, una chica que pose…" />
+                <DictTextarea minHeight={44} value={plan.hints ?? ''} onChange={(v) => up({ hints: v || undefined })} placeholder="Navidad, desayunos, una chica que pose…" />
               </Field>
             </div>
             <IdeasHint plan={plan} client={client} />
@@ -427,6 +485,7 @@ export function PlanEditor({ id }: { id: string }) {
             <IdeasHint plan={plan} client={client} />
             <form className="plan-change" onSubmit={(e) => { e.preventDefault(); if (change.trim()) void generate(change.trim()); }}>
               <input className="input" value={change} onChange={(e) => setChange(e.target.value)} placeholder="Pide un cambio: «cámbiame la 1 por una que diga exactamente…»" disabled={aiOff} />
+              {!aiOff && <MicButton value={change} onText={setChange} label="Dictar el cambio" />}
               <button className="btn" disabled={aiOff || !change.trim()}>{busy === 'change' ? <Loader2 className="spin" /> : <Sparkles />}Cambiar</button>
             </form>
             {busy === 'change' && <p className="note" style={{ margin: '8px 0 0' }}>Banano está aplicando el cambio…</p>}
@@ -474,6 +533,7 @@ export function PlanEditor({ id }: { id: string }) {
                       <input className="input" value={it.pillar} onChange={(e) => setItem(i, { pillar: e.target.value })} placeholder="Pilar de contenido" />
                       <textarea className="textarea" style={{ minHeight: 64 }} value={it.description} onChange={(e) => setItem(i, { description: e.target.value })} placeholder="La idea: qué se graba y cómo" />
                       <textarea className="textarea" style={{ minHeight: 80 }} value={it.how ?? ''} onChange={(e) => setItem(i, { how: e.target.value })} placeholder="Cómo lo haremos: un paso o plano por línea" />
+                      <RefLine item={it} onPick={() => setPicking(i)} onSet={(p) => setItem(i, p)} />
                     </div>
                   ))}
                 </div>
@@ -557,8 +617,12 @@ export function PlanEditor({ id }: { id: string }) {
         )}
       </section>
 
+      </>)}
+
+      {tab === 'refs' && <PlanRefs plan={plan} client={client} onPick={setPicking} onSet={(i, p) => setItem(i, p)} onGoPlan={() => setTab('plan')} />}
+
       {/* 3 · Calendario */}
-      <section className="card plan-step">
+      {tab === 'calendario' && <section className="card plan-step">
         <StepHead n={3} title="Exportar al calendario" sub={`Cada pieza va al siguiente post de ${client.name} desde ese día; en el calendario se verá «Reel · concepto» con todo dentro.`} done={plan.status === 'aprobado'} />
         <div className="plan-dates-row">
           <CalendarDays />
@@ -581,10 +645,17 @@ export function PlanEditor({ id }: { id: string }) {
           {hasPlan && unplaced > 0 && ` ${unplaced} ${unplaced === 1 ? 'pieza no tiene' : 'piezas no tienen'} hueco todavía (el calendario se genera unas semanas por delante; se colocarán solas cuando existan).`}
           {packs.length > 0 && sSlots.length === 0 && ` ${client.name} no tiene historias en el calendario: añádelas en Clientes → ${client.name} → Automatizaciones → «Regla de stories» (p. ej. lunes, miércoles y viernes) para que cada pack tenga su día.`}
         </p>
-      </section>
+      </section>}
 
       {/* 4 · Guion de rodaje */}
-      <ScriptStep plan={plan} client={client} />
+      {tab === 'guion' && <ScriptStep plan={plan} client={client} />}
+
+      {/* 5 · Copys · 6 · Montajes */}
+      {tab === 'copys' && <PlanCopies plan={plan} client={client} />}
+      {tab === 'montajes' && <PlanMedia plan={plan} client={client} />}
+      {picking !== null && plan.items[picking] && (
+        <LibraryPicker client={client} kind={plan.items[picking].format === 'Reel' ? 'Reel' : 'Carrusel'} onPick={(idea) => swapFromLibrary(picking, idea)} onClose={() => setPicking(null)} />
+      )}
     </>
   );
 }
@@ -615,6 +686,43 @@ function ScriptStep({ plan, client }: { plan: ContentPlan; client: Client }) {
   const hasPlan = plan.items.some((i) => i.concept);
   const source = hasPlan ? cleanList(plan) : plan.draft ? cleanList(draftAsPlan(plan)) : undefined;
   const script = plan.script;
+  /** Cambia una publicación en el plan y en el documento (el PDF), para que todo diga lo mismo. */
+  const patchItem = (n: number, fn: (it: PlanItem) => PlanItem) =>
+    api.patchPlan(plan.id, (p) => ({
+      ...p,
+      items: p.items.map((it, k) => (k === n ? fn(it) : it)),
+      draft: p.draft ? { ...p.draft, items: p.draft.items.map((it, k) => (k === n ? fn(it) : it)) } : p.draft,
+    }));
+  const toggleShot = (key: string) =>
+    api.patchPlan(plan.id, (p) => {
+      if (!p.script) return p;
+      const done = { ...(p.script.done ?? {}) };
+      if (done[key]) delete done[key];
+      else done[key] = { by: state.currentUser, at: new Date().toISOString() };
+      return { ...p, script: { ...p.script, done } };
+    });
+  const shotText = (d: number, b: number, i: number, text: string) => {
+    const sc = plan.script;
+    if (!sc) return;
+    const old = shotOf(sc.days[d]?.blocks[b]?.shots[i] ?? '');
+    su((x) => ({ ...x, days: x.days.map((dd, di) => (di !== d ? dd : { ...dd, blocks: dd.blocks.map((bb, bi) => (bi !== b ? bb : { ...bb, shots: bb.shots.map((sh, si) => (si !== i ? sh : { ...shotOf(sh), text })) })) })) }));
+    // El mismo plano en «Cómo lo haremos» de su publicación (plano fijo → picado…)
+    for (const r of old.refs ?? []) {
+      if (r[0] !== 'P') continue;
+      const n = Number(r.slice(1).split('.')[0]) - 1;
+      patchItem(n, (it) => (it.how ? { ...it, how: swapLine(it.how, old.text, text) } : it));
+    }
+    toast('Plano cambiado en el guion y en el plan.');
+  };
+  const blockTitle = (d: number, b: number, title: string) =>
+    su((x) => ({ ...x, days: x.days.map((dd, di) => (di !== d ? dd : { ...dd, blocks: dd.blocks.map((bb, bi) => (bi !== b ? bb : { ...bb, title })) })) }));
+  const pieceName = (r: PieceRef, name: string) => {
+    const n = Number(r.slice(1).split('.')[0]) - 1;
+    const concept = name.replace(/^(Reel|Carrusel mixto|Carrusel|Estático)\s+\d+\s*·\s*/i, '').trim();
+    if (!concept) return;
+    patchItem(n, (it) => ({ ...it, concept }));
+    toast(`Ahora es «${concept}» en el guion, el plan${plan.status === 'aprobado' ? ' y el calendario' : ''}.`);
+  };
   const stale = !!script && !!source && !!script.sig && script.sig !== planSig(source);
   const make = async () => {
     if (!source) return;
@@ -660,7 +768,7 @@ function ScriptStep({ plan, client }: { plan: ContentPlan; client: Client }) {
   );
   return (
     <section className="card plan-step">
-      <StepHead n={4} title="Guion de rodaje" sub="Para el día de grabación: Banano ordena qué se graba primero y cómo (hacer, fotos, cortar…), con ideas de planos. Sale en PDF vertical para el móvil." done={!!script} />
+      <StepHead n={4} title="Guion técnico" sub="Para el día de grabación: qué se graba primero y cómo, con ideas de planos. Id tachando los planos (lo veis los dos); doble clic en un texto para cambiarlo. «Ver» lo abre a pantalla completa y también se descarga en PDF." done={!!script} />
       {!source ? (
         <p className="muted" style={{ margin: 0 }}>Primero generad el PDF del plan (paso 1).</p>
       ) : !script || redo ? (
@@ -673,13 +781,17 @@ function ScriptStep({ plan, client }: { plan: ContentPlan; client: Client }) {
               <b>Guion de rodaje</b>
               <small>{stamp(script.at)} · {script.days.length === 1 ? '1 día' : `${script.days.length} días`} · {script.days.reduce((s, d) => s + d.blocks.length, 0)} bloques{script.added ? ` · ${script.added} añadidas por Sunshine` : ' · todas las piezas colocadas'}</small>
             </div>
-            <button className="btn sm" onClick={() => { setShow((v) => !v); setEditing(false); }}><FileText />{show && !editing ? 'Ocultar' : 'Ver'}</button>
+            <button className="btn sm" onClick={() => { setShow(true); setEditing(false); }}><Maximize2 />Ver</button>
             <button className={`btn sm${editing ? ' primary' : ''}`} onClick={() => { setEditing((v) => !v); setShow(false); }}><PenLine />{editing ? 'Editando' : 'Editar'}</button>
             <button className="btn sm primary" disabled={!!busy} onClick={download}>{busy === 'pdf' ? <Loader2 className="spin" /> : <Download />}Descargar guion</button>
           </div>
           {stale && <p className="note warn" style={{ margin: '0 0 10px' }}>El plan ha cambiado desde que se hizo el guion. Si los cambios afectan al rodaje, volved a hacerlo.</p>}
-          {show && !editing && <ScriptPreview script={script} plan={source} client={client} />}
-          {editing && <ScriptEditor script={script} plan={source} client={client} su={su} onUndo={undo} canUndo={undoN > 0} onDone={() => setEditing(false)} />}
+          {show && <ScriptViewer script={script} plan={source} client={client} onClose={() => setShow(false)} onDownload={download} />}
+          {editing ? (
+            <ScriptEditor script={script} plan={source} client={client} su={su} onUndo={undo} canUndo={undoN > 0} onDone={() => setEditing(false)} />
+          ) : (
+            <ScriptBoard script={script} plan={source} client={client} onToggle={toggleShot} onShotText={shotText} onBlockTitle={blockTitle} onPieceName={pieceName} />
+          )}
           <div className="plan-step-foot">
             <button className="btn ghost sm" onClick={() => { if (!script.edited || confirm('Habéis retocado este guion a mano. Si Banano lo vuelve a hacer, esos cambios se pierden. ¿Seguir?')) setRedo(true); }}><RefreshCw />Volver a hacer el guion</button>
           </div>
@@ -690,3 +802,100 @@ function ScriptStep({ plan, client }: { plan: ContentPlan; client: Client }) {
 }
 
 export { NewPlan };
+
+/** Debajo de cada publicación: su referencia de Instagram (de la biblioteca o un enlace) y «Cambiar por uno de la biblioteca». */
+function RefLine({ item, onPick, onSet }: { item: PlanItem; onPick: () => void; onSet: (p: Partial<PlanItem>) => void }) {
+  const { state } = useStore();
+  const idea = item.ideaId ? state.ideas.find((x) => x.id === item.ideaId) : undefined;
+  const [edit, setEdit] = useState(false);
+  return (
+    <div className="pe-refline">
+      {idea ? (
+        <button type="button" className="pe-refchip" onClick={() => openIdea(idea.id)}>{kindIcon(idea.kind)}{ideaTitle(idea)}</button>
+      ) : item.refUrl && !edit ? (
+        <a className="pe-refchip" href={item.refUrl} target="_blank" rel="noreferrer"><Instagram />Referencia</a>
+      ) : null}
+      {idea?.link && <a className="icon-btn ghost sm" href={idea.link} target="_blank" rel="noreferrer" aria-label="Ver en Instagram"><ExternalLink /></a>}
+      {edit ? (
+        <input className="input" autoFocus defaultValue={item.refUrl ?? ''} placeholder="Pega el enlace de Instagram" onBlur={(e) => { onSet({ refUrl: e.target.value.trim() || undefined }); setEdit(false); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+      ) : (
+        !idea && <button type="button" className="btn sm ghost" onClick={() => setEdit(true)}><Link2 />{item.refUrl ? 'Cambiar enlace' : 'Enlace de referencia'}</button>
+      )}
+      <span style={{ flex: 1 }} />
+      <button type="button" className="btn sm" onClick={onPick}><Replace />Cambiar por uno de la biblioteca</button>
+    </div>
+  );
+}
+
+/** Apartado «Referencias»: cada publicación con su post de Instagram de referencia. */
+function PlanRefs({ plan, client, onPick, onSet, onGoPlan }: { plan: ContentPlan; client: Client; onPick: (i: number) => void; onSet: (i: number, p: Partial<PlanItem>) => void; onGoPlan: () => void }) {
+  if (!plan.items.length)
+    return (
+      <section className="card plan-empty">
+        <p>Primero traspasad el PDF al plan (apartado «Plan»); luego aquí cada publicación tendrá su referencia.</p>
+        <button className="btn sm" onClick={onGoPlan}><FileText />Ir al plan</button>
+      </section>
+    );
+  return (
+    <section className="card plan-step">
+      <div className="plan-step-h">
+        <span className="plan-step-n"><Instagram style={{ width: 16, height: 16 }} /></span>
+        <div>
+          <h2>Referencias de Instagram</h2>
+          <p>Cada publicación con el post que la inspira. «Cambiar por uno de la biblioteca» rellena el nombre, la idea, los planos y el estilo del copy.</p>
+        </div>
+      </div>
+      <div className="pe-refs">
+        {plan.items.map((it, i) => <RefCard key={i} n={i + 1} item={it} plan={plan} client={client} onPick={() => onPick(i)} onSet={(p) => onSet(i, p)} />)}
+      </div>
+      <IdeasHint plan={plan} client={client} />
+    </section>
+  );
+}
+
+function RefCard({ n, item, plan, client, onPick, onSet }: { n: number; item: PlanItem; plan: ContentPlan; client: Client; onPick: () => void; onSet: (p: Partial<PlanItem>) => void }) {
+  const { state } = useStore();
+  const idea = item.ideaId ? state.ideas.find((x) => x.id === item.ideaId) : undefined;
+  const img = useMedia(idea?.thumb ?? idea?.shot);
+  const link = idea?.link ?? item.refUrl;
+  return (
+    <article className="pe-ref">
+      <button type="button" className="pe-ref-img" style={{ background: itemColor(client, item, n, plan.items.length) }} onClick={() => (idea ? openIdea(idea.id) : onPick())} aria-label={idea ? 'Ver la referencia' : 'Elegir de la biblioteca'}>
+        {img ? <img src={img} alt="" /> : <span className="pe-ref-n">{n}</span>}
+        <span className="pe-ref-k">{item.format}</span>
+      </button>
+      <div className="pe-ref-b">
+        <small>Publicación {n}</small>
+        <b>{item.concept || 'Sin título'}</b>
+        {idea ? <span className="pe-ref-from"><Library />{ideaTitle(idea)}</span> : item.refUrl ? <span className="pe-ref-from"><Link2 />Enlace guardado</span> : <span className="pe-ref-from none">Sin referencia</span>}
+        <div className="pe-ref-acts">
+          <button type="button" className="btn sm" onClick={onPick}><Replace />De la biblioteca</button>
+          {link && <a className="btn sm ghost" href={link} target="_blank" rel="noreferrer"><Instagram />Ver en Instagram</a>}
+          {!idea && (
+            <input
+              className="input pe-ref-url"
+              defaultValue={item.refUrl ?? ''}
+              placeholder="o pega un enlace"
+              onBlur={(e) => { const v = e.target.value.trim(); if (v !== (item.refUrl ?? '')) onSet({ refUrl: v || undefined }); }}
+              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            />
+          )}
+          {(idea || item.refUrl) && <button type="button" className="icon-btn ghost sm" aria-label="Quitar la referencia" onClick={() => onSet({ ideaId: undefined, refUrl: undefined })}><X /></button>}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/** Cambia una línea de «Cómo lo haremos» (sin tocar su número o viñeta). */
+function swapLine(how: string, old: string, text: string): string {
+  const norm = (x: string) => x.replace(/^\s*(\d+[.)]|[-•])\s*/, '').trim().toLowerCase();
+  const o = old.trim().toLowerCase();
+  let hit = false;
+  const lines = how.split('\n').map((l) => {
+    if (hit || norm(l) !== o) return l;
+    hit = true;
+    return (/^\s*(\d+[.)]|[-•])\s*/.exec(l)?.[0] ?? '') + text;
+  });
+  return hit ? lines.join('\n') : how;
+}

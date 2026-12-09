@@ -58,8 +58,8 @@ export function deadlineOf(state: AppState, t: Task): ISODate | undefined {
   return pubs.length ? pubs.sort()[0] : undefined;
 }
 
-function why(t: Task, kind: 'dia' | 'plan'): string {
-  return kind === 'plan' ? 'Se publica antes de poder grabarla' : 'No hay otro día libre antes de que se publique';
+function why(t: Task, kind: Move['why']): string {
+  return kind === 'plan' ? 'Se publica antes de poder grabarla' : kind === 'atrasada' ? 'Atrasada y sin otro día libre antes de que se publique' : 'No hay otro día libre antes de que se publique';
 }
 
 /** Carga de trabajo (tareas que no son subir piezas) por persona y día, para ir repartiendo. */
@@ -150,13 +150,13 @@ export function planShootDay(
   const out: MovePlan = { moves: [], stuck: [], kept: [] };
   const taken = new Set<string>();
   const load = new Load(state, new Set());
-  const place = (t: Task, kind: 'dia' | 'plan', after: ISODate) => {
+  const place = (t: Task, kind: Move['why'], after: ISODate) => {
     const dl = deadlineOf(state, t);
     // Mejor con un día de margen antes de publicar
     const end = dl ? addDays(dl, -1) : addDays(after, 21);
     let to = lightest(load, t.assignee, workdays(state, addDays(after, 1), end, avoid));
     // Si después no cabe, adelantarla (solo si es del día de grabación, no producción del plan)
-    if (!to && kind === 'dia') to = lightest(load, t.assignee, workdays(state, today, addDays(opts.date, -1), avoid).filter((d) => !dl || d < dl));
+    if (!to && kind !== 'plan') to = lightest(load, t.assignee, workdays(state, today, addDays(opts.date, -1), avoid).filter((d) => !dl || d < dl));
     // Y si no, el mismo día que se publica (por la mañana)
     if (!to && dl && dl > opts.date && isWorkday(dl, state.holidays) && !avoid.has(dl)) to = dl;
     taken.add(t.id);
@@ -189,6 +189,14 @@ export function planShootDay(
         title: t.title,
         reason: isPiece(t) ? 'Se publica ese día: dejadla programada antes' : t.block ? 'Bloque reservado' : t.time ? `Tiene hora (${t.time})` : 'Tiene fecha fija',
       });
+  }
+
+  // 3) Si se graba hoy, lo atrasado (que también os tocaba hoy) se reparte en los días siguientes
+  if (opts.date === today) {
+    const late = Object.values(state.tasks)
+      .filter((t) => t.date < today && !taken.has(t.id) && affects(t, who) && isMovable(state, t))
+      .sort((a, b) => (deadlineOf(state, a) ?? '9').localeCompare(deadlineOf(state, b) ?? '9'));
+    for (const t of late) place(t, 'atrasada', opts.date);
   }
   return out;
 }

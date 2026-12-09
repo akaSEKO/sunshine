@@ -439,4 +439,79 @@ export const CREATOR_TOOLS = [
       required: ['stories'],
     },
   },
+  {
+    name: 'plan_copies',
+    description: 'Escribe el copy (y los hashtags) de cada publicación de un plan de contenido de una vez, con el tono de la marca: sus datos, lo que sabes de ella y sus últimos copys (sin repetirlos). Uno por publicación, listo para revisar.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        copies: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              i: { type: 'number', description: 'número de la publicación (1, 2, 3…)' },
+              copy: str('el copy completo, con saltos de línea y emojis si la marca los usa; sin hashtags'),
+              cta: str('llamada a la acción corta (opcional, ya incluida al final del copy si encaja)'),
+              hashtags: { type: 'array', items: { type: 'string' }, description: '5-12 hashtags: los guardados de la marca y algunos del tema' },
+            },
+            required: ['i', 'copy', 'hashtags'],
+          },
+        },
+      },
+      required: ['copies'],
+    },
+  },
+  {
+    name: 'tasks_from_message',
+    description: 'Convierte un mensaje de un cliente (WhatsApp, audio transcrito, correo) en tareas concretas para la agencia. Una tarea por cada cosa que piden. Fechas reales (YYYY-MM-DD) calculadas desde hoy; si no dicen fecha, la que tenga sentido (antes de cuando lo necesiten).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        tasks: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              title: str('título corto y claro («Story del menú nuevo»)'),
+              clientId: str('id de la marca (de la lista), si se sabe'),
+              date: str('YYYY-MM-DD'),
+              time: str('HH:MM si dicen una hora'),
+              kind: { type: 'string', enum: ['otra', 'post', 'story', 'reunion', 'rodaje'] },
+              assignee: { type: 'string', enum: ['jenni', 'sergio', 'ambos'] },
+              note: str('detalles útiles del mensaje para hacerla'),
+            },
+            required: ['title', 'date', 'kind'],
+          },
+        },
+        reply: str('respuesta breve y amable para el cliente confirmando lo que haremos (opcional)'),
+      },
+      required: ['tasks'],
+    },
+  },
+  {
+    name: 'learn_brand',
+    description: 'Lee el material reciente de una marca (copys publicados, piezas de los planes, notas fijas, ideas guardadas, correcciones) y apunta lo que conviene recordar para trabajar mejor con ella: tono, palabras y emojis que usa, lo que no le gusta, productos estrella, horarios, personas… Solo hechos útiles y concretos que salgan del material, no generalidades.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        facts: { type: 'array', maxItems: 10, items: { type: 'string' }, description: 'frases cortas (máx. 140 caracteres), cada una un dato' },
+      },
+      required: ['facts'],
+    },
+  },
+  {
+    name: 'story_bank',
+    description: 'Propone stories «de reserva» para una marca: ideas que sirvan en cualquier momento (proceso, equipo, producto, detrás de cámaras, encuestas, preguntas), fáciles de hacer con lo que suele haber en el local.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        ideas: {
+          type: 'array', minItems: 4, maxItems: 10,
+          items: { type: 'object', properties: { text: str('qué se graba o se enseña, en una frase'), kind: { type: 'string', enum: ['proceso', 'equipo', 'producto', 'detrás', 'encuesta', 'pregunta', 'local', 'otra'] } }, required: ['text', 'kind'] },
+        },
+      },
+      required: ['ideas'],
+    },
+  },
 ];

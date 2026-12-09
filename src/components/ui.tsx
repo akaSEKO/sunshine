@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
+import { goBack, href, type Route } from '../router';
 import type { Assignee, Client, Swatch } from '../domain/types';
 import { WD_LETTER } from '../domain/dates';
 import { ASSIGNEE_LABEL } from '../domain/selectors';
@@ -180,5 +181,14 @@ export function SunMark() {
       <circle r="30" fill="#ffb020" />
       <circle r="30" fill="none" stroke="#ffb020" strokeWidth="6" strokeDasharray="4.14 10.36" transform="scale(1.45)" strokeLinecap="round" />
     </svg>
+  );
+}
+
+/** Flecha de volver: regresa a donde estabais (o a `to` si se entró directamente). */
+export function BackLink({ to, children }: { to: Route; children: ReactNode }) {
+  return (
+    <a className="btn ghost sm back-link" style={{ marginBottom: 10 }} href={href(to)} onClick={(e) => { e.preventDefault(); goBack(to); }}>
+      <ArrowLeft />{children}
+    </a>
   );
 }

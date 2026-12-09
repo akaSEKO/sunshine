@@ -1,3 +1,4 @@
+import { ProfitCard } from '../components/ProfitCard';
 import { useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useStore, uid } from '../store/store';
@@ -36,6 +37,8 @@ export default function Finance() {
         <div className="card stat"><span className="muted">Gastos al mes</span><b>{eur(tot.spend)}</b></div>
         <div className="card stat"><span className="muted">Queda (previsto)</span><b>{eur(tot.expectedProfit)}</b></div>
       </div>
+
+      <div style={{ marginTop: 16 }}><ProfitCard /></div>
 
       <div className="home" style={{ marginTop: 16 }}>
         <section className="card">

@@ -31,7 +31,7 @@ export function buildContext(state: AppState, today: ISODate, screen?: string): 
     screen,
     clients: state.clients.filter((c) => !c.archived).map((c) => ({
       id: c.id, name: c.name, kind: c.kind, owner: c.owner, igUsername: c.igUsername,
-      hashtags: c.hashtags, ctas: c.ctas, knowledge: [...(c.knowledge ?? []), ...(c.identity ? [`Identidad: ${c.identity}`] : []), ...(c.instructions ? [`Indicaciones: ${c.instructions}`] : [])].slice(0, 30),
+      hashtags: c.hashtags, ctas: c.ctas, knowledge: [...(c.knowledge ?? []), ...(c.identity ? [`Identidad: ${c.identity}`] : []), ...(c.instructions ? [`Indicaciones: ${c.instructions}`] : []), ...(c.autoKnowledge ?? []).slice(-15).map((k) => k.text)].slice(0, 40),
       lastCopies: c.lastCopies?.slice(0, 6).map((x) => x.text.slice(0, 400)),
     })),
     todayTasks: Object.values(state.tasks)
@@ -71,7 +71,7 @@ export async function quickPlan(state: AppState, today: ISODate, opts: { clientI
   ask += `\nEjemplo real de cómo escribimos los planes (imita el estilo, el tono hacia el cliente y el nivel de detalle; NO copies las ideas${opts.clientId === PLAN_EXAMPLE.clientId ? ', que además ya se usaron en diciembre' : ''}):\n${PLAN_EXAMPLE.items.map((i, k) => `${k + 1}. ${i.format} · ${i.concept} · ${i.pillar} · ${i.description}`).join('\n')}\nNecesidades: ${PLAN_EXAMPLE.shootingIntro}\nLista: ${PLAN_EXAMPLE.shootingList.join(', ')}`;
   const ideas = ideasForPlan(state, opts.clientId, opts.month);
   if (ideas.length) {
-    ask += `\nCaja de ideas de ${c?.name} (referencias que hemos guardado nosotros; tienen prioridad). Usa las que encajen en este mes, adaptadas a la marca, y pon su id en ideaId. Las de reel o carrusel van al feed; las de historia, a los packs de historias (si hay):\n${ideas.map((i) => `- id ${i.id} · ${i.kind ?? 'idea'} · ${i.title || i.text}${i.desc ? ` · ${i.desc}` : ''}${i.ai ? ` · Qué es: ${i.ai.summary} · Cómo: ${i.ai.how.replace(/\n/g, ' / ')}` : ''}${i.ai?.season ? ` · Época: ${i.ai.season}` : ''}`).join('\n')}`;
+    ask += `\nCaja de ideas de ${c?.name} (referencias que hemos guardado nosotros; tienen prioridad). Usa las que encajen en este mes, adaptadas a la marca, y pon su id en ideaId. Las de reel o carrusel van al feed; las de historia, a los packs de historias (si hay):\n${ideas.map((i) => `- id ${i.id} · ${i.kind ?? 'idea'} · ${i.title || i.text}${i.desc ? ` · Qué se ve: ${i.desc}` : ''}${i.caption ? ` · Texto del post: ${i.caption.slice(0, 280).replace(/\n+/g, ' / ')}` : ''}${i.ai ? ` · Qué es: ${i.ai.summary} · Cómo: ${i.ai.how.replace(/\n/g, ' / ')}` : ''}${i.ai?.season ? ` · Época: ${i.ai.season}` : ''}`).join('\n')}`;
   }
   const prevItems = prev ? (prev.items.some((i) => i.concept) ? prev.items : prev.draft?.items ?? []) : [];
   if (prevItems.length) ask += `\nEl mes anterior ya se hizo (no repetir): ${prevItems.map((i) => `${i.format}: ${i.concept}`).join(' · ')}`;
@@ -223,4 +223,63 @@ Escribe una historia por cada una de estas, con el mismo tono, largo y composici
   const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'story_texts');
   const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
   return ((tu?.input?.stories ?? []) as (StoryDesign & { i: number })[]).filter((x) => typeof x.i === 'number');
+}
+
+/* ---------- Copys de todo el plan de una vez ---------- */
+export interface PlanCopy { i: number; copy: string; cta?: string; hashtags: string[] }
+export async function planCopies(state: AppState, today: ISODate, plan: ContentPlan): Promise<PlanCopy[]> {
+  const c = state.clients.find((x) => x.id === plan.clientId);
+  const refOf = (id?: string) => (id ? state.ideas.find((x) => x.id === id) : undefined);
+  const items = plan.items
+    .map((it, k) => {
+      const ref = refOf(it.ideaId);
+      const style = ref?.caption ? ` · Estilo de copy a imitar (el del post de referencia, adaptado a la marca, sin copiarlo): «${ref.caption.slice(0, 600).replace(/\n+/g, ' / ')}»${ref.hashtags?.length ? ` · Hashtags de la referencia: ${ref.hashtags.slice(0, 15).join(' ')}` : ''}` : '';
+      return `${k + 1}. ${it.format} · ${it.concept} · ${it.pillar} · ${it.description}${style}`;
+    })
+    .join('\n');
+  const ask = `Escribe el copy de cada publicación del plan de contenido de ${c?.name} (id ${plan.clientId}, mes ${plan.month}).
+Publicaciones:
+${items}
+
+Un copy por publicación (las ${plan.items.length}), con el tono de la marca y variado entre sí: que no empiecen igual ni repitan estructura. Sin hashtags dentro del copy (van aparte).`;
+  const r = await callAssistant([{ role: 'user', content: ask }], buildContext(state, today), 'plan_copies');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  return ((tu?.input?.copies ?? []) as PlanCopy[]).filter((x) => x && typeof x.copy === 'string' && Number.isFinite(x.i));
+}
+
+/* ---------- Mensaje del cliente → tareas ---------- */
+export interface MessageTask { title: string; clientId?: string; date: string; time?: string; kind: 'otra' | 'post' | 'story' | 'reunion' | 'rodaje'; assignee?: 'jenni' | 'sergio' | 'ambos'; note?: string }
+export async function tasksFromMessage(state: AppState, today: ISODate, text: string, clientId?: string): Promise<{ tasks: MessageTask[]; reply?: string }> {
+  const c = state.clients.find((x) => x.id === clientId);
+  const ask = `Mensaje de ${c ? `${c.name} (id ${c.id})` : 'un cliente (deduce cuál por el contenido, si puedes)'}:\n«${text.slice(0, 4000)}»\n\nSaca las tareas. Si la marca es de una sola persona (responsable en la lista), asígnasela; si no, a quien tenga más sentido o «ambos».`;
+  const r = await callAssistant([{ role: 'user', content: ask }], buildContext(state, today), 'tasks_from_message');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  return { tasks: (tu?.input?.tasks ?? []) as MessageTask[], reply: tu?.input?.reply };
+}
+
+/* ---------- Memoria de marca que se llena sola ---------- */
+export async function learnBrand(state: AppState, today: ISODate, clientId: string, material: string): Promise<string[]> {
+  const c = state.clients.find((x) => x.id === clientId);
+  const known = [...(c?.knowledge ?? []), ...(c?.autoKnowledge ?? []).map((k) => k.text)];
+  const ask = `Marca: ${c?.name} (id ${clientId}).
+Lo que ya sabemos (no lo repitas):
+${known.map((k) => `- ${k}`).join('\n') || '(nada)'}
+
+Material reciente:
+${material.slice(0, 9000)}
+
+Apunta solo lo nuevo que merezca la pena recordar (puede ser nada).`;
+  const r = await callAssistant([{ role: 'user', content: ask }], buildContext(state, today), 'learn_brand');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  return ((tu?.input?.facts ?? []) as string[]).map((x) => String(x).trim().slice(0, 180)).filter(Boolean);
+}
+
+/* ---------- Stories de reserva ---------- */
+export async function storyBankIdeas(state: AppState, today: ISODate, clientId: string): Promise<{ text: string; kind: string }[]> {
+  const c = state.clients.find((x) => x.id === clientId);
+  const have = (c?.storyBank ?? []).map((s) => `- ${s.text}`).join('\n');
+  const ask = `Propón stories de reserva para ${c?.name} (id ${clientId}), distintas de las que ya tenemos:\n${have || '(ninguna)'}`;
+  const r = await callAssistant([{ role: 'user', content: ask }], buildContext(state, today), 'story_bank');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  return (tu?.input?.ideas ?? []) as { text: string; kind: string }[];
 }

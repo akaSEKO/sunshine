@@ -33,7 +33,7 @@ export const inSeason = (i: ContentIdea, month: string) => !i.ai?.months?.length
 export function ideasForPlan(state: AppState, clientId: string, month: string): ContentIdea[] {
   const planPrefix = `${clientId}:${month}:`;
   return state.ideas
-    .filter((i) => i.clientId === clientId && !i.usedIn && (!i.usedInPlan || i.usedInPlan.startsWith(planPrefix)) && inSeason(i, month))
+    .filter((i) => !i.inbox && i.clientId === clientId && !i.usedIn && (!i.usedInPlan || i.usedInPlan.startsWith(planPrefix)) && inSeason(i, month))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, 30);
 }

@@ -57,23 +57,42 @@ function useLabel() {
   };
 }
 
-function MoveList({ plan, title, kind }: { plan: MovePlan; title?: string; kind?: Move['why'] }) {
+function MoveList({ plan, title, kind, off, onToggle }: { plan: MovePlan; title?: string; kind?: Move['why']; off?: Set<string>; onToggle?: (id: string, all?: string[]) => void }) {
   const { state } = useStore();
   const label = useLabel();
   const list = kind ? plan.moves.filter((m) => m.why === kind) : plan.moves;
   if (!list.length) return null;
+  const ids = list.map((m) => m.id);
+  const allOn = off ? ids.every((id) => !off.has(id)) : true;
   return (
     <div className="gd-moves">
-      {title && <div className="label">{title}</div>}
+      {title && (
+        <div className="gd-moves-h">
+          <div className="label">{title}</div>
+          {onToggle && ids.length > 1 && (
+            <button type="button" className="gd-all" onClick={() => onToggle('', allOn ? ids : ids.map((id) => '-' + id))}>{allOn ? 'Ninguna' : 'Todas'}</button>
+          )}
+        </div>
+      )}
       {list.map((m) => {
         const c = state.clients.find((x) => x.id === m.clientId);
+        const on = !off?.has(m.id);
         return (
-          <div className="trow" key={m.id}>
+          <div className={`trow${on ? '' : ' gd-off'}`} key={m.id}>
+            {onToggle && (
+              <button type="button" className={`gd-tick${on ? ' on' : ''}`} role="checkbox" aria-checked={on} aria-label={on ? 'Mover' : 'Dejar donde está'} onClick={() => onToggle(m.id)}>
+                {on && <Check />}
+              </button>
+            )}
             <div className="body">
               <div className="title" style={{ fontWeight: 500 }}>{label(m.id, m.title)}</div>
               <div className="meta">
                 {c && <span className={`chip sw-${c.swatch}`}>{c.name}</span>}
-                <span className="tag">{fmtShort(m.from)} <ArrowRight className="gd-arr" /> <b>{fmtShort(m.to)}</b></span>
+                {on ? (
+                  <span className="tag">{fmtShort(m.from)} <ArrowRight className="gd-arr" /> <b>{fmtShort(m.to)}</b></span>
+                ) : (
+                  <span className="tag">Se queda el {fmtShort(m.from)}</span>
+                )}
                 <span className="tag">{m.assignee === 'ambos' ? 'Los dos' : m.assignee === 'jenni' ? 'Jenni' : 'Sergio'}</span>
               </div>
             </div>
@@ -133,6 +152,15 @@ export function ShootDaySheet({ init, onClose }: { init: ShootDayInit; onClose: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state, clientId, date, planId, who, today],
   );
+  const [off, setOff] = useState<Set<string>>(new Set());
+  const toggle = (id: string, all?: string[]) =>
+    setOff((prev) => {
+      const n = new Set(prev);
+      if (all) for (const x of all) x.startsWith('-') ? n.delete(x.slice(1)) : n.add(x);
+      else n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
+  const chosen = preview ? preview.moves.filter((m) => !off.has(m.id)) : [];
   const client = clients.find((c) => c.id === clientId);
   const single = client && (client.owner === 'jenni' || client.owner === 'sergio');
   const weekend = !isWorkday(date, state.holidays);
@@ -155,8 +183,8 @@ export function ShootDaySheet({ init, onClose }: { init: ShootDayInit; onClose: 
       prep: [],
       onSet: [],
     };
-    api.startShoot(sh, preview.moves, pieces.map((p) => p.task?.id).filter(Boolean) as string[]);
-    const n = preview.moves.length;
+    api.startShoot(sh, chosen, pieces.map((p) => p.task?.id).filter(Boolean) as string[]);
+    const n = chosen.length;
     toast(n ? `Grabación creada · ${n} ${n === 1 ? 'tarea movida' : 'tareas movidas'}` : 'Grabación creada', () => api.deleteShoot(sh.id));
     onClose();
   };
@@ -241,8 +269,10 @@ export function ShootDaySheet({ init, onClose }: { init: ShootDayInit; onClose: 
               {preview && !preview.moves.length && !preview.stuck.length && <div className="empty" style={{ padding: '8px 2px' }}>Ese día no tenéis nada que mover. 🎬</div>}
               {preview && (
                 <>
-                  <MoveList plan={preview} kind="dia" title={`Para dejar el día libre (${preview.moves.filter((m) => m.why === 'dia').length})`} />
-                  <MoveList plan={preview} kind="plan" title={`Producción del plan: después de grabar (${preview.moves.filter((m) => m.why === 'plan').length})`} />
+                  {preview.moves.length > 0 && <p className="muted gd-hint">Desmarcad lo que prefiráis dejar donde está.</p>}
+                  <MoveList plan={preview} kind="dia" off={off} onToggle={toggle} title={`Para dejar el día libre (${preview.moves.filter((m) => m.why === 'dia').length})`} />
+                  <MoveList plan={preview} kind="atrasada" off={off} onToggle={toggle} title={`Atrasadas que también os tocaban hoy (${preview.moves.filter((m) => m.why === 'atrasada').length})`} />
+                  <MoveList plan={preview} kind="plan" off={off} onToggle={toggle} title={`Producción del plan: después de grabar (${preview.moves.filter((m) => m.why === 'plan').length})`} />
                   <Rest items={preview.stuck} title="No caben en otro día: se quedan como están" />
                   <Rest items={preview.kept} title="Se quedan ese día" />
                 </>
@@ -345,6 +375,111 @@ export function SpreadLateSheet({ late, onClose }: { late: Task[]; onClose: () =
       {!plan.moves.length && <div className="empty">No hay nada que se pueda repartir.</div>}
       <MoveList plan={plan} />
       <Rest items={plan.kept} title="Se quedan como están" />
+    </Modal>
+  );
+}
+
+/* ---------------- Lista para el cliente antes de grabar ---------------- */
+let listFn: ((shootId: string) => void) | null = null;
+/** Abre el mensaje «esto es lo que necesitamos que tengáis listo» de una grabación. */
+export const openShootList = (shootId: string) => listFn?.(shootId);
+
+export function ShootListHost() {
+  const [id, setId] = useState<string | null>(null);
+  useEffect(() => {
+    listFn = setId;
+    return () => {
+      listFn = null;
+    };
+  }, []);
+  return id ? <ShootListSheet shootId={id} onClose={() => setId(null)} /> : null;
+}
+
+/** Grupos de lo que hay que tener listo: del guion (si lo hay) o de la lista del plan. */
+export function readyGroups(state: ReturnType<typeof useStore>['state'], shoot: Shoot): { group: string; items: string[] }[] {
+  const plan = state.plans.find((p) => p.id === shoot.planId);
+  if (plan?.script?.ready?.length) return plan.script.ready.filter((g) => g.items.length);
+  const list = (plan?.shootingList ?? []).map((x) => x.trim()).filter(Boolean);
+  if (list.length) return [{ group: 'Para la grabación', items: list }];
+  const shots = (shoot.prep ?? []).map((x) => x.text).filter(Boolean);
+  return shots.length ? [{ group: 'Para la grabación', items: shots }] : [];
+}
+
+const isOurs = (g: string) => /material|equipo|c[aá]mara|nosotros|agencia|luces/i.test(g);
+
+export function shootMessage(state: ReturnType<typeof useStore>['state'], shoot: Shoot, groups: { group: string; items: string[] }[]): string {
+  const client = state.clients.find((c) => c.id === shoot.clientId);
+  const fecha = fmtLongDate(shoot.date);
+  const hora = shoot.time ? ` de ${shoot.time}${shoot.until ? ` a ${shoot.until}` : ''}` : '';
+  const lines = [
+    `¡Hola${client ? `, equipo de ${client.name}` : ''}! 👋`,
+    `Os confirmamos la grabación del ${fecha}${hora}${shoot.location ? ` en ${shoot.location}` : ''}.`,
+    '',
+    'Para que salga todo genial, ¿nos podéis tener preparado esto?',
+  ];
+  for (const g of groups) {
+    lines.push('', `*${g.group}*`, ...g.items.map((x) => `• ${x}`));
+  }
+  lines.push('', '¡Mil gracias! Cualquier duda nos decís. ☀️');
+  return lines.join('\n');
+}
+
+function fmtLongDate(d: ISODate) {
+  const s = new Date(d + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+  return s;
+}
+
+function ShootListSheet({ shootId, onClose }: { shootId: string; onClose: () => void }) {
+  const { state, api } = useStore();
+  const shoot = state.shoots.find((s) => s.id === shootId);
+  const groups = shoot ? readyGroups(state, shoot) : [];
+  const [on, setOn] = useState<Set<string>>(() => new Set(groups.filter((g) => !isOurs(g.group)).map((g) => g.group)));
+  const auto = shoot ? shootMessage(state, shoot, groups.filter((g) => on.has(g.group))) : '';
+  const [text, setText] = useState<string | null>(null);
+  if (!shoot) return null;
+  const msg = text ?? auto;
+  const taskId = `lista:${shoot.id}`;
+  const sent = () => {
+    if (state.tasks[taskId]) api.setStatus(taskId, 'hecha');
+    toast('Hecho: lista enviada');
+    onClose();
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(msg);
+      toast('Mensaje copiado');
+    } catch {
+      toast('No se ha podido copiar');
+    }
+  };
+  return (
+    <Modal
+      wide
+      title="Lo que tiene que tener listo el cliente"
+      sub={`${shoot.title} · ${fmtShort(shoot.date)}. Sale del guion de rodaje; podéis quitar grupos o retocar el texto.`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn ghost left" onClick={sent}><Check />Ya lo he enviado</button>
+          <button className="btn" onClick={copy}>Copiar</button>
+          <a className="btn primary" href={`https://wa.me/?text=${encodeURIComponent(msg)}`} target="_blank" rel="noopener noreferrer">Abrir en WhatsApp</a>
+        </>
+      }
+    >
+      {groups.length === 0 ? (
+        <div className="callout">Esta grabación no tiene guion ni lista del plan. Generad el guion de rodaje (paso 4 del plan) o escribid el mensaje a mano.</div>
+      ) : (
+        <div className="sl-groups">
+          {groups.map((g) => (
+            <label key={g.group} className={`chip-btn${on.has(g.group) ? '' : ' off'}`} aria-pressed={on.has(g.group)}>
+              <input type="checkbox" hidden checked={on.has(g.group)} onChange={(e) => { const n = new Set(on); e.target.checked ? n.add(g.group) : n.delete(g.group); setOn(n); setText(null); }} />
+              {g.group} · {g.items.length}
+            </label>
+          ))}
+        </div>
+      )}
+      <textarea className="textarea sl-text" value={msg} onChange={(e) => setText(e.target.value)} />
+      {text !== null && <button className="btn sm ghost" onClick={() => setText(null)}>Volver al texto automático</button>}
     </Modal>
   );
 }

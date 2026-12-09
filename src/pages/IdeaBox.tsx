@@ -1,4 +1,4 @@
-// Caja de ideas: referencias (reels, carruseles, historias) e ideas propias por marca.
+// Biblioteca: referencias (reels, carruseles, historias) e ideas propias por marca, con su texto y hashtags de Instagram.
 // Banano las analiza (qué son, cómo se harían, en qué época encajan) y las usa al generar los planes de contenido.
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react';
 import { Brain, ExternalLink, ImagePlus, Lightbulb, Link2, Loader2, PenLine, Plus, Sparkles, Trash2, X } from 'lucide-react';
@@ -12,10 +12,12 @@ import { cloudEnabled } from '../lib/supabase';
 import { resolveMedia, uploadMedia, useMedia } from '../lib/media';
 import { thumbB64 } from '../lib/storyRender';
 import { Field, Modal, Seg, toast } from '../components/ui';
+import { IdeaDetail, proposeTitle, reopenInbox } from '../components/Library';
+import { DictTextarea } from '../components/Mic';
 import { ui } from '../lib/uisound';
 
-/** Título y miniatura de un enlace de TikTok o YouTube (Instagram no deja leerlos). */
-async function fetchLink(url: string): Promise<{ platform?: string; title?: string; author?: string; thumb?: string; error?: string } | null> {
+/** Título y miniatura de un enlace (Instagram: texto, hashtags y portada cuando lo deja leer). */
+async function fetchLink(url: string): Promise<{ platform?: string; title?: string; author?: string; thumb?: string; caption?: string; hashtags?: string[]; error?: string } | null> {
   const r = await apiFetch('/api/link', { url }).catch(() => null);
   if (!r?.ok) return null;
   return r.json();
@@ -46,7 +48,9 @@ export default function IdeaBox({ clientId, embedded }: { clientId?: string; emb
   const [busy, setBusy] = useState('');
   useEffect(() => { if (clientId) setBrand(clientId); }, [clientId]);
 
-  const all = state.ideas.filter((i) => brand === 'todas' || i.clientId === brand);
+  const inbox = state.ideas.filter((i) => i.inbox).length;
+  const [viewing, setViewing] = useState<ContentIdea | null>(null);
+  const all = state.ideas.filter((i) => !i.inbox && (brand === 'todas' || i.clientId === brand));
   const list = all
     .filter((i) => kind === 'todos' || i.kind === kind)
     .filter((i) => (show === 'libres' ? !i.usedInPlan && !i.usedIn : show === 'usadas' ? !!(i.usedInPlan || i.usedIn) : true))
@@ -100,10 +104,10 @@ export default function IdeaBox({ clientId, embedded }: { clientId?: string; emb
       {!embedded && (
         <div className="page-head">
           <div>
-            <p className="kicker">Banano las usa al hacer los planes de contenido</p>
-            <h1>Caja de ideas</h1>
+            <p className="kicker">Reels y carruseles que os gustan, por marca · Banano los usa en los planes</p>
+            <h1>Biblioteca</h1>
           </div>
-          <button className="btn primary" onClick={() => { ui('open'); setEditing('new'); }}><Plus />Nueva idea</button>
+          <button className="btn primary" onClick={() => { ui('open'); setEditing('new'); }}><Plus />Añadir</button>
         </div>
       )}
       {!embedded && (
@@ -114,6 +118,11 @@ export default function IdeaBox({ clientId, embedded }: { clientId?: string; emb
             return <button key={c.id} className="chip-btn" aria-pressed={brand === c.id} onClick={() => setBrand(c.id)}>{c.name}{n ? <small className="ib-count">{n}</small> : null}</button>;
           })}
         </div>
+      )}
+      {inbox > 0 && (
+        <button className="note lb-inbox" onClick={reopenInbox}>
+          📲 {inbox === 1 ? 'Hay 1 post' : `Hay ${inbox} posts`} de Instagram por clasificar · <b>Elegir marca</b>
+        </button>
       )}
       <section className="card ib-bar">
         <div className="ib-filters">
@@ -133,29 +142,30 @@ export default function IdeaBox({ clientId, embedded }: { clientId?: string; emb
       {list.length === 0 ? (
         <section className="card ib-empty">
           <Lightbulb />
-          <p><b>{all.length ? 'Nada con estos filtros.' : `Todavía no hay ideas${cur ? ` de ${cur.name}` : ''}.`}</b><br />Guardad aquí reels, carruseles o historias que os gusten (con el enlace y una captura) o ideas propias. Banano las tendrá en cuenta al hacer los planes, cada una en su época.</p>
-          <button className="btn primary" onClick={() => setEditing('new')}><Plus />Nueva idea</button>
+          <p><b>{all.length ? 'Nada con estos filtros.' : `Todavía no hay nada${cur ? ` de ${cur.name}` : ''}.`}</b><br />Desde Instagram, «Compartir» → «Enviar a Sunshine» (el atajo del iPhone) y aquí se guarda con su texto y sus hashtags. También podéis añadir ideas propias. Banano las tiene en cuenta al hacer los planes, cada una en su época.</p>
+          <button className="btn primary" onClick={() => setEditing('new')}><Plus />Añadir</button>
         </section>
       ) : (
         <div className="ib-grid">
-          {list.map((i) => <IdeaCard key={i.id} idea={i} client={state.clients.find((c) => c.id === i.clientId)} showBrand={brand === 'todas'} onEdit={() => setEditing(i)} />)}
+          {list.map((i) => <IdeaCard key={i.id} idea={i} client={state.clients.find((c) => c.id === i.clientId)} showBrand={brand === 'todas'} onEdit={() => setEditing(i)} onOpen={() => setViewing(i)} />)}
         </div>
       )}
+      {viewing && <IdeaDetail idea={state.ideas.find((x) => x.id === viewing.id) ?? viewing} onClose={() => setViewing(null)} onEdit={() => { setEditing(viewing); setViewing(null); }} />}
       {editing && <IdeaEditor idea={editing === 'new' ? undefined : editing} defaultClient={brand !== 'todas' ? brand : clients[0]?.id} fixedClient={embedded ? clientId : undefined} onClose={() => setEditing(null)} />}
     </>
   );
 }
 
-function IdeaCard({ idea: i, client, showBrand, onEdit }: { idea: ContentIdea; client?: Client; showBrand: boolean; onEdit: () => void }) {
+function IdeaCard({ idea: i, client, showBrand, onEdit, onOpen }: { idea: ContentIdea; client?: Client; showBrand: boolean; onEdit: () => void; onOpen: () => void }) {
   const { state, api } = useStore();
-  const img = useMedia(i.shot ?? i.thumb);
+  const img = useMedia(i.thumb ?? i.shot);
   const plan = i.usedInPlan ? state.plans.find((p) => p.id === i.usedInPlan) : undefined;
   const pf = platformOf(i.link);
   const season = seasonLabel(i);
   const [open, setOpen] = useState(false);
   return (
     <article className="ib-card">
-      <button className={`ib-img${img ? '' : ' empty'}`} onClick={onEdit} style={{ background: img ? undefined : client ? planMain(client) : '#333' }} aria-label="Editar la idea">
+      <button className={`ib-img${img ? '' : ' empty'}`} onClick={onOpen} style={{ background: img ? undefined : client ? planMain(client) : '#333' }} aria-label="Ver">
         {img ? <img src={img} alt="" /> : <span className="ib-noimg"><Lightbulb /></span>}
         {i.kind && <span className={`ib-kind k-${i.kind.toLowerCase()}`}>{i.kind}</span>}
         {plan && <span className="ib-used">En el plan de {monthUpper(plan.month).toLowerCase()}</span>}
@@ -166,8 +176,8 @@ function IdeaCard({ idea: i, client, showBrand, onEdit }: { idea: ContentIdea; c
           {season && <span className="ib-season">{season}</span>}
           {i.ai && !season && <span className="ib-season all">Todo el año</span>}
         </div>
-        <h3>{ideaTitle(i)}</h3>
-        {(i.desc || (!i.title && i.text && i.text !== ideaTitle(i))) && <p className="ib-desc">{i.desc || i.text}</p>}
+        <h3><button className="linklike ib-title" onClick={onOpen}>{ideaTitle(i)}</button></h3>
+        {(i.desc || i.caption || (!i.title && i.text && i.text !== ideaTitle(i))) && <p className="ib-desc">{i.desc || i.caption || i.text}</p>}
         {i.ai ? (
           <div className="ib-ai-box">
             <p><Sparkles /> {i.ai.summary}</p>
@@ -176,6 +186,7 @@ function IdeaCard({ idea: i, client, showBrand, onEdit }: { idea: ContentIdea; c
         ) : (
           <p className="ib-pending">Sin analizar</p>
         )}
+        {!!i.hashtags?.length && <p className="lb-tags ib-tags">{i.hashtags.slice(0, 6).join(' ')}{i.hashtags.length > 6 ? ' …' : ''}</p>}
         <div className="ib-actions">
           {i.link && <a className="btn sm ghost" href={i.link} target="_blank" rel="noreferrer"><ExternalLink />{PLATFORM[pf ?? 'otro']}</a>}
           <span style={{ flex: 1 }} />
@@ -197,7 +208,7 @@ function IdeaEditor({ idea, defaultClient, fixedClient, onClose }: { idea?: Cont
   const [desc, setDesc] = useState(idea?.desc ?? '');
   const [link, setLink] = useState(idea?.link ?? '');
   const [shot, setShot] = useState(idea?.shot);
-  const [info, setInfo] = useState<{ title?: string; thumb?: string; platform?: string } | null>(idea?.linkTitle || idea?.thumb ? { title: idea.linkTitle, thumb: idea.thumb } : null);
+  const [info, setInfo] = useState<{ title?: string; thumb?: string; platform?: string; caption?: string; hashtags?: string[] } | null>(idea?.linkTitle || idea?.thumb || idea?.caption ? { title: idea.linkTitle, thumb: idea.thumb, caption: idea.caption, hashtags: idea.hashtags } : null);
   const [busy, setBusy] = useState('');
   const shotUrl = useMedia(shot);
   const infoThumb = useMedia(info?.thumb);
@@ -208,7 +219,7 @@ function IdeaEditor({ idea, defaultClient, fixedClient, onClose }: { idea?: Cont
 
   // Al pegar un enlace de TikTok o YouTube, su título y su miniatura
   useEffect(() => {
-    if (many || links.length !== 1 || (pf !== 'tiktok' && pf !== 'youtube') || !cloudEnabled) return;
+    if (many || links.length !== 1 || (pf !== 'tiktok' && pf !== 'youtube' && pf !== 'instagram') || !cloudEnabled) return;
     if (idea?.link === links[0] && info) return;
     let alive = true;
     const t = setTimeout(async () => {
@@ -216,7 +227,10 @@ function IdeaEditor({ idea, defaultClient, fixedClient, onClose }: { idea?: Cont
       const r = await fetchLink(links[0]);
       if (!alive) return;
       setBusy('');
-      if (r?.title || r?.thumb) setInfo({ title: r.title, thumb: r.thumb, platform: r.platform });
+      if (r?.title || r?.thumb || r?.caption) {
+        setInfo({ title: r.platform === 'instagram' ? (r.author ? `@${r.author}` : undefined) : r.title, thumb: r.thumb, platform: r.platform, caption: r.caption, hashtags: r.hashtags });
+        if (r.caption) setTitle((t) => t || proposeTitle(r.caption));
+      }
     }, 400);
     return () => { alive = false; clearTimeout(t); };
   }, [links.join(' ')]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -271,6 +285,7 @@ function IdeaEditor({ idea, defaultClient, fixedClient, onClose }: { idea?: Cont
           ...(idea ?? { id: uid(), createdAt: new Date().toISOString(), createdBy: state.currentUser }),
           clientId: cid, kind, title: t || undefined, text: t || idea?.text || '', desc: desc.trim() || undefined,
           link: links[0] ?? (link.trim() || undefined), shot, thumb: links[0] ? thumb : undefined, linkTitle: links[0] ? info?.title : undefined,
+          caption: links[0] ? info?.caption : undefined, hashtags: links[0] && info?.hashtags?.length ? info.hashtags : undefined,
         };
         // Si cambia lo que se ve, Banano la vuelve a mirar
         if (idea?.ai && (idea.title !== next.title || idea.desc !== next.desc || idea.shot !== next.shot || idea.link !== next.link || idea.kind !== next.kind)) next.ai = undefined;
@@ -287,7 +302,7 @@ function IdeaEditor({ idea, defaultClient, fixedClient, onClose }: { idea?: Cont
   const can = !!cid && (many || !!title.trim() || !!links.length || !!shot || !!desc.trim());
   return (
     <Modal
-      title={idea ? 'Editar idea' : 'Nueva idea'}
+      title={idea ? 'Editar' : 'Añadir a la biblioteca'}
       onClose={onClose}
       footer={
         <>
@@ -311,19 +326,19 @@ function IdeaEditor({ idea, defaultClient, fixedClient, onClose }: { idea?: Cont
         )}
         <Field label="Tipo"><Seg value={kind} onChange={setKind} options={IDEA_KINDS.map((k) => ({ v: k, l: k }))} /></Field>
         {!many && <Field label="Título"><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={info?.title ? info.title.slice(0, 60) : 'Ej.: Carrusel «Tu pizza según tu signo»'} /></Field>}
-        <Field label={many ? 'Nota para todas (opcional)' : 'Qué es (descripción)'}>
-          <textarea className="textarea" style={{ minHeight: 70 }} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Qué nos gusta, cómo lo adaptaríamos, para cuándo…" />
+        <Field label={many ? 'Nota para todas (opcional)' : '¿Qué se ve?'}>
+          <DictTextarea value={desc} onChange={setDesc} minHeight={70} placeholder="Qué se ve, qué nos gusta, cómo lo adaptaríamos…" />
         </Field>
         <Field label="Enlace (opcional) · Instagram, TikTok, YouTube">
           <textarea className="textarea ib-links" rows={many ? 4 : 1} value={link} onChange={(e) => setLink(e.target.value)} placeholder="Pega el enlace (o varios, uno por línea, para guardar muchos de golpe)" />
         </Field>
         {many && <p className="note" style={{ margin: 0 }}><Link2 /> Se guardará una idea por cada enlace ({links.length}). Las de TikTok y YouTube traen su título y su miniatura; a las de Instagram, añadidles después una captura.</p>}
-        {!many && pf === 'instagram' && !shot && <p className="note warn" style={{ margin: 0 }}>Instagram no deja leer sus publicaciones desde fuera: añadid una captura para que Banano vea de qué va.</p>}
+        {!many && pf === 'instagram' && !shot && !info?.caption && busy !== 'link' && <p className="note warn" style={{ margin: 0 }}>Si Instagram no deja leer el post, añadid una captura para que Banano vea de qué va.</p>}
         {!many && busy === 'link' && <p className="note" style={{ margin: 0 }}><Loader2 className="spin" /> Leyendo el enlace…</p>}
-        {!many && info?.title && (
+        {!many && (info?.title || info?.caption) && (
           <div className="ib-linkinfo">
             {infoThumb && <img src={infoThumb} alt="" />}
-            <span><small>{PLATFORM[info.platform ?? pf ?? 'otro']}</small>{info.title}</span>
+            <span><small>{PLATFORM[info.platform ?? pf ?? 'otro']}{info.caption && info.title ? ` · ${info.title}` : ''}</small>{info.caption ? info.caption.slice(0, 160) + (info.caption.length > 160 ? '…' : '') : info.title}</span>
           </div>
         )}
         {!many && (

@@ -10,6 +10,7 @@ import NotificationsCard from '../components/NotificationsCard';
 import { AssistantMemory, CelebrateSettings, ClientTemplates, Connections } from '../components/SettingsParts';
 import { SettingsLayout, type SectionKey } from '../components/SettingsLayout';
 import { PoetryLibrary } from '../components/PoetryLibrary';
+import { ShortcutSetup } from '../components/Shortcuts';
 
 export default function Settings() {
   const { state, api, mode, email, sync, signOut } = useStore();
@@ -59,6 +60,7 @@ export default function Settings() {
 
   const content: Record<SectionKey, ReactNode> = {
     poesia: <PoetryLibrary />,
+    atajos: <ShortcutSetup />,
     avisos: (
       <>
           <NotificationsCard bare />

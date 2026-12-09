@@ -1,7 +1,8 @@
 // Guion de rodaje: documento vertical (para leer en el móvil el día de grabación), con el estilo del plan de la marca.
 // Las piezas se reparten en páginas de 390×844 sin partir ningún bloque.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, LayoutList, PenLine, Undo2 } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Download, LayoutList, PenLine, Undo2, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { ZoomStage } from './ZoomStage';
 import type { Client, ContentPlan, PieceRef, ShootBlock, ShootScript, ShootShot } from '../domain/types';
 import { itemColor, monthUpper, packColor, planMain } from '../domain/plans';
@@ -441,6 +442,67 @@ export function ScriptPreview({ script, plan, client }: { script: ShootScript; p
       </div>
       {n > 4 && <button className="btn sm pd-more" onClick={() => setAll((v) => !v)}>{all ? 'Ver menos' : `Ver las ${n} páginas`}</button>}
     </div>
+  );
+}
+
+/** El guion a pantalla completa (móvil y ordenador): una página cada vez, se pasa deslizando o con las flechas. */
+export function ScriptViewer({ script, plan, client, onClose, onDownload }: { script: ShootScript; plan: ContentPlan; client: Client; onClose: () => void; onDownload?: () => void }) {
+  const imgs = usePlanImgs(client);
+  const [n, setN] = useState(0);
+  const [cur, setCur] = useState(0);
+  const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight });
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const r = () => setVp({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', r);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('resize', r);
+      document.body.style.overflow = prev;
+    };
+  }, []);
+  const k = Math.min((vp.w - 24) / SW, (vp.h - 86) / SH);
+  const to = (i: number) => {
+    const el = strip.current;
+    if (!el) return;
+    const j = Math.max(0, Math.min(n - 1, i));
+    el.scrollTo({ left: j * el.clientWidth, behavior: 'smooth' });
+  };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') to(cur + 1);
+      if (e.key === 'ArrowLeft' || e.key === 'PageUp') to(cur - 1);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
+  return createPortal(
+    <div className="sv" role="dialog" aria-modal="true" aria-label="Guion de rodaje">
+      <div className="sd-hidden"><ScriptPages script={script} plan={plan} client={client} logo={imgs.logo} onReady={setN} /></div>
+      <div className="sv-bar">
+        <button className="icon-btn" onClick={onClose} aria-label="Cerrar"><X /></button>
+        <b>{n ? `${cur + 1} / ${n}` : '…'}</b>
+        {onDownload ? <button className="icon-btn" onClick={onDownload} aria-label="Descargar el PDF"><Download /></button> : <span />}
+      </div>
+      <div className="sv-strip" ref={strip} onScroll={(e) => { const el = e.currentTarget; setCur(Math.round(el.scrollLeft / Math.max(1, el.clientWidth))); }}>
+        {Array.from({ length: n }, (_, i) => (
+          <div className="sv-slide" key={i}>
+            <div className="sd-frame" style={{ width: SW * k, height: SH * k }}>
+              {Math.abs(i - cur) <= 2 && <ScriptPages script={script} plan={plan} client={client} logo={imgs.logo} k={k} only={i} />}
+            </div>
+          </div>
+        ))}
+      </div>
+      {n > 1 && (
+        <>
+          <button className="sv-arrow l" disabled={cur === 0} onClick={() => to(cur - 1)} aria-label="Página anterior"><ChevronLeft /></button>
+          <button className="sv-arrow r" disabled={cur >= n - 1} onClick={() => to(cur + 1)} aria-label="Página siguiente"><ChevronRight /></button>
+        </>
+      )}
+    </div>,
+    document.body,
   );
 }
 

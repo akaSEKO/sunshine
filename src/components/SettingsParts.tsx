@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ExternalLink, ImagePlus, Plus, X } from 'lucide-react';
+import { Brain, ChevronDown, ExternalLink, ImagePlus, Loader2, Plus, X } from 'lucide-react';
+import { learnNow } from '../lib/brandMemory';
 import { planImgRefs, planMain, planPalette } from '../domain/plans';
 import { uploadMedia, useMedia } from '../lib/media';
 import { useStore } from '../store/store';
@@ -213,15 +214,47 @@ export function ClientTemplates() {
 }
 
 function BrandMemory({ c }: { c: Client }) {
-  const { api } = useStore();
+  const { api, state, today } = useStore();
   const up = (p: Partial<Client>) => api.updateClient(c.id, p);
   const copies = c.lastCopies ?? [];
+  const auto = c.autoKnowledge ?? [];
+  const [busy, setBusy] = useState(false);
+  const learn = async () => {
+    setBusy(true);
+    try {
+      const add = await learnNow(state, today, { ...c, learnedAt: undefined });
+      up({ autoKnowledge: [...auto, ...add].slice(-40), learnedAt: new Date().toISOString() });
+      toast(add.length ? `Banano ha aprendido ${add.length} ${add.length === 1 ? 'cosa' : 'cosas'} de ${c.name}.` : `Nada nuevo que apuntar de ${c.name}.`);
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <Section
       title={<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className={`dot-sw sw-${c.swatch}`} />{c.name}</span>}
-      sub={`${(c.knowledge ?? []).length} datos · ${copies.length} copys`}
+      sub={`${(c.knowledge ?? []).length + auto.length} datos · ${copies.length} copys`}
     >
       <div className="form">
+        <div className="mem-auto">
+          <div className="mem-auto-h">
+            <div className="label">Aprendido solo{c.learnedAt ? ` · última vez el ${new Date(c.learnedAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}` : ''}</div>
+            <button type="button" className="btn sm" disabled={busy || !cloudEnabled} onClick={learn}>{busy ? <Loader2 className="spin" /> : <Brain />}Aprender ahora</button>
+          </div>
+          {auto.length ? (
+            <ul className="mem-auto-list">
+              {auto.map((k) => (
+                <li key={k.at + k.text}>
+                  <span>{k.text}</span>
+                  <button type="button" aria-label="Olvidar" onClick={() => up({ autoKnowledge: auto.filter((x) => x !== k) })}><X /></button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Cada semana Banano repasa los planes, los copys, la biblioteca y lo que dice el cliente, y apunta aquí lo que merece la pena recordar.</p>
+          )}
+        </div>
         <Field label="Lo más importante de la marca (cómo se hace, tono, datos, lo que nunca hay que decir…)">
           <ListEditor multiline items={c.knowledge ?? []} onChange={(knowledge) => up({ knowledge })} placeholder="Las masas de BIG fermentan 48 h y se hornean a 450 °C…" />
         </Field>
@@ -243,7 +276,7 @@ export function AssistantMemory() {
   return (
     <div className="sections nested">
       <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
-        Lo que el ayudante sabe de cada marca. Cada copy que preparáis en «Programar» se guarda aquí automáticamente al abrir Metricool, y lo usa para imitar el tono sin repetirse. También aprende si le decís en el chat «recuerda que…».
+        Lo que el ayudante sabe de cada marca. Cada copy que preparáis en «Programar» se guarda aquí solo, y una vez a la semana Banano aprende por su cuenta de los planes, la biblioteca de Instagram y lo que dice el cliente. También aprende si le decís en el chat «recuerda que…».
       </p>
       {state.clients.filter((c) => !c.archived).map((c) => <BrandMemory key={c.id} c={c} />)}
     </div>
