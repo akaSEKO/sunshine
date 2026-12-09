@@ -225,6 +225,14 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
     removeRule: (id: string) => set((s) => resync({ ...s, rules: s.rules.filter((r) => r.id !== id) })),
 
     // Feed
+    /** Cambia campos de la ficha sin tocar el estado de la tarea (copy, archivos, opciones…). */
+    patchPost: (id: string, patch: Partial<PostCard>) =>
+      set((s) => {
+        const t = s.tasks[id];
+        const cur: PostCard = s.posts[id] ?? { id, state: t ? stateForPrep(t.prep ?? 'pendiente', t.status, 'Idea') : 'Idea' };
+        const { state: _ignored, ...rest } = patch;
+        return { ...s, posts: { ...s.posts, [id]: { ...cur, ...rest, id } } };
+      }),
     upsertPost: (card: PostCard) =>
       set((s) => {
         let n: AppState = { ...s, posts: { ...s.posts, [card.id]: card } };

@@ -150,7 +150,19 @@ export default function IdeaBox({ clientId, embedded }: { clientId?: string; emb
                 </div>
               </section>
             );
-          })
+          }).concat(
+            // Las de marcas archivadas o borradas no se pierden: van al final
+            list.some((i) => !clients.some((c) => c.id === i.clientId))
+              ? [
+                  <section key="otras" className="ib-group">
+                    <span className="ib-group-h" style={{ background: '#8a8a8a' }}>Otras<small>{list.filter((i) => !clients.some((c) => c.id === i.clientId)).length}</small></span>
+                    <div className="ib-grid">
+                      {list.filter((i) => !clients.some((c) => c.id === i.clientId)).map((i) => <IdeaCard key={i.id} idea={i} client={state.clients.find((c) => c.id === i.clientId)} showBrand onEdit={() => setEditing(i)} onOpen={() => setViewing(i)} />)}
+                    </div>
+                  </section>,
+                ]
+              : [],
+          )
         ) : (
           <div className="ib-grid" style={cur ? { ['--c' as string]: planMain(cur) } : undefined}>
             {list.map((i) => <IdeaCard key={i.id} idea={i} client={state.clients.find((c) => c.id === i.clientId)} showBrand={false} onEdit={() => setEditing(i)} onOpen={() => setViewing(i)} />)}

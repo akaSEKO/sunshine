@@ -123,11 +123,15 @@ async function token(sb: SupabaseClient, force = false): Promise<Tokens> {
   if (!t.refresh_token) throw new Error('El acceso a Metricool ha caducado: volved a conectarlo en Ajustes → Conexiones.');
   const body = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: t.client_id, resource: t.resource });
   if (t.client_secret) body.set('client_secret', t.client_secret);
-  const r = await fetch(t.token_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body });
-  const j = await json<{ access_token?: string; refresh_token?: string; expires_in?: number }>(r);
-  if (!r.ok || !j?.access_token) {
-    await del(sb, K_TOKENS);
-    throw new Error('El acceso a Metricool ha caducado: volved a conectarlo en Ajustes → Conexiones.');
+  const r = await fetch(t.token_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body }).catch(() => null);
+  const j = r ? await json<{ access_token?: string; refresh_token?: string; expires_in?: number; error?: string }>(r) : null;
+  if (!r?.ok || !j?.access_token) {
+    // Puede que otra petición a la vez ya lo haya renovado: entonces se usa ese
+    const again = await get<Tokens>(sb, K_TOKENS);
+    if (again && again.access_token !== t.access_token) return again;
+    // Solo se desconecta si Metricool dice de verdad que el permiso ya no vale (no por un fallo de red)
+    if (r && (r.status === 400 || r.status === 401) && /invalid_grant|invalid_token|expired|revoked/i.test(JSON.stringify(j ?? {}))) await del(sb, K_TOKENS);
+    throw new Error(r && r.status < 500 ? 'El acceso a Metricool ha caducado: volved a conectarlo en Ajustes → Conexiones.' : 'Metricool no responde ahora mismo. Probad en un rato.');
   }
   const n: Tokens = { ...t, access_token: j.access_token, refresh_token: j.refresh_token ?? t.refresh_token, expires_at: j.expires_in ? Date.now() + j.expires_in * 1000 : undefined };
   await put(sb, K_TOKENS, n);

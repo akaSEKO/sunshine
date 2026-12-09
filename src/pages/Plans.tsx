@@ -507,7 +507,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
         <div className="pe-hero-r">
           <span className={`pill ${st.tone}`}>{st.label}</span>
           {!!plan.versions?.length && <button className="icon-btn ghost" aria-label="Versiones anteriores" title="Versiones anteriores" onClick={() => setVersions(true)}><History /></button>}
-          <button className="icon-btn ghost" aria-label="Eliminar el plan" onClick={() => { if (confirm('¿Eliminar este plan? Si está en el calendario, se quita también de allí.')) { api.removePlan(plan.id); go({ name: 'planes' }); } }}><Trash2 /></button>
+          <button className="icon-btn ghost" aria-label="Eliminar el plan" onClick={() => { if (confirm('¿Eliminar este plan? Si está en el calendario, se quita también de allí.')) { const before = plan; api.removePlan(plan.id); go({ name: 'planes' }); toast('Plan eliminado.', () => api.upsertPlan(before)); } }}><Trash2 /></button>
         </div>
       </header>
       <nav className="pe-nav" aria-label="Apartados del plan">

@@ -64,8 +64,7 @@ export function WeekScheduler({ onClose }: { onClose: () => void }) {
   const ready = rows.filter((r) => !r.missing.length);
 
   const markDone = (r: Row, at: string, ok: boolean, message?: string) => {
-    const card = state.posts[r.t.id] ?? { id: r.t.id, state: 'Idea' as const };
-    api.upsertPost({ ...card, scheduledAt: at, pubType: r.type, metricool: { at: new Date().toISOString(), by: state.currentUser, ok, message }, ...(ok ? { state: 'Programado' as const } : {}) });
+    api.patchPost(r.t.id, { scheduledAt: at, pubType: r.type, metricool: { at: new Date().toISOString(), by: state.currentUser, ok, message } });
     if (ok && !marksOf(r.t).programado) toggleMark(api, state, r.t, 'programado');
   };
 

@@ -4,7 +4,7 @@
 // Sunshine es solo para el equipo: no hay ninguna página para clientes.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ContentIdea, FlashNote, UserId } from '../src/domain/types';
-import { igInfo, imageDataUrl } from './instagram';
+import { igCode, igInfo, imageDataUrl } from './instagram';
 
 const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const okToken = (t: string) => /^[A-Za-z0-9_-]{16,64}$/.test(t);
@@ -43,6 +43,12 @@ export async function inbox(sb: SupabaseClient, key: string, body: any): Promise
     const { error } = await sb.from('flash').insert({ id: f.id, data: f });
     if (error) return { status: 500, data: { error: error.message } };
     return { status: 200, data: { ok: true, message: 'Guardado en Ideas Flash ✓' } };
+  }
+  // El mismo post enviado dos veces no se duplica
+  const code = link ? igCode(link) : undefined;
+  if (link && !image) {
+    const { data: dup } = await sb.from('ideas').select('id').ilike('data->>link', code ? `%/${code}%` : link.split('?')[0] + '%').limit(1);
+    if (dup?.length) return { status: 200, data: { ok: true, message: 'Ya estaba guardado en Sunshine ✓' } };
   }
   const isIg = !!link && /instagram\.com/i.test(link);
   const ig = isIg ? await igInfo(link!).catch(() => ({}) as Awaited<ReturnType<typeof igInfo>>) : {};

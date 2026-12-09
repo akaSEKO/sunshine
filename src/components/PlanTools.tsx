@@ -48,8 +48,7 @@ export function PlanCopies({ plan, client }: { plan: ContentPlan; client: Client
     let n = 0;
     for (const d of drafts) {
       if (!d.on || !d.task || !d.copy.trim()) continue;
-      const card = cardOf(state.posts, d.task.id);
-      api.upsertPost({ ...card, copy: d.copy.trim(), hashtagsText: d.tags.trim(), copyBy: 'banano' });
+      api.patchPost(d.task.id, { copy: d.copy.trim(), hashtagsText: d.tags.trim(), copyBy: 'banano' });
       n++;
     }
     toast(n ? `${n} ${n === 1 ? 'copy guardado' : 'copys guardados'} en sus fichas` : 'No se ha guardado ninguno');
@@ -167,7 +166,7 @@ export function PlanMedia({ plan, client }: { plan: ContentPlan; client: Client 
     for (const [id, refs] of added) {
       const card = cardOf(s.posts, id);
       const media = [...(card.media ?? []), ...refs.filter((r) => !(card.media ?? []).includes(r))];
-      api.upsertPost({ ...card, media, image: card.image ?? media.find((x) => !isVideo(x)) });
+      api.patchPost(id, { media, image: card.image ?? media.find((x) => !isVideo(x)) });
       const t = s.tasks[id];
       if (done && t && !marksOf(t).terminado) toggleMark(api, s, t, 'terminado');
     }

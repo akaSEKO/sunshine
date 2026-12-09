@@ -91,7 +91,7 @@ function videoThumb(file: File): Promise<{ thumb?: string; secs?: number }> {
 
 /* ---------- Datos ---------- */
 type St = 'cola' | 'subiendo' | 'ok' | 'error' | 'grande' | 'perdido';
-interface Item { id: string; file?: File; video: boolean; thumb?: string; secs?: number; tried?: boolean; ref?: string; st: St }
+interface Item { id: string; file?: File; video: boolean; thumb?: string; secs?: number; tried?: boolean; ref?: string; st: St; heic?: boolean; sig?: string }
 interface Target { id: string; task: Task; clientId: string; client: string; story: boolean; date: string; title: string; idea?: string; next: boolean }
 type Board = Record<string, string[]>;
 const NONE = '__sin';
@@ -171,6 +171,8 @@ function Uploader({ onClose }: { onClose: () => void }) {
   const byId = useMemo(() => Object.fromEntries(items.map((i) => [i.id, i])), [items]);
   const patch = (id: string, p: Partial<Item>) => setItems((l) => l.map((x) => (x.id === id ? { ...x, ...p } : x)));
   const cards = state.posts;
+  const postsRef = useRef(state.posts);
+  postsRef.current = state.posts;
   const clientOf = (id: string) => state.clients.find((c) => c.id === id);
 
   useEffect(() => {
@@ -180,6 +182,18 @@ function Uploader({ onClose }: { onClose: () => void }) {
       .catch(() => setConn({ api: false, mcp: false }));
   }, []);
   const live = !!(conn?.api || conn?.mcp);
+  // Si una publicación desaparece (se borró, se subió o pasó su día), sus archivos vuelven a «Sin colocar»
+  const targetIds = targets.map((t) => t.id).join(',');
+  useEffect(() => {
+    const ok = new Set(targets.map((t) => t.id));
+    setBoard((b) => {
+      const lost = Object.entries(b).filter(([k, v]) => k !== NONE && !ok.has(k) && v.length);
+      if (!lost.length) return b;
+      const next: Board = { ...b, [NONE]: [...(b[NONE] ?? []), ...lost.flatMap(([, v]) => v)] };
+      for (const [k] of lost) delete next[k];
+      return next;
+    });
+  }, [targetIds]); // eslint-disable-line react-hooks/exhaustive-deps
   // «Sin colocar» se queda arriba al bajar, justo bajo la cabecera
   useEffect(() => {
     const sh = document.querySelector('.up-sheet') as HTMLElement | null;
@@ -192,7 +206,12 @@ function Uploader({ onClose }: { onClose: () => void }) {
     const t = setTimeout(() => {
       try {
         if (!items.length) localStorage.removeItem(SAVE_KEY);
-        else localStorage.setItem(SAVE_KEY, JSON.stringify({ items: items.map(({ file: _f, ...r }) => r), board, msg, at: Date.now() } satisfies Saved));
+        else {
+          let txt = JSON.stringify({ items: items.map(({ file: _f, ...r }) => r), board, msg, at: Date.now() } satisfies Saved);
+          // Que no se coma el espacio del móvil: si pesa mucho, se guarda sin miniaturas (se ven al volver a abrir el archivo)
+          if (txt.length > 1_500_000) txt = JSON.stringify({ items: items.map(({ file: _f, thumb: _t, ...r }) => r), board, msg, at: Date.now() } satisfies Saved);
+          localStorage.setItem(SAVE_KEY, txt);
+        }
       } catch {
         /* sin espacio: se sigue igual */
       }
@@ -221,9 +240,16 @@ function Uploader({ onClose }: { onClose: () => void }) {
   }, []);
 
   const add = async (list: FileList | File[] | null) => {
-    const files = [...(list ?? [])].filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/') || /\.(heic|mov|mp4|m4v)$/i.test(f.name));
+    const have = new Set(itemsRef.current.map((i) => i.sig).filter(Boolean));
+    const all = [...(list ?? [])].filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/') || /\.(heic|mov|mp4|m4v)$/i.test(f.name));
+    // La misma foto dos veces no se duplica
+    const files = all.filter((f) => !have.has(`${f.name}|${f.size}`));
+    if (all.length > files.length) toast(`${all.length - files.length} ya estaba${all.length - files.length === 1 ? '' : 'n'} en el cajón: no se repite${all.length - files.length === 1 ? '' : 'n'}.`);
     if (!files.length) return;
-    const fresh: Item[] = files.map((f) => ({ id: crypto.randomUUID(), file: f, video: f.type.startsWith('video/') || /\.(mov|mp4|m4v)$/i.test(f.name), st: f.size > MAX_MB * 1024 * 1024 ? 'grande' : 'cola' }));
+    const fresh: Item[] = files.map((f) => {
+      const heic = /heic|heif/i.test(f.type) || /\.(heic|heif)$/i.test(f.name);
+      return { id: crypto.randomUUID(), sig: `${f.name}|${f.size}`, file: f, heic, video: f.type.startsWith('video/') || /\.(mov|mp4|m4v)$/i.test(f.name), st: f.size > MAX_MB * 1024 * 1024 ? 'grande' : 'cola' };
+    });
     setItems((l) => [...l, ...fresh]);
     setBoard((b) => ({ ...b, [NONE]: [...(b[NONE] ?? []), ...fresh.map((x) => x.id)] }));
     await new Promise((r) => setTimeout(r));
@@ -273,19 +299,34 @@ function Uploader({ onClose }: { onClose: () => void }) {
   }, [targets, cards, best, board, today]);
 
   const usedKey = used.map((t) => t.id).join(',');
+  // Mejor hora: una consulta por marca y día, de una en una (para no saturar Metricool)
+  const asked = useRef(new Map<string, string | null>());
   useEffect(() => {
     if (!live) return;
-    for (const t of used) {
-      if (t.story || best[t.id] || cards[t.id]?.scheduledAt) continue;
-      const blogId = clientOf(t.clientId)?.metricoolBlogId;
-      if (!blogId) continue;
-      apiFetch('/api/metricool/besttime', { blogId, date: t.date })
-        .then(async (r) => {
-          const j = await r?.json().catch(() => null);
-          if (j?.hour) setBest((x) => ({ ...x, [t.id]: String(j.hour).slice(0, 5) }));
-        })
-        .catch(() => undefined);
-    }
+    let alive = true;
+    (async () => {
+      for (const t of used) {
+        if (t.story || cards[t.id]?.scheduledAt) continue;
+        const blogId = clientOf(t.clientId)?.metricoolBlogId;
+        if (!blogId) continue;
+        const key = `${blogId}|${t.date}`;
+        if (!asked.current.has(key)) {
+          asked.current.set(key, null);
+          try {
+            const r = await apiFetch('/api/metricool/besttime', { blogId, date: t.date });
+            const j = await r?.json().catch(() => null);
+            asked.current.set(key, j?.hour ? String(j.hour).slice(0, 5) : null);
+          } catch {
+            /* sin mejor hora: se usa la de siempre */
+          }
+        }
+        const h = asked.current.get(key);
+        if (alive && h) setBest((x) => (x[t.id] === h ? x : { ...x, [t.id]: h }));
+      }
+    })();
+    return () => {
+      alive = false;
+    };
   }, [usedKey, live]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Lo que impide programar, lo que obliga a publicar con aviso y lo que conviene saber. */
@@ -300,6 +341,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
     if (!files.length) block.push('Sin fotos ni vídeos');
     if (files.some((f) => f.st === 'grande')) block.push(`Un archivo pasa de ${MAX_MB} MB`);
     if (files.some((f) => f.st === 'error' || f.st === 'perdido')) block.push('Un archivo no se ha subido');
+    if (files.some((f) => f.heic)) block.push('Hay una foto en formato HEIC: Instagram no la acepta. Pásala a JPG (en el iPhone: Ajustes → Cámara → Formatos → Más compatible)');
     if ((ig === 'REEL' || ig === 'TRIAL') && (files.length !== 1 || !files[0].video)) block.push('Un reel lleva un solo vídeo');
     if (ig === 'STORY' && files.length > 1) block.push('Una historia lleva un solo archivo');
     if (ig === 'POST' && files.length > 10) block.push('Máximo 10 en un carrusel');
@@ -313,6 +355,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
     if (!t.story && !c?.copy?.trim()) info.push('Sin copy: irá como borrador a Metricool');
     if (c?.copyBy === 'banano' && c.copy) info.push('Copy de Banano sin revisar');
     if (whenOf[t.id]?.bumped) info.push('Hora movida para no coincidir con otra de la marca');
+    if (files.length && c?.media?.length && c.media.some((m) => !files.some((f) => f.ref === m))) info.push(`La ficha ya tenía ${c.media.length} archivo${c.media.length === 1 ? '' : 's'}: se cambian por estos`);
     if (c?.metricool?.ok) info.push(`Ya está en Metricool${c.metricool.when ? ` (${fmtShort(c.metricool.when.slice(0, 10))} ${c.metricool.when.slice(11, 16)})` : ''}`);
     return { files, ig, nets, block, manual, info };
   };
@@ -320,6 +363,8 @@ function Uploader({ onClose }: { onClose: () => void }) {
   /* ---------- Mover ---------- */
   const move = (id: string, to: string, before?: string) => {
     const prev = boardRef.current;
+    const from = Object.keys(prev).find((k) => k !== NONE && prev[k].includes(id));
+    if (from && from !== to && postsRef.current[from]?.metricool?.ok && !confirm('Esa foto es de una publicación que ya está en Metricool. Si la mueves, allí sigue igual: cámbiala también en Metricool. ¿Moverla?')) return;
     let dest = to;
     if (to.startsWith('brand:')) {
       // Soltar en una marca: a su siguiente publicación que encaje (vídeo → reel; foto → post)
@@ -376,7 +421,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
   /* ---------- Banano reparte y escribe los copys ---------- */
   const autoCopies = async (bd: Board) => {
     const cur = Object.fromEntries(itemsRef.current.map((i) => [i.id, i]));
-    const need = targets.filter((t) => !t.story && bd[t.id]?.length && !state.posts[t.id]?.copy?.trim());
+    const need = targets.filter((t) => !t.story && bd[t.id]?.length && !postsRef.current[t.id]?.copy?.trim());
     if (!need.length || !cloudEnabled) return;
     setBusy('copys');
     let n = 0;
@@ -385,9 +430,9 @@ function Uploader({ onClose }: { onClose: () => void }) {
       try {
         const res = await writeCopies(state, today, cid, mine.map((t) => ({ id: t.id, kind: typeLabel(igTypeOf(t), bd[t.id].length), date: fmtShort(t.date), title: t.title, idea: t.idea, thumbs: bd[t.id].map((id) => cur[id]?.thumb?.split(',')[1]).filter(Boolean) as string[] })));
         for (const r of res) {
-          const prev = state.posts[r.id] ?? { id: r.id, state: 'Idea' as const };
-          if (prev.copy?.trim()) continue;
-          api.upsertPost({ ...prev, copy: r.options?.[0] ?? '', hashtagsText: prev.hashtagsText || r.hashtags?.join(' ') || '', copyBy: 'banano' });
+          const prev = postsRef.current[r.id];
+          if (prev?.copy?.trim() || !r.options?.[0]) continue;
+          api.patchPost(r.id, { copy: r.options[0], hashtagsText: prev?.hashtagsText || r.hashtags?.join(' ') || '', copyBy: 'banano' });
           n++;
         }
       } catch {
@@ -526,6 +571,8 @@ function Uploader({ onClose }: { onClose: () => void }) {
   const go = async (only?: string[], force = false) => {
     const list = (only ? used.filter((t) => only.includes(t.id)) : used).filter((t) => !check(t).block.length && (force || !cards[t.id]?.metricool?.ok));
     if (!list.length) return toast('No hay nada listo para programar.');
+    const unread = list.filter((t) => postsRef.current[t.id]?.copyBy === 'banano' && postsRef.current[t.id]?.copy?.trim()).length;
+    if (unread && !confirm(`${unread === 1 ? 'Hay 1 copy' : `Hay ${unread} copys`} de Banano sin revisar. ¿Programar igualmente?`)) return;
     setBusy('programar');
     for (let k = 0; k < 600 && itemsRef.current.some((i) => i.st === 'cola' || i.st === 'subiendo'); k++) await new Promise((r) => setTimeout(r, 500));
     const cur = Object.fromEntries(itemsRef.current.map((i) => [i.id, i]));
@@ -539,16 +586,16 @@ function Uploader({ onClose }: { onClose: () => void }) {
         continue;
       }
       const client = clientOf(t.clientId);
-      const card: PostCard = state.posts[t.id] ?? { id: t.id, state: 'Idea' };
+      const card: PostCard = postsRef.current[t.id] ?? { id: t.id, state: 'Idea' };
       const ig = igTypeOf(t, files);
       const { date, time } = whenOf[t.id];
       const at = `${date}T${time}`;
       const story = ig === 'STORY';
       const text = story ? '' : [card.copy?.trim(), card.hashtagsText?.trim()].filter(Boolean).join('\n\n');
       const draft = !story && !card.copy?.trim();
-      const base: PostCard = { ...card, media, image: media.find((_, k) => !files[k].video) ?? card.image, pubType: ig === 'TRIAL' ? 'REEL' : ig, igType: ig, scheduledAt: at };
+      const base: Partial<PostCard> = { media, image: media.find((_, k) => !files[k].video) ?? card.image, pubType: ig === 'TRIAL' ? 'REEL' : ig, igType: ig, scheduledAt: at };
       if (!live || !client?.metricoolBlogId) {
-        api.upsertPost(base);
+        api.patchPost(t.id, base);
         setResults((r) => ({ ...r, [t.id]: { ok: true, msg: live ? 'Guardado en la ficha (esta marca no está en Metricool)' : 'Guardado en la ficha' } }));
         ok++;
         continue;
@@ -562,7 +609,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
         if (!r) throw new Error('Inicia sesión para programar.');
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error((j.error ?? `Error ${r.status}`) + (ig === 'TRIAL' ? ' · Si Instagram no os deja reels de prueba, cambiadlo a Reel.' : ''));
-        api.upsertPost({ ...base, metricool: { at: new Date().toISOString(), by: state.currentUser, ok: true, id: j.id ?? 'ok', when: at }, ...(draft ? {} : { state: 'Programado' as const }) });
+        api.patchPost(t.id, { ...base, metricool: { at: new Date().toISOString(), by: state.currentUser, ok: true, id: j.id ?? 'ok', when: at } });
         if (!draft && !marksOf(t.task).programado) toggleMark(api, state, t.task, 'programado', true);
         if (!story && card.copy?.trim()) {
           const prev = (client.lastCopies ?? []).filter((x) => x.text !== card.copy!.trim());
@@ -583,9 +630,9 @@ function Uploader({ onClose }: { onClose: () => void }) {
   const [copyBrand, setCopyBrand] = useState<string>('auto');
   const [placedCopies, setPlacedCopies] = useState<{ text: string; to?: string; ask?: string }[]>([]);
   const putCopy = (text: string, to: string) => {
-    const cur = state.posts[to] ?? { id: to, state: 'Idea' as const };
-    if (cur.copy?.trim() && cur.copyBy !== 'banano' && cur.copy.trim() !== text && !confirm('Esa publicación ya tenía un copy vuestro. ¿Cambiarlo por este?')) return false;
-    api.upsertPost({ ...cur, copy: text, copyBy: undefined });
+    const cur = postsRef.current[to];
+    if (cur?.copy?.trim() && cur.copyBy !== 'banano' && cur.copy.trim() !== text && !confirm('Esa publicación ya tenía un copy vuestro. ¿Cambiarlo por este?')) return false;
+    api.patchPost(to, { copy: text, copyBy: undefined });
     return true;
   };
   const sendCopies = async () => {
@@ -684,6 +731,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
             {scheduled && <span className="ck ok">✓ en Metricool</span>}
             {!t.story && <span className={`ck${c?.copy?.trim() ? (c.copyBy === 'banano' ? ' ai' : ' ok') : ''}`}>{c?.copy?.trim() ? (c.copyBy === 'banano' ? '✨ copy de Banano' : '✓ copy') : 'sin copy'}</span>}
             {c?.music && <span className="ck ok">♪ canción</span>}
+            {!ids.length && !!c?.media?.length && <span className="ck">📎 {c.media.length} en la ficha</span>}
           </div>
         </div>
       </div>
@@ -917,7 +965,17 @@ function PieceSheet({ t, files, siblings, w, ig, check, live, onReorder, onUnpla
   const { state, api, today } = useStore();
   const client = state.clients.find((c) => c.id === t.clientId) as Client;
   const card: PostCard = state.posts[t.id] ?? { id: t.id, state: 'Idea' };
+  const useStoreSnapshot = useRef<PostCard | undefined>(card);
+  useStoreSnapshot.current = state.posts[t.id];
   const [d, setD] = useState<PostCard>(card);
+  // Si Banano escribe el copy mientras la ficha está abierta y aquí no se ha tocado, se ve
+  useEffect(() => {
+    const c = state.posts[t.id];
+    if (c?.copy && !d.copy && !initial.current.copy) {
+      setD((x) => ({ ...x, copy: c.copy, copyBy: c.copyBy, hashtagsText: x.hashtagsText || c.hashtagsText }));
+      initial.current = { ...initial.current, copy: c.copy, copyBy: c.copyBy, hashtagsText: initial.current.hashtagsText || c.hashtagsText };
+    }
+  }, [state.posts[t.id]?.copy]); // eslint-disable-line react-hooks/exhaustive-deps
   const [busyAi, setBusyAi] = useState(false);
   const [opts, setOpts] = useState<string[]>([]);
   const story = t.story;
@@ -925,11 +983,17 @@ function PieceSheet({ t, files, siblings, w, ig, check, live, onReorder, onUnpla
   const igT: IgType = story ? 'STORY' : d.igType && d.igType !== 'STORY' ? d.igType : ig;
   const fbT = d.fbType ?? (igT === 'TRIAL' ? 'REEL' : igT);
   const set = (p: Partial<PostCard>) => setD((x) => ({ ...x, ...p }));
-  const dirty = JSON.stringify(d) !== JSON.stringify(card);
+  // Solo se guarda lo que se ha tocado aquí: si mientras tanto Banano (o el otro móvil) cambia otra cosa, no se pisa
+  const initial = useRef(card);
+  const changed = (Object.keys(d) as (keyof PostCard)[]).filter((k) => JSON.stringify(d[k]) !== JSON.stringify(initial.current[k]));
+  const dirty = changed.length > 0;
   const save = () => {
     if (!dirty) return;
-    if (card.metricool?.ok) toast('Guardado. Ojo: ya estaba en Metricool y allí no cambia solo; cámbialo también en Metricool.');
-    api.upsertPost(d);
+    const latest = useStoreSnapshot.current ?? card;
+    const patch = Object.fromEntries(changed.filter((k) => k !== 'state' && k !== 'id').map((k) => [k, d[k]])) as Partial<PostCard>;
+    if (latest.metricool?.ok) toast('Guardado. Ojo: ya estaba en Metricool y allí no cambia solo; cámbialo también en Metricool.');
+    api.patchPost(t.id, patch);
+    initial.current = { ...latest, ...patch, id: t.id } as PostCard;
   };
   const shut = () => {
     save();
@@ -1024,7 +1088,7 @@ function PieceSheet({ t, files, siblings, w, ig, check, live, onReorder, onUnpla
               <div className="ps2-card">
                 <h4>Copy <small>{copyLen} / 2.200 · {tags} / 30 #</small></h4>
                 <DictTextarea value={d.copy ?? ''} onChange={(v) => set({ copy: v, copyBy: undefined })} minHeight={140} placeholder="Escribe o pega el copy…" />
-                {d.copyBy === 'banano' && d.copy && <p className="ps2-note ai">✨ Lo ha escrito Banano mirando las fotos. Revísalo; al cambiarlo pasa a ser vuestro.</p>}
+                {d.copyBy === 'banano' && d.copy && <p className="ps2-note ai">✨ Lo ha escrito Banano mirando las fotos. Revísalo; al cambiarlo pasa a ser vuestro. <button className="linklike" onClick={() => set({ copyBy: undefined })}>Está bien así</button></p>}
                 <div className="up-chips">
                   <button className="chip-btn" onClick={propose} disabled={busyAi || !cloudEnabled}>{busyAi ? <Loader2 className="spin" /> : <Sparkles />}Banano: 3 propuestas</button>
                   {(client.hashtags ?? []).length > 0 && <button className="chip-btn" onClick={() => set({ hashtagsText: [...new Set([...(d.hashtagsText ?? '').split(/\s+/).filter(Boolean), ...(client.hashtags ?? [])])].join(' ') })}># Hashtags guardados</button>}

@@ -257,16 +257,18 @@ function Publisher({ opts, onClose }: { opts: PublisherOpts; onClose: (ok: boole
   const remember = (ok: boolean, message?: string) => {
     const record = { at: new Date().toISOString(), by: state.currentUser, ok, message };
     if (task && task.kind === 'post') {
-      const card = state.posts[task.id] ?? { id: task.id, state: 'Idea' as const };
-      api.upsertPost({
-        ...card, media, image: card.image ?? media.find((m) => !isVideo(m)), copy, hashtagsText: tags, collaborators: collab,
-        pubType: type, networks, showReelOnFeed: onFeed, scheduledAt: at, metricool: record, ...(ok ? { state: 'Programado' as const } : {}),
+      const card = state.posts[task.id];
+      api.patchPost(task.id, {
+        media, image: card?.image ?? media.find((m) => !isVideo(m)), copy, hashtagsText: tags, collaborators: collab,
+        pubType: type, networks, showReelOnFeed: onFeed, scheduledAt: at, metricool: record,
       });
     }
   };
 
   const send = async (draft = false) => {
     if (!client) return;
+    const prev = task ? state.posts[task.id]?.metricool : undefined;
+    if (!draft && prev?.ok && !confirm('Esta publicación ya se programó en Metricool. Si la mandas otra vez habrá dos: bórrala antes allí. ¿Mandarla otra vez?')) return;
     setBusy('send');
     setError('');
     try {
@@ -300,10 +302,7 @@ function Publisher({ opts, onClose }: { opts: PublisherOpts; onClose: (ok: boole
     if (!client || story || !txt) return;
     const prev = (client.lastCopies ?? []).filter((x) => x.text !== txt);
     api.updateClient(client.id, { lastCopies: [{ at: new Date().toISOString(), text: txt }, ...prev].slice(0, 15) });
-    if (task && task.kind === 'post') {
-      const card = state.posts[task.id] ?? { id: task.id, state: 'Idea' as const };
-      api.upsertPost({ ...card, copy, hashtagsText: tags, pubType: type });
-    }
+    if (task && task.kind === 'post') api.patchPost(task.id, { copy, hashtagsText: tags, pubType: type });
   };
 
   const openManual = async () => {
@@ -321,10 +320,7 @@ function Publisher({ opts, onClose }: { opts: PublisherOpts; onClose: (ok: boole
   };
   const confirmManual = () => {
     rememberCopy();
-    if (task && task.kind === 'post') {
-      const card = state.posts[task.id] ?? { id: task.id, state: 'Idea' as const };
-      api.upsertPost({ ...card, copy, hashtagsText: tags, pubType: type, state: 'Programado' });
-    }
+    if (task && task.kind === 'post') api.patchPost(task.id, { copy, hashtagsText: tags, pubType: type });
     if (task && !marksOf(task).programado) toggleMark(api, state, task, 'programado');
     toast('Marcado como Programado');
     onClose(true);

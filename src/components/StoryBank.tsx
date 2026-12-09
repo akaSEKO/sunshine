@@ -87,8 +87,7 @@ export function StoryBankPicker({ task, onClose }: { task: Task; onClose: () => 
   if (!client) return null;
   const list = [...(client.storyBank ?? [])].sort((a, b) => (a.used?.length ?? 0) - (b.used?.length ?? 0));
   const use = (s: StoryBankItem) => {
-    const card = state.posts[task.id] ?? { id: task.id, state: 'Idea' as const };
-    api.upsertPost({ ...card, title: s.text.length > 60 ? s.text.slice(0, 57) + '…' : s.text, idea: s.text, state: card.state === 'Idea' ? 'Planificado' : card.state });
+    api.patchPost(task.id, { title: s.text.length > 60 ? s.text.slice(0, 57) + '…' : s.text, idea: s.text });
     api.updateClient(client.id, { storyBank: (client.storyBank ?? []).map((x) => (x.id === s.id ? { ...x, used: [...(x.used ?? []), task.date] } : x)) });
     toast('Story de reserva puesta');
     onClose();
