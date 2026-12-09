@@ -3,7 +3,7 @@
 // - IdeaDetail / openIdea: la ficha de una referencia, con «Ver en Instagram».
 // - LibraryPicker: elegir una referencia para una publicación del plan.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronLeft, Clapperboard, Copy, ExternalLink, Film, GalleryHorizontal, ImagePlus, Instagram, Library, Loader2, PenLine, Sparkles, X } from 'lucide-react';
+import { Check, ChevronLeft, Clapperboard, Copy, ExternalLink, Film, GalleryHorizontal, ImagePlus, Instagram, Library, Loader2, PenLine, Sparkles, Trash2, X } from 'lucide-react';
 import { useStore } from '../store/store';
 import type { Client, ContentIdea, IdeaKind } from '../domain/types';
 import { ideaTitle, platformOf } from '../domain/ideas';
@@ -105,7 +105,7 @@ function Shot({ src }: { src: string }) {
 }
 
 export function IdeaDetail({ idea: i, onClose, onEdit }: { idea: ContentIdea; onClose: () => void; onEdit?: () => void }) {
-  const { state } = useStore();
+  const { state, api } = useStore();
   const client = state.clients.find((c) => c.id === i.clientId);
   const shots = allShots(i);
   const cover = useMedia(i.thumb);
@@ -122,6 +122,7 @@ export function IdeaDetail({ idea: i, onClose, onEdit }: { idea: ContentIdea; on
       footer={
         <>
           {onEdit && <button className="btn" onClick={onEdit}><PenLine />Editar</button>}
+          <button className="btn ghost" onClick={() => { const before = i; api.removeIdea(i.id); toast('Idea borrada.', () => api.upsertIdea(before)); onClose(); }}><Trash2 />Borrar</button>
           <span style={{ flex: 1 }} />
           {i.link && (
             <a className="btn primary" href={i.link} target="_blank" rel="noreferrer">

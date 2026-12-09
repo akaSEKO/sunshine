@@ -106,7 +106,7 @@ export default function IdeaBox({ clientId, embedded }: { clientId?: string; emb
           <button className="chip-btn" aria-pressed={brand === 'todas'} onClick={() => setBrand('todas')}>Todas</button>
           {clients.map((c) => {
             const n = state.ideas.filter((i) => i.clientId === c.id).length;
-            return <button key={c.id} className="chip-btn" aria-pressed={brand === c.id} onClick={() => setBrand(c.id)}>{c.name}{n ? <small className="ib-count">{n}</small> : null}</button>;
+            return <button key={c.id} className="chip-btn ib-chip" style={{ ['--c' as string]: planMain(c) }} aria-pressed={brand === c.id} onClick={() => setBrand(c.id)}>{c.name}{n ? <small className="ib-count">{n}</small> : null}</button>;
           })}
         </div>
       )}
@@ -138,9 +138,24 @@ export default function IdeaBox({ clientId, embedded }: { clientId?: string; emb
           <button className="btn primary" onClick={() => setEditing('new')}><Plus />Añadir</button>
         </section>
       ) : (
-        <div className="ib-grid">
-          {list.map((i) => <IdeaCard key={i.id} idea={i} client={state.clients.find((c) => c.id === i.clientId)} showBrand={brand === 'todas'} onEdit={() => setEditing(i)} onOpen={() => setViewing(i)} />)}
-        </div>
+        brand === 'todas' && !embedded ? (
+          // En «Todas», agrupadas por marca y con su color
+          clients.filter((c) => list.some((i) => i.clientId === c.id)).map((c) => {
+            const mine = list.filter((i) => i.clientId === c.id);
+            return (
+              <section key={c.id} className="ib-group" style={{ ['--c' as string]: planMain(c) }}>
+                <button className="ib-group-h" onClick={() => setBrand(c.id)}>{c.name}<small>{mine.length}</small></button>
+                <div className="ib-grid">
+                  {mine.map((i) => <IdeaCard key={i.id} idea={i} client={c} showBrand={false} onEdit={() => setEditing(i)} onOpen={() => setViewing(i)} />)}
+                </div>
+              </section>
+            );
+          })
+        ) : (
+          <div className="ib-grid" style={cur ? { ['--c' as string]: planMain(cur) } : undefined}>
+            {list.map((i) => <IdeaCard key={i.id} idea={i} client={state.clients.find((c) => c.id === i.clientId)} showBrand={false} onEdit={() => setEditing(i)} onOpen={() => setViewing(i)} />)}
+          </div>
+        )
       )}
       {scout && cur && <ScoutSheet client={cur} onClose={() => setScout(false)} />}
       {viewing && <IdeaDetail idea={state.ideas.find((x) => x.id === viewing.id) ?? viewing} onClose={() => setViewing(null)} onEdit={() => { setEditing(viewing); setViewing(null); }} />}
@@ -155,34 +170,20 @@ function IdeaCard({ idea: i, client, showBrand, onEdit, onOpen }: { idea: Conten
   const plan = i.usedInPlan ? state.plans.find((p) => p.id === i.usedInPlan) : undefined;
   const pf = platformOf(i.link);
   const season = seasonLabel(i);
-  const [open, setOpen] = useState(false);
   return (
-    <article className="ib-card">
-      <button className={`ib-img${img ? '' : ' empty'}`} onClick={onOpen} style={{ background: img ? undefined : client ? planMain(client) : '#333' }} aria-label="Ver">
-        {img ? <img src={img} alt="" /> : <span className="ib-noimg"><Lightbulb /></span>}
+    <article className="ib-card" style={client ? { ['--c' as string]: planMain(client) } : undefined}>
+      <button className={`ib-img${img ? '' : ' empty'}`} onClick={onOpen} aria-label="Ver">
+        {img ? <img src={img} alt="" loading="lazy" /> : <span className="ib-noimg"><Lightbulb /></span>}
         {i.kind && <span className={`ib-kind k-${i.kind.toLowerCase()}`}>{i.kind}</span>}
         {plan && <span className="ib-used">En el plan de {monthUpper(plan.month).toLowerCase()}</span>}
       </button>
       <div className="ib-body">
-        <div className="ib-meta">
-          {showBrand && client && <span className="ib-brand" style={{ background: planMain(client) }}>{client.name}</span>}
-          {season && <span className="ib-season">{season}</span>}
-          {i.ai && !season && <span className="ib-season all">Todo el año</span>}
-        </div>
-        <h3><button className="linklike ib-title" onClick={onOpen}>{ideaTitle(i)}</button></h3>
-        {(i.desc || i.caption || (!i.title && i.text && i.text !== ideaTitle(i))) && <p className="ib-desc">{i.desc || i.caption || i.text}</p>}
-        {i.ai ? (
-          <div className="ib-ai-box">
-            <p><Sparkles /> {i.ai.summary}</p>
-            {open ? <pre>{i.ai.how}</pre> : <button className="linklike" onClick={() => setOpen(true)}>Cómo lo haríamos</button>}
-          </div>
-        ) : (
-          <p className="ib-pending">Sin analizar</p>
-        )}
-        {!!i.hashtags?.length && <p className="lb-tags ib-tags">{i.hashtags.slice(0, 6).join(' ')}{i.hashtags.length > 6 ? ' …' : ''}</p>}
-        <div className="ib-actions">
-          {i.link && <a className="btn sm ghost" href={i.link} target="_blank" rel="noreferrer"><ExternalLink />{PLATFORM[pf ?? 'otro']}</a>}
+        <button className="linklike ib-title" onClick={onOpen}>{ideaTitle(i)}</button>
+        <div className="ib-foot">
+          {showBrand && client && <span className="ib-brand">{client.name}</span>}
+          {season ? <span className="ib-season">{season}</span> : i.ai ? <span className="ib-season all">Todo el año</span> : <span className="ib-pending">Sin analizar</span>}
           <span style={{ flex: 1 }} />
+          {i.link && <a className="icon-btn ghost sm" href={i.link} target="_blank" rel="noreferrer" aria-label={`Abrir en ${PLATFORM[pf ?? 'otro']}`}><ExternalLink /></a>}
           <button className="icon-btn ghost sm" aria-label="Editar" onClick={onEdit}><PenLine /></button>
           <button className="icon-btn ghost sm" aria-label="Borrar" onClick={() => { const before = i; api.removeIdea(i.id); toast('Idea borrada.', () => api.upsertIdea(before)); }}><Trash2 /></button>
         </div>

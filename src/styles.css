@@ -1543,21 +1543,21 @@ html.locked, html.locked body, html.locked-menu, html.locked-menu body { overflo
 .ib-empty { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 34px 20px; }
 .ib-empty > svg { width: 36px; height: 36px; color: #f2c200; }
 .ib-empty p { margin: 0; max-width: 460px; line-height: 1.5; }
-.ib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin-top: 14px; align-items: start; }
-.ib-card { background: var(--surface-2); border-radius: 22px; overflow: hidden; display: flex; flex-direction: column; }
+.ib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-top: 10px; align-items: start; }
+.ib-card { --c: #8a8a8a; background: color-mix(in srgb, var(--c) 13%, var(--surface)); border: 2px solid color-mix(in srgb, var(--c) 55%, transparent); border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; }
 .ib-img { position: relative; aspect-ratio: 4 / 5; border: 0; padding: 0; margin: 0; cursor: pointer; overflow: hidden; display: block; width: 100%; }
 .ib-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ib-noimg { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255,255,255,.55); }
 .ib-noimg svg { width: 44px; height: 44px; }
-.ib-kind { position: absolute; left: 10px; top: 10px; padding: 4px 10px; border-radius: 99px; font-size: 11.5px; font-weight: 700; background: rgba(255,255,255,.92); color: #111; }
+.ib-kind { position: absolute; left: 7px; top: 7px; padding: 3px 8px; border-radius: 99px; font-size: 10.5px; font-weight: 700; background: rgba(255,255,255,.92); color: #111; }
 .ib-kind.k-reel { background: #111; color: #fff; }
 .ib-kind.k-historia { background: #ff7ac2; color: #fff; }
-.ib-used { position: absolute; left: 10px; right: 10px; bottom: 10px; padding: 6px 10px; border-radius: 12px; font-size: 11.5px; font-weight: 700; background: rgba(28, 150, 90, .92); color: #fff; text-align: center; }
-.ib-body { padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.ib-used { position: absolute; left: 6px; right: 6px; bottom: 6px; padding: 4px 6px; border-radius: 9px; font-size: 10.5px; font-weight: 700; background: rgba(28, 150, 90, .92); color: #fff; text-align: center; }
+.ib-body { padding: 8px 9px 6px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .ib-meta { display: flex; flex-wrap: wrap; gap: 5px; }
 .ib-meta:empty { display: none; }
-.ib-brand { color: #fff; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 99px; }
-.ib-season { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: #ffe7b3; color: #7a5200; }
+.ib-brand { color: #fff; background: var(--c); font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
+.ib-season { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: #ffe7b3; color: #7a5200; }
 .ib-season.all { background: var(--surface); color: var(--muted); }
 .ib-body h3 { margin: 2px 0 0; font-size: 15.5px; line-height: 1.25; }
 .ib-desc { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -1582,7 +1582,7 @@ html.locked, html.locked body, html.locked-menu, html.locked-menu body { overflo
 .ib-shot-img img { width: 150px; border-radius: 14px; display: block; }
 .ib-shot-img button { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; display: grid; place-items: center; cursor: pointer; }
 .ib-shot-img button svg { width: 15px; height: 15px; }
-.ib-img.empty { aspect-ratio: 16 / 9; }
+.ib-img.empty { aspect-ratio: 4 / 5; background: color-mix(in srgb, var(--c) 70%, #000); }
 
 /* Guion de rodaje (vertical, 390×844) */
 .sd-page, .sd-measure { font-family: 'Montserrat', system-ui, sans-serif; color: #161616; --pad: 24px; }
@@ -2580,3 +2580,25 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .ps2-ig-m { padding: 6px 10px 0; font-size: 11px; color: var(--muted); }
 .ps2-ig-t { padding: 8px 10px 12px; line-height: 1.4; white-space: pre-wrap; }
 .ps2-f { position: sticky; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); padding: 12px 18px calc(env(safe-area-inset-bottom) + 12px); display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* Biblioteca: tarjetas compactas con el color de la marca */
+.ib-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-align: left; font-size: 13px; font-weight: 700; line-height: 1.25; text-decoration: none; }
+.ib-foot { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-height: 28px; }
+.ib-foot .icon-btn.sm { width: 26px; height: 26px; }
+.ib-foot .icon-btn.sm svg { width: 14px; height: 14px; }
+.ib-foot .ib-pending { font-size: 10.5px; }
+.ib-chip { background: color-mix(in srgb, var(--c) 26%, var(--surface)); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 70%, transparent); }
+.ib-chip[aria-pressed='true'] { background: var(--c); color: #fff; box-shadow: none; }
+.ib-chip[aria-pressed='true'] .ib-count { color: #fff; opacity: .85; }
+.ib-group { margin-top: 18px; }
+.ib-group-h { border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 99px; background: var(--c); color: #fff; font: inherit; font-weight: 700; font-size: 14px; }
+.ib-group-h small { background: rgba(255,255,255,.25); border-radius: 99px; padding: 0 7px; font-size: 11.5px; }
+@media (max-width: 640px) {
+  .ib-grid { grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .ib-card { border-radius: 14px; border-width: 1.5px; }
+  .ib-body { padding: 6px 7px 5px; }
+  .ib-title { font-size: 11.5px; }
+  .ib-foot .icon-btn { display: none; }
+  .ib-kind { font-size: 9.5px; padding: 2px 6px; left: 5px; top: 5px; }
+  .ib-used { font-size: 9.5px; }
+}
