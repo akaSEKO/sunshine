@@ -11,6 +11,7 @@ import { AssistantMemory, CelebrateSettings, ClientTemplates, Connections } from
 import { SettingsLayout, type SectionKey } from '../components/SettingsLayout';
 import { PoetryLibrary } from '../components/PoetryLibrary';
 import { ShortcutSetup } from '../components/Shortcuts';
+import { openWhatsNew } from '../components/WhatsNew';
 
 export default function Settings() {
   const { state, api, mode, email, sync, signOut } = useStore();
@@ -209,6 +210,7 @@ export default function Settings() {
               <dt>Windows</dt><dd>Edge o Chrome → icono «Instalar» en la barra de direcciones.</dd>
             </dl>
             <p className="muted" style={{ fontSize: 12.5 }}>Dirección: sunshine.serlordyt.workers.dev</p>
+            <button className="btn sm" onClick={openWhatsNew}>✨ Ver las novedades de la última versión</button>
       </>
     ),
   };

@@ -2,6 +2,7 @@ import { BirthdaySurprise } from './components/Birthday';
 import { ShootDayHost, ShootListHost } from './components/ShootDay';
 import { IdeaHost, InboxHost } from './components/Library';
 import { autoLearn } from './lib/brandMemory';
+import { WhatsNewHost } from './components/WhatsNew';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from './store/store';
 import { useRoute, type Route } from './router';
@@ -217,6 +218,7 @@ export default function App() {
       <BirthdaySurprise ready={boot === 'app' && !splashOn} />
       <IdeaHost />
       <InboxHost ready={!splashOn && boot === 'app'} />
+      <WhatsNewHost ready={!splashOn && boot === 'app'} />
       <RowMenuHost />
       {boot === 'hub' && <Hub first={hubFirst} onClose={() => setBoot('app')} />}
       {splash}
