@@ -1,6 +1,6 @@
 import type {
   AppState, Assignee, Attachment, Client, ContentIdea, ContentPlan, FinanceDoc, FlashNote, Holiday, Meeting, Note, PersonalDoc, PostCard, PostState,
-  Prep, Project, Rule, Shoot, Task, TaskStatus, ThemePref, UserId,
+  Prep, Project, Rule, Shoot, Task, TaskStatus, ThemePref, UserId, PlanItem,
 } from '../domain/types';
 import { reconcileScript, ensureKeys, stampScript } from '../domain/scriptSync';
 import { seedState } from '../domain/seed';
@@ -37,8 +37,26 @@ function withScript(plan: ContentPlan, prev0?: ContentPlan): ContentPlan {
   return script === p.script ? p : { ...p, script };
 }
 
+/** Antes de un cambio grande en las publicaciones (se quedan menos, o cambia más de la mitad), guarda una copia. */
+function withVersion(plan: ContentPlan, prev: ContentPlan | undefined, by: UserId): ContentPlan {
+  if (!prev) return plan;
+  const named = (xs: PlanItem[]) => xs.filter((i) => i.concept.trim());
+  const a = named(prev.items);
+  if (!a.length || plan.items === prev.items) return plan;
+  const b = named(plan.items);
+  const changed = a.filter((x) => !b.some((y) => y.concept === x.concept && y.description === x.description)).length;
+  const big = b.length < a.length || changed >= Math.max(2, Math.ceil(a.length / 2));
+  if (!big) return plan;
+  const last = plan.versions?.[0];
+  if (last && JSON.stringify(last.items) === JSON.stringify(prev.items)) return plan;
+  const why = !b.length ? 'Antes de quedarse sin publicaciones' : b.length < a.length ? `Antes de quitar ${a.length - b.length} ${a.length - b.length === 1 ? 'publicación' : 'publicaciones'}` : 'Antes de un cambio grande';
+  const v = { at: new Date().toISOString(), by, why, items: prev.items, stories: prev.stories };
+  return { ...plan, versions: [v, ...(plan.versions ?? prev.versions ?? [])].slice(0, 8) };
+}
+
 function putPlan(s: AppState, plan0: ContentPlan): AppState {
-  const plan = withScript(plan0, s.plans.find((d) => d.id === plan0.id));
+  const prev0 = s.plans.find((d) => d.id === plan0.id);
+  const plan = withScript(withVersion(plan0, prev0, s.currentUser), prev0);
   const plans = s.plans.some((d) => d.id === plan.id) ? s.plans.map((d) => (d.id === plan.id ? plan : d)) : sorted('plans', [...s.plans, plan]);
   const next = { ...s, plans };
   if (plan.status === 'aprobado') return { ...next, posts: syncPlanToFeed(next, plan).posts };

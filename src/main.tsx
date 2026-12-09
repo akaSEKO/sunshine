@@ -55,6 +55,27 @@ if (import.meta.env.MODE !== 'demo' && 'serviceWorker' in navigator) {
   });
 }
 
+// Cuando se publica una versión nueva con la app abierta, los trozos antiguos ya no existen
+// («Importing a module script failed»): se recarga sola una vez para coger la versión nueva.
+const reloadForUpdate = () => {
+  try {
+    const last = Number(sessionStorage.getItem('sunshine.reload') ?? 0);
+    if (Date.now() - last < 30_000) return;
+    sessionStorage.setItem('sunshine.reload', String(Date.now()));
+  } catch {
+    /* nada */
+  }
+  location.reload();
+};
+window.addEventListener('vite:preloadError', (e) => {
+  e.preventDefault();
+  reloadForUpdate();
+});
+window.addEventListener('unhandledrejection', (e) => {
+  const m = String((e.reason as Error)?.message ?? e.reason ?? '');
+  if (/Importing a module script failed|dynamically imported module|Failed to fetch dynamically/i.test(m)) reloadForUpdate();
+});
+
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <StoreProvider>

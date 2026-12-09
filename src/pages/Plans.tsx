@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { IdeaEditor } from './IdeaBox';
 import {
-  ArrowDown, ArrowUp, Check, Maximize2, CalendarCheck, CalendarDays, ChevronDown, ChevronRight, Clapperboard, Download, ExternalLink, FileText, Film, Instagram, Library, Lightbulb, Link2, Loader2, PenLine, Plus, RefreshCw, Replace, Sparkles, Trash2, Type, Undo2, X,
+  ArrowDown, ArrowUp, Check, History, Maximize2, CalendarCheck, CalendarDays, ChevronDown, ChevronRight, Clapperboard, Download, ExternalLink, FileText, Film, Instagram, Library, Lightbulb, Link2, Loader2, PenLine, Plus, RefreshCw, Replace, Sparkles, Trash2, Type, Undo2, X,
 } from 'lucide-react';
 import { uid, useStore } from '../store/store';
 import type { Client, ContentIdea, ContentPlan, PieceRef, PlanItem, ShootShot, StoryPack, StoryPiece } from '../domain/types';
@@ -230,6 +230,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
   const tab: PlanTab = isTab(tabIn) ? tabIn : 'plan';
   const setTab = (t: PlanTab) => replaceRoute({ name: 'plan', id, tab: t === 'plan' ? undefined : t });
   const [picking, setPicking] = useState<number | null>(null);
+  const [versions, setVersions] = useState(false);
 
   /** Genera el documento (nuevo, o el actual con un cambio). */
   const generate = async (withChange?: string) => {
@@ -319,6 +320,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
   /** «Cambiar por uno de la biblioteca»: nombre, idea, planos, enlace (y el estilo del copy sale de su texto). */
   const swapFromLibrary = (i: number, idea: ContentIdea) => {
     const f = fromLibrary(idea);
+    const before = plan;
     remember();
     const prevId = plan.items[i]?.ideaId;
     setItem(i, { concept: f.concept, description: f.description || plan.items[i].description, how: f.how ?? '', ideaId: f.ideaId, refUrl: f.refUrl, ...(f.format ? { format: f.format } : {}) });
@@ -326,7 +328,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
     if (prevId && prevId !== idea.id && !plan.items.some((x, k) => k !== i && x.ideaId === prevId)) marks[prevId] = { usedInPlan: undefined };
     api.patchIdeas(marks);
     setPicking(null);
-    toast(`La ${i + 1} es ahora «${f.concept}». Plan, PDF${plan.script ? ', guion' : ''}${plan.status === 'aprobado' ? ' y calendario' : ''} al día.`, undo);
+    toast(`La ${i + 1} es ahora «${f.concept}». Plan, PDF${plan.script ? ', guion' : ''}${plan.status === 'aprobado' ? ' y calendario' : ''} al día.`, () => api.upsertPlan({ ...before, versions: state.plans.find((x) => x.id === before.id)?.versions ?? before.versions }));
   };
   const move = (i: number, d: -1 | 1) => {
     const j = i + d;
@@ -352,6 +354,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
   };
   const transfer = () => {
     const before = plan;
+    remember();
     const had = plan.items.some((i) => i.concept);
     api.patchPlan(plan.id, (p) => transferDraft(p));
     toast(
@@ -483,6 +486,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
         </div>
         <div className="pe-hero-r">
           <span className={`pill ${st.tone}`}>{st.label}</span>
+          {!!plan.versions?.length && <button className="icon-btn ghost" aria-label="Versiones anteriores" title="Versiones anteriores" onClick={() => setVersions(true)}><History /></button>}
           <button className="icon-btn ghost" aria-label="Eliminar el plan" onClick={() => { if (confirm('¿Eliminar este plan? Si está en el calendario, se quita también de allí.')) { api.removePlan(plan.id); go({ name: 'planes' }); } }}><Trash2 /></button>
         </div>
       </header>
@@ -688,6 +692,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
       {/* 5 · Copys · 6 · Montajes */}
       {tab === 'copys' && <PlanCopies plan={plan} client={client} />}
       {tab === 'montajes' && <PlanMedia plan={plan} client={client} />}
+      {versions && <PlanVersions plan={plan} onClose={() => setVersions(false)} />}
       {picking !== null && plan.items[picking] && (
         <LibraryPicker client={client} kind={plan.items[picking].format === 'Reel' ? 'Reel' : 'Carrusel'} onPick={(idea) => swapFromLibrary(picking, idea)} onClose={() => setPicking(null)} />
       )}
@@ -1042,4 +1047,36 @@ function dropLine(how: string, old: string): string {
   const o = old.trim().toLowerCase();
   let hit = false;
   return how.split('\n').filter((l) => { if (!hit && norm(l) === o) { hit = true; return false; } return true; }).join('\n');
+}
+
+/** Copias automáticas del plan: recuperar las publicaciones como estaban antes de un cambio grande. */
+function PlanVersions({ plan, onClose }: { plan: ContentPlan; onClose: () => void }) {
+  const { api } = useStore();
+  const list = plan.versions ?? [];
+  return (
+    <Modal title="Versiones anteriores" sub="Sunshine guarda una copia de las publicaciones antes de cada cambio grande (quitar varias, cambiar más de la mitad…)." onClose={onClose}>
+      <div className="pv-list">
+        {list.map((v, k) => (
+          <div className="pv" key={v.at + k}>
+            <div className="pv-t">
+              <b>{stamp(v.at)}{v.by ? ` · ${v.by === 'jenni' ? 'Jenni' : 'Sergio'}` : ''}</b>
+              <small>{v.why} · {v.items.filter((i) => i.concept).length} publicaciones</small>
+              <span>{v.items.filter((i) => i.concept).slice(0, 4).map((i) => i.concept).join(' · ')}{v.items.length > 4 ? '…' : ''}</span>
+            </div>
+            <button
+              className="btn sm primary"
+              onClick={() => {
+                const before = plan;
+                api.upsertPlan({ ...plan, items: v.items, stories: v.stories ?? plan.stories });
+                toast('Publicaciones recuperadas. El guion y el PDF ya están al día.', () => api.upsertPlan(before));
+                onClose();
+              }}
+            >
+              <Undo2 />Recuperar
+            </button>
+          </div>
+        ))}
+      </div>
+    </Modal>
+  );
 }

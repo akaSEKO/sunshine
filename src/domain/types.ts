@@ -255,6 +255,8 @@ export interface ContentPlan {
   look?: PlanLook;
   /** Guion del día de grabación (lo ordena Banano a partir del plan) */
   script?: ShootScript;
+  /** Copias automáticas de las publicaciones antes de cambios grandes (para recuperarlas) */
+  versions?: { at: string; by?: UserId; why: string; items: PlanItem[]; stories?: StoryPack[] }[];
   createdAt: string;
   createdBy: UserId;
   approvedAt?: string;
