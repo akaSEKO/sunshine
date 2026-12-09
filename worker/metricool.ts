@@ -12,8 +12,12 @@ export interface McEnv {
 
 export interface ScheduleInput {
   blogId: string;
-  networks: ('instagram' | 'tiktok')[];
-  type: 'POST' | 'REEL' | 'STORY';
+  networks: ('instagram' | 'tiktok' | 'facebook')[];
+  type: 'POST' | 'REEL' | 'STORY' | 'TRIAL';
+  /** Tipo en Facebook (si va también a Facebook); por defecto el mismo que en Instagram */
+  fbType?: 'POST' | 'REEL' | 'STORY';
+  /** Texto alternativo de cada foto, en orden */
+  altText?: string[];
   text: string;
   media: string[]; // "sb:<ruta>" o URLs públicas
   dateTime: string; // 'YYYY-MM-DDTHH:MM'
@@ -85,54 +89,24 @@ export async function scheduleBody(sb: SupabaseClient, inp: ScheduleInput): Prom
   };
   if (inp.firstComment) body.firstCommentText = inp.firstComment;
   if (inp.networks.includes('instagram')) {
+    const reel = inp.type === 'REEL' || inp.type === 'TRIAL';
     body.instagramData = {
-      type: inp.type,
-      ...(inp.type === 'REEL' ? { showReelOnFeed: inp.showReelOnFeed !== false } : {}),
-      ...(collaborators.length ? { collaborators: collaborators.map((username) => ({ username, deleted: false })) } : {}),
+      type: inp.type === 'TRIAL' ? 'TRIAL_REEL' : inp.type,
+      ...(reel ? { showReelOnFeed: inp.showReelOnFeed !== false } : {}),
+      ...(collaborators.length && inp.type !== 'TRIAL' ? { collaborators: collaborators.map((username) => ({ username, deleted: false })) } : {}),
     };
   }
+  if (inp.networks.includes('facebook')) body.facebookData = { type: inp.fbType ?? (inp.type === 'TRIAL' ? 'REEL' : inp.type) };
+  if (inp.altText?.some((x) => x?.trim())) body.mediaAltText = media.map((_, i) => inp.altText?.[i]?.trim() ?? '');
   if (inp.networks.includes('tiktok')) body.tiktokData = { privacyOption: 'PUBLIC_TO_EVERYONE' };
   return { body };
 }
 
 export async function schedule(env: McEnv, sb: SupabaseClient, inp: ScheduleInput) {
   if (!env.METRICOOL_TOKEN || !env.METRICOOL_USER_ID) return { status: 503, data: { error: 'Falta conectar Metricool (secretos METRICOOL_TOKEN y METRICOOL_USER_ID).' } };
-  if (!inp.blogId) return { status: 400, data: { error: 'Esta marca no tiene su marca de Metricool asociada (Ajustes → Clientes).' } };
-  if (!inp.networks?.length) return { status: 400, data: { error: 'Elige al menos una red.' } };
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(inp.dateTime ?? '')) return { status: 400, data: { error: 'Fecha y hora no válidas.' } };
-
-  // Los archivos de Sunshine son privados: se firman por 7 días y Metricool los copia en el momento.
-  const media: string[] = [];
-  for (const m of inp.media ?? []) {
-    if (m.startsWith('sb:')) {
-      const { data, error } = await sb.storage.from('media').createSignedUrl(m.slice(3), 7 * 86400);
-      if (error || !data) return { status: 500, data: { error: 'No se ha podido preparar un archivo: ' + (error?.message ?? '') } };
-      media.push(data.signedUrl);
-    } else if (/^https:\/\//.test(m)) media.push(m);
-  }
-  if (inp.networks.includes('tiktok') && !media.length) return { status: 400, data: { error: 'TikTok necesita un vídeo.' } };
-  if (inp.type !== 'POST' && media.length === 0) return { status: 400, data: { error: 'Falta el archivo.' } };
-
-  const collaborators = (inp.collaborators ?? []).map((u) => u.replace(/^@/, '').trim()).filter(Boolean);
-  const body: Record<string, unknown> = {
-    publicationDate: { dateTime: `${inp.dateTime}:00`, timezone: 'Europe/Madrid' },
-    text: inp.text ?? '',
-    providers: inp.networks.map((network) => ({ network })),
-    autoPublish: inp.autoPublish !== false,
-    draft: !!inp.draft,
-    saveExternalMediaFiles: true,
-    media,
-  };
-  if (inp.firstComment) body.firstCommentText = inp.firstComment;
-  if (inp.networks.includes('instagram')) {
-    body.instagramData = {
-      type: inp.type,
-      ...(inp.type === 'REEL' ? { showReelOnFeed: inp.showReelOnFeed !== false } : {}),
-      ...(collaborators.length ? { collaborators: collaborators.map((username) => ({ username, deleted: false })) } : {}),
-    };
-  }
-  if (inp.networks.includes('tiktok')) body.tiktokData = { privacyOption: 'PUBLIC_TO_EVERYONE' };
-
+  const prep = await scheduleBody(sb, inp);
+  if ('error' in prep) return { status: 400, data: { error: prep.error } };
+  const body = prep.body;
   const url = `${BASE}/v2/scheduler/posts?blogId=${encodeURIComponent(inp.blogId)}&userId=${encodeURIComponent(env.METRICOOL_USER_ID)}`;
   const r = await fetch(url, { method: 'POST', headers: headers(env), body: JSON.stringify(body) });
   const raw = await r.text();

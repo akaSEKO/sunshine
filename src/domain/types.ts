@@ -101,6 +101,10 @@ export interface Client {
   /** Pilares de contenido de la marca (de qué hablan sus publicaciones) */
   pillars?: { name: string; desc?: string; perMonth?: number }[];
   /** Lo que mejor (y peor) ha funcionado, leído de los informes que subís */
+  /** Ficha completa de la marca (texto largo): Banano solo la lee cuando trabaja en esta marca */
+  brief?: string;
+  /** Análisis de Banano a partir de la ficha y los copys (base de todos los copys) */
+  analysis?: { at: string; summary: string; personality: string; audience: string; voice: string; words: string[]; avoid: string[]; facts: string[]; seo: string[]; hashtags: string[]; gaps?: string };
   performance?: { at: string; source: string; period?: string; summary: string; works: string[]; avoid: string[]; top: { what: string; why: string }[] };
   /** Stories de reserva: ideas que sirven cualquier día */
   storyBank?: StoryBankItem[];
@@ -160,14 +164,29 @@ export interface PostCard {
   /** Publicación (Metricool) */
   media?: string[];
   pubType?: 'POST' | 'REEL' | 'STORY';
-  networks?: ('instagram' | 'tiktok')[];
+  networks?: ('instagram' | 'tiktok' | 'facebook')[];
+  /** Tipo en Instagram (incluye reel de prueba) y en Facebook */
+  igType?: 'POST' | 'REEL' | 'STORY' | 'TRIAL';
+  fbType?: 'POST' | 'REEL' | 'STORY';
+  firstComment?: string;
+  altText?: string[];
+  /** Se guardan aquí; Metricool aún no los deja enviar desde fuera (se terminan allí) */
+  location?: string;
+  userTags?: string;
+  /** Lleva canción: es un recordatorio (se programa con aviso para ponerla en Instagram) */
+  music?: boolean;
+  aiLabel?: boolean;
+  paid?: boolean;
+  /** false = la publica una persona con el aviso del móvil */
+  autoPublish?: boolean;
+  internalNote?: string;
   hashtagsText?: string;
   collaborators?: string;
   showReelOnFeed?: boolean;
   scheduledAt?: string; // 'YYYY-MM-DDTHH:MM'
   /** Si esta ficha la ha rellenado un plan de contenido: qué había antes y qué escribió el plan */
   fromPlan?: { planId: string; idx: number; prev: PlanFields; wrote: PlanFields; story?: boolean };
-  metricool?: { at: string; by: UserId; ok: boolean; message?: string };
+  metricool?: { at: string; by: UserId; ok: boolean; message?: string; id?: string; when?: string };
   /** Copy escrito por Banano con «copys de todo el plan» (para saber que está sin revisar) */
   copyBy?: 'banano';
 }

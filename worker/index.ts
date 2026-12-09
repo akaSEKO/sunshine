@@ -14,7 +14,7 @@ import { generateVapidKeys, sendPush, type PushSubscriptionJSON, type VapidKeys 
 import { CATEGORIES, plan, type Category, type Notif, type Prefs } from './jobs';
 import { assistant } from './assistant';
 import { brands, schedule, scheduleBody, type McEnv } from './metricool';
-import { connectFinish, connectStart, connected as mcpConnected, disconnect as mcpDisconnect, mcpBestHour, mcpBrands, mcpInstagram, mcpSchedule } from './mcp';
+import { connectFinish, connectStart, connected as mcpConnected, disconnect as mcpDisconnect, mcpBestHour, mcpBrands, mcpCapabilities, mcpInstagram, mcpSchedule } from './mcp';
 import { inbox, shortcutToken } from './public';
 import { igInfo, imageDataUrl } from './instagram';
 import { weeklyBackup } from './backup';
@@ -242,6 +242,14 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     if ('error' in prep) return json({ error: prep.error }, 400);
     try {
       return json(await mcpSchedule(sb, String(body.blogId), prep.body));
+    } catch (e) {
+      return mcpErr(e);
+    }
+  }
+  if (path === '/api/metricool/capabilities') {
+    if (!(await mcpConnected(sb))) return json({ error: 'Metricool sin conectar' }, 503);
+    try {
+      return json(await mcpCapabilities(sb));
     } catch (e) {
       return mcpErr(e);
     }

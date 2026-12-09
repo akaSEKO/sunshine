@@ -305,3 +305,28 @@ export async function mcpInstagram(sb: SupabaseClient, blogId: string, from: str
   });
   return [...posts.map((p) => norm(p, false)), ...reels.map((p) => norm(p, true))].filter((p) => p.date).sort((a, b) => a.date.localeCompare(b.date));
 }
+
+/** Qué deja enviar Metricool desde fuera (se mira en la descripción de sus herramientas). */
+export async function mcpCapabilities(sb: SupabaseClient) {
+  const m = new Metricool(sb);
+  const tools = await m.tools();
+  const sched = tools.find((t) => t.name === 'post_schedule_post');
+  const txt = JSON.stringify(sched ?? {}).toLowerCase();
+  const has = (re: RegExp) => re.test(txt);
+  return {
+    tools: tools.map((t) => t.name),
+    fields: {
+      location: has(/location|ubicaci/),
+      music: has(/audio|music|song|track/),
+      trial: has(/trial/),
+      cover: has(/cover|thumbnail/),
+      aiLabel: has(/ai[_ -]?generated|aigenerated|aiLabel|ia generad/i),
+      paid: has(/paid|branded|partnership/),
+      userTags: has(/usertags|user_tags|carouseltags|tags/),
+      firstComment: has(/firstcomment/),
+      collaborators: has(/collaborator/),
+    },
+    canUpdate: tools.some((t) => t.name === 'update_schedule_post'),
+    canDelete: tools.some((t) => /delete/.test(t.name)),
+  };
+}

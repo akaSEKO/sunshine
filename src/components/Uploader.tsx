@@ -1,19 +1,19 @@
-// «Subir publicaciones»: se sueltan todas las fotos y vídeos del móvil (sin nombre), se escribe
-// un mensaje («las 3 del chuletón van para BIG…») y Banano las reparte entre las próximas
-// publicaciones de cada marca. Se ven en miniatura, se arrastran para corregir y se programan
-// en Metricool (posts y reels a la mejor hora; las historias a su hora de siempre).
+// «Subir publicaciones»: se sueltan todas las fotos y vídeos del móvil, se dice qué va dónde y Banano
+// lo reparte entre las próximas publicaciones de cada marca (y escribe el copy mirando las fotos).
+// Se ven las marcas en cuadrados; se arrastra para corregir; cada publicación tiene su ficha con todo
+// lo de Metricool; «Copys» coloca los copys pegados; «Revisar y programar» lo manda todo.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import { CalendarCheck, Check, Film, ImagePlus, Loader2, Play, Sparkles, Trash2, TriangleAlert, Upload, X } from 'lucide-react';
-import type { PostCard, Task } from '../domain/types';
+import { CalendarCheck, Check, ChevronLeft, ChevronRight, Film, ImagePlus, Loader2, Music2, Play, RotateCcw, Sparkles, Trash2, TriangleAlert, Upload, X } from 'lucide-react';
+import type { Client, PostCard, Task } from '../domain/types';
 import { useStore } from '../store/store';
 import { Modal, toast } from './ui';
 import { DictTextarea } from './Mic';
-import { uploadMedia } from '../lib/media';
+import { uploadMedia, useMedia } from '../lib/media';
 import { apiFetch } from '../lib/notify';
 import { cloudEnabled } from '../lib/supabase';
 import { marksOf, toggleMark } from '../lib/marks';
-import { assignUploads, type UploadTarget } from '../lib/assistant';
-import { MAX_MB, when, type PubType } from './Publisher';
+import { assignUploads, matchCopies, writeCopies, type UploadTarget } from '../lib/assistant';
+import { MAX_MB, when } from './Publisher';
 import { addDays, fmtShort } from '../domain/dates';
 
 let opener: (() => void) | null = null;
@@ -30,9 +30,8 @@ export function UploaderHost() {
   return on ? <Uploader onClose={() => setOn(false)} /> : null;
 }
 
-/* ---------- Miniaturas (rápidas y ligeras aunque el original sea 4K) ---------- */
+/* ---------- Miniaturas (ligeras aunque el original sea 4K) ---------- */
 const THUMB = 360;
-
 function drawThumb(src: CanvasImageSource, w: number, h: number): string {
   const k = Math.min(1, THUMB / Math.max(w, h));
   const c = document.createElement('canvas');
@@ -41,12 +40,10 @@ function drawThumb(src: CanvasImageSource, w: number, h: number): string {
   c.getContext('2d')!.drawImage(src, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.72);
 }
-
 async function imageThumb(file: File): Promise<string | undefined> {
   const url = URL.createObjectURL(file);
   try {
     const im = new Image();
-    im.decoding = 'async';
     im.src = url;
     await im.decode();
     return drawThumb(im, im.naturalWidth, im.naturalHeight);
@@ -56,7 +53,6 @@ async function imageThumb(file: File): Promise<string | undefined> {
     URL.revokeObjectURL(url);
   }
 }
-
 function videoThumb(file: File): Promise<{ thumb?: string; secs?: number }> {
   return new Promise((res) => {
     const url = URL.createObjectURL(file);
@@ -75,9 +71,7 @@ function videoThumb(file: File): Promise<{ thumb?: string; secs?: number }> {
     v.muted = true;
     v.playsInline = true;
     v.preload = 'auto';
-    v.onloadeddata = () => {
-      v.currentTime = Math.min(1, (v.duration || 2) * 0.15);
-    };
+    v.onloadeddata = () => (v.currentTime = Math.min(1, (v.duration || 2) * 0.15));
     v.onseeked = () => {
       clearTimeout(timer);
       try {
@@ -96,72 +90,88 @@ function videoThumb(file: File): Promise<{ thumb?: string; secs?: number }> {
 }
 
 /* ---------- Datos ---------- */
-type St = 'cola' | 'subiendo' | 'ok' | 'error' | 'grande';
-interface Item { id: string; file: File; video: boolean; thumb?: string; secs?: number; tried?: boolean; ref?: string; st: St }
-interface Target { id: string; task: Task; card?: PostCard; clientId: string; client: string; story: boolean; date: string; title: string; idea?: string; time?: string }
-type Board = Record<string, string[]>; // id de publicación (o NONE) → archivos en orden
+type St = 'cola' | 'subiendo' | 'ok' | 'error' | 'grande' | 'perdido';
+interface Item { id: string; file?: File; video: boolean; thumb?: string; secs?: number; tried?: boolean; ref?: string; st: St }
+interface Target { id: string; task: Task; clientId: string; client: string; story: boolean; date: string; title: string; idea?: string; next: boolean }
+type Board = Record<string, string[]>;
 const NONE = '__sin';
-type Phase = 'soltar' | 'repartiendo' | 'tablero' | 'programando' | 'hecho';
+type Tab = 'archivos' | 'copys' | 'revisar';
+type IgType = 'POST' | 'REEL' | 'STORY' | 'TRIAL';
 interface Result { ok: boolean; msg: string }
-
-const fmtSecs = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '');
+const SAVE_KEY = 'sunshine.subir';
+const pad = (n: number) => String(n).padStart(2, '0');
+const fmtSecs = (s?: number) => (s ? `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}` : '');
+const typeLabel = (t: IgType, n: number) => (t === 'STORY' ? 'Historia' : t === 'REEL' ? 'Reel' : t === 'TRIAL' ? 'Reel de prueba' : n > 1 ? 'Carrusel' : 'Post');
 
 function useTargets(): Target[] {
   const { state, today } = useStore();
   return useMemo(() => {
-    const limit = addDays(today, 45);
+    const limit = addDays(today, 60);
     const open = Object.values(state.tasks)
-      .filter((t) => t.action === 'subir' && (t.kind === 'post' || t.kind === 'story') && t.clientId && t.status === 'pendiente' && t.prep !== 'programada' && t.date >= today && t.date <= limit)
+      .filter((t) => t.action === 'subir' && (t.kind === 'post' || t.kind === 'story') && t.clientId && t.status === 'pendiente' && t.date >= today && t.date <= limit)
       .sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? '')));
     const per: Record<string, { p: number; s: number }> = {};
     const out: Target[] = [];
     for (const t of open) {
-      const n = (per[t.clientId!] ??= { p: 0, s: 0 });
-      const story = t.kind === 'story';
-      if (story ? n.s >= 6 : n.p >= 6) continue;
-      if (story) n.s++;
-      else n.p++;
       const client = state.clients.find((c) => c.id === t.clientId);
       if (!client || client.archived) continue;
+      const n = (per[client.id] ??= { p: 0, s: 0 });
+      const story = t.kind === 'story';
+      if (story ? n.s >= 6 : n.p >= 8) continue;
       const card = state.posts[t.id];
-      out.push({ id: t.id, task: t, card, clientId: client.id, client: client.name, story, date: t.date, title: card?.title || t.title, idea: card?.idea || card?.script });
+      // Lo ya programado se ve (para no duplicarlo) pero no cuenta como «siguiente»
+      const done = t.prep === 'programada';
+      out.push({ id: t.id, task: t, clientId: client.id, client: client.name, story, date: t.date, title: card?.title || t.title, idea: card?.idea || card?.script, next: !done && (story ? n.s : n.p) === 0 });
+      if (!done) {
+        if (story) n.s++;
+        else n.p++;
+      }
     }
     return out;
   }, [state.tasks, state.posts, state.clients, today]);
 }
 
-function pubType(t: Target, files: Item[]): PubType {
-  if (t.story) return 'STORY';
-  if (t.card?.pubType && t.card.pubType !== 'STORY') return t.card.pubType;
-  if (t.card?.format === 'Reel') return 'REEL';
-  if (files.length === 1 && files[0].video) return 'REEL';
-  return 'POST';
+interface Saved { items: Omit<Item, 'file'>[]; board: Board; msg: string; at: number }
+function loadSaved(): Saved | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null;
+    if (!s || Date.now() - s.at > 10 * 86400_000) return null;
+    return s;
+  } catch {
+    return null;
+  }
 }
 
-/* ---------- Arrastrar (ratón y dedo) ---------- */
+/* ---------- Arrastre ---------- */
 interface Drag { id: string; x: number; y: number; over?: string; before?: string }
 
 function Uploader({ onClose }: { onClose: () => void }) {
   const { state, api, today } = useStore();
   const targets = useTargets();
-  const [items, setItems] = useState<Item[]>([]);
-  const [board, setBoard] = useState<Board>({ [NONE]: [] });
-  const [msg, setMsg] = useState('');
-  const [phase, setPhase] = useState<Phase>('soltar');
+  const saved = useRef(loadSaved());
+  const [items, setItems] = useState<Item[]>(() => (saved.current?.items ?? []).map((i) => (i.st === 'ok' || i.st === 'grande' ? i : { ...i, st: 'perdido' as St })));
+  const [board, setBoard] = useState<Board>(() => saved.current?.board ?? { [NONE]: [] });
+  const [msg, setMsg] = useState(saved.current?.msg ?? '');
+  const [tab, setTab] = useState<Tab>('archivos');
+  const [brandOpen, setBrandOpen] = useState<string | null>(null);
+  const [piece, setPiece] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'' | 'reparto' | 'copys' | 'programar'>('');
   const [notes, setNotes] = useState('');
   const [sel, setSel] = useState<string | null>(null);
   const [view, setView] = useState<Item | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [times, setTimes] = useState<Record<string, string>>({});
+  const [best, setBest] = useState<Record<string, string>>({});
   const [results, setResults] = useState<Record<string, Result>>({});
   const [conn, setConn] = useState<{ api: boolean; mcp: boolean } | null>(null);
-  const [showAll, setShowAll] = useState(false);
   const [over, setOver] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  const boardRef = useRef(board);
+  boardRef.current = board;
   const byId = useMemo(() => Object.fromEntries(items.map((i) => [i.id, i])), [items]);
   const patch = (id: string, p: Partial<Item>) => setItems((l) => l.map((x) => (x.id === id ? { ...x, ...p } : x)));
+  const cards = state.posts;
+  const clientOf = (id: string) => state.clients.find((c) => c.id === id);
 
   useEffect(() => {
     if (!cloudEnabled) return setConn({ api: false, mcp: false });
@@ -170,15 +180,34 @@ function Uploader({ onClose }: { onClose: () => void }) {
       .catch(() => setConn({ api: false, mcp: false }));
   }, []);
   const live = !!(conn?.api || conn?.mcp);
+  // «Sin colocar» se queda arriba al bajar, justo bajo la cabecera
+  useEffect(() => {
+    const sh = document.querySelector('.up-sheet') as HTMLElement | null;
+    const h = sh?.querySelector('.sheet-h') as HTMLElement | null;
+    if (sh && h) sh.style.setProperty('--uph', `${h.offsetHeight}px`);
+  });
 
-  // Los originales se suben en cuanto se sueltan (dos a la vez), mientras se reparten.
+  // Lo que se deja a medias se guarda en este dispositivo (si se cierra sin querer, sigue ahí)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        if (!items.length) localStorage.removeItem(SAVE_KEY);
+        else localStorage.setItem(SAVE_KEY, JSON.stringify({ items: items.map(({ file: _f, ...r }) => r), board, msg, at: Date.now() } satisfies Saved));
+      } catch {
+        /* sin espacio: se sigue igual */
+      }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [items, board, msg]);
+
+  // Los originales se suben en cuanto se sueltan (dos a la vez)
   const queue = useRef<string[]>([]);
   const running = useRef(0);
   const pump = useCallback(() => {
     while (running.current < 2 && queue.current.length) {
       const id = queue.current.shift()!;
       const it = itemsRef.current.find((x) => x.id === id);
-      if (!it) continue;
+      if (!it?.file) continue;
       running.current++;
       patch(id, { st: 'subiendo' });
       uploadMedia(it.file, 2160, true)
@@ -194,96 +223,218 @@ function Uploader({ onClose }: { onClose: () => void }) {
   const add = async (list: FileList | File[] | null) => {
     const files = [...(list ?? [])].filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/') || /\.(heic|mov|mp4|m4v)$/i.test(f.name));
     if (!files.length) return;
-    const fresh: Item[] = files.map((f) => ({
-      id: crypto.randomUUID(),
-      file: f,
-      video: f.type.startsWith('video/') || /\.(mov|mp4|m4v)$/i.test(f.name),
-      st: f.size > MAX_MB * 1024 * 1024 ? 'grande' : 'cola',
-    }));
+    const fresh: Item[] = files.map((f) => ({ id: crypto.randomUUID(), file: f, video: f.type.startsWith('video/') || /\.(mov|mp4|m4v)$/i.test(f.name), st: f.size > MAX_MB * 1024 * 1024 ? 'grande' : 'cola' }));
     setItems((l) => [...l, ...fresh]);
     setBoard((b) => ({ ...b, [NONE]: [...(b[NONE] ?? []), ...fresh.map((x) => x.id)] }));
     await new Promise((r) => setTimeout(r));
     for (const it of fresh) if (it.st === 'cola') queue.current.push(it.id);
     pump();
-    // Miniaturas de una en una (para no llenar la memoria del móvil con vídeos 4K)
     for (const it of fresh) {
-      if (it.video) {
-        const v = await videoThumb(it.file);
-        patch(it.id, { ...v, tried: true });
-      } else patch(it.id, { thumb: await imageThumb(it.file), tried: true });
+      if (it.video) patch(it.id, { ...(await videoThumb(it.file!)), tried: true });
+      else patch(it.id, { thumb: await imageThumb(it.file!), tried: true });
     }
   };
 
-  /* ---------- Banano reparte ---------- */
-  const distribute = async () => {
-    if (!items.length) return toast('Suelta primero las fotos y vídeos');
-    setPhase('repartiendo');
-    setNotes('');
-    // Espera a las miniaturas (máx. 15 s)
-    for (let k = 0; k < 40 && itemsRef.current.some((i) => !i.tried); k++) await new Promise((r) => setTimeout(r, 500));
-    const list = itemsRef.current;
-    const nums = new Map(list.map((it, k) => [k + 1, it.id]));
-    const tg: UploadTarget[] = targets.map((t) => ({ id: t.id, client: t.client, date: t.date, time: t.task.time, type: t.story ? 'historia' : t.card?.format === 'Reel' ? 'reel' : t.card?.format === 'Carrusel' ? 'carrusel' : 'post', title: t.title, idea: t.idea }));
-    try {
-      const files = list.map((it, k) => ({ n: k + 1, video: it.video, secs: it.secs, thumb: it.thumb?.split(',')[1] ?? '' })).filter((f) => f.thumb).slice(0, 60);
-      const plan = await assignUploads(state, today, msg, files, tg);
-      const next: Board = { [NONE]: [] };
-      const used = new Set<string>();
-      [...plan.assignments]
-        .sort((a, b) => a.order - b.order)
-        .forEach((a) => {
-          const id = nums.get(a.file);
-          if (!id || used.has(id)) return;
-          const t = targets.find((x) => x.id === a.target);
-          if (t?.story && next[a.target]?.length) return; // una historia = un archivo
-          used.add(id);
-          (next[a.target] ??= []).push(id);
-        });
-      next[NONE] = list.map((i) => i.id).filter((id) => !used.has(id));
-      setBoard(next);
-      setNotes(plan.notes ?? '');
-      setPhase('tablero');
-    } catch (e) {
-      toast((e as Error).message || 'Banano no ha podido repartirlos');
-      setBoard((b) => ({ ...b, [NONE]: list.map((i) => i.id).filter((id) => !Object.entries(b).some(([k, v]) => k !== NONE && v.includes(id))) }));
-      setPhase('tablero');
+  /* ---------- Tipo, hora y avisos de cada publicación ---------- */
+  const filesOf = (id: string) => (board[id] ?? []).map((x) => byId[x]).filter(Boolean) as Item[];
+  const igTypeOf = (t: Target, files = filesOf(t.id)): IgType => {
+    const c = cards[t.id];
+    if (t.story) return 'STORY';
+    if (c?.igType && c.igType !== 'STORY') return c.igType;
+    if (c?.pubType === 'REEL' || c?.format === 'Reel') return 'REEL';
+    if (files.length === 1 && files[0].video) return 'REEL';
+    return 'POST';
+  };
+  const used = targets.filter((t) => board[t.id]?.length);
+  // Día y hora: lo elegido en la ficha; si no, su día y la mejor hora (★). Dos de la misma marca, nunca a la misma hora.
+  const whenOf = useMemo(() => {
+    const out: Record<string, { date: string; time: string; star: boolean; bumped?: boolean }> = {};
+    const taken = new Set<string>();
+    for (const t of targets) {
+      const c = cards[t.id];
+      let { date, time } = when(t.task, t.story ? 'STORY' : 'POST', today, c);
+      const star = !c?.scheduledAt && !t.story && !!best[t.id];
+      if (!c?.scheduledAt && !t.story && best[t.id]) time = best[t.id];
+      if (date === today) {
+        const now = new Date();
+        if (time <= `${pad(now.getHours())}:${pad(now.getMinutes())}`) time = when(t.task, 'POST', today).time;
+      }
+      let bumped = false;
+      if (!t.story && board[t.id]?.length) {
+        while (taken.has(`${t.clientId}|${date}|${time}`) && Number(time.slice(0, 2)) < 23) {
+          time = `${pad(Number(time.slice(0, 2)) + 1)}:${time.slice(3)}`;
+          bumped = true;
+        }
+        taken.add(`${t.clientId}|${date}|${time}`);
+      }
+      out[t.id] = { date, time, star, bumped };
     }
+    return out;
+  }, [targets, cards, best, board, today]);
+
+  const usedKey = used.map((t) => t.id).join(',');
+  useEffect(() => {
+    if (!live) return;
+    for (const t of used) {
+      if (t.story || best[t.id] || cards[t.id]?.scheduledAt) continue;
+      const blogId = clientOf(t.clientId)?.metricoolBlogId;
+      if (!blogId) continue;
+      apiFetch('/api/metricool/besttime', { blogId, date: t.date })
+        .then(async (r) => {
+          const j = await r?.json().catch(() => null);
+          if (j?.hour) setBest((x) => ({ ...x, [t.id]: String(j.hour).slice(0, 5) }));
+        })
+        .catch(() => undefined);
+    }
+  }, [usedKey, live]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Lo que impide programar, lo que obliga a publicar con aviso y lo que conviene saber. */
+  const check = (t: Target) => {
+    const files = filesOf(t.id);
+    const c = cards[t.id];
+    const ig = igTypeOf(t, files);
+    const nets = (c?.networks?.filter((n) => n !== 'tiktok') ?? ['instagram', 'facebook']) as ('instagram' | 'facebook')[];
+    const block: string[] = [];
+    const manual: string[] = [];
+    const info: string[] = [];
+    if (!files.length) block.push('Sin fotos ni vídeos');
+    if (files.some((f) => f.st === 'grande')) block.push(`Un archivo pasa de ${MAX_MB} MB`);
+    if (files.some((f) => f.st === 'error' || f.st === 'perdido')) block.push('Un archivo no se ha subido');
+    if ((ig === 'REEL' || ig === 'TRIAL') && (files.length !== 1 || !files[0].video)) block.push('Un reel lleva un solo vídeo');
+    if (ig === 'STORY' && files.length > 1) block.push('Una historia lleva un solo archivo');
+    if (ig === 'POST' && files.length > 10) block.push('Máximo 10 en un carrusel');
+    if (!nets.length) block.push('Elige Instagram o Facebook');
+    if (c?.music) manual.push('lleva canción');
+    if (c?.location?.trim()) manual.push('ubicación');
+    if (c?.userTags?.trim()) manual.push('personas etiquetadas');
+    if (c?.aiLabel) manual.push('etiqueta de IA');
+    if (c?.paid) manual.push('colaboración pagada');
+    if (c?.autoPublish === false && !manual.length) manual.push('lo habéis elegido así');
+    if (!t.story && !c?.copy?.trim()) info.push('Sin copy: irá como borrador a Metricool');
+    if (c?.copyBy === 'banano' && c.copy) info.push('Copy de Banano sin revisar');
+    if (whenOf[t.id]?.bumped) info.push('Hora movida para no coincidir con otra de la marca');
+    if (c?.metricool?.ok) info.push(`Ya está en Metricool${c.metricool.when ? ` (${fmtShort(c.metricool.when.slice(0, 10))} ${c.metricool.when.slice(11, 16)})` : ''}`);
+    return { files, ig, nets, block, manual, info };
   };
 
   /* ---------- Mover ---------- */
   const move = (id: string, to: string, before?: string) => {
+    const prev = boardRef.current;
+    let dest = to;
+    if (to.startsWith('brand:')) {
+      // Soltar en una marca: a su siguiente publicación que encaje (vídeo → reel; foto → post)
+      const b = to.slice(6);
+      const it = byId[id];
+      const mine = targets.filter((t) => t.clientId === b && !t.story && t.task.prep !== 'programada');
+      const empty = (t: Target) => !(prev[t.id] ?? []).length;
+      const isReel = (t: Target) => cards[t.id]?.format === 'Reel' || cards[t.id]?.pubType === 'REEL' || cards[t.id]?.igType === 'REEL';
+      const fit = it?.video ? mine.find((t) => isReel(t) && empty(t)) ?? mine.find(empty) : mine.find((t) => !isReel(t) && empty(t)) ?? mine.find((t) => !isReel(t)) ?? mine[0];
+      if (!fit) return toast(`${clientOf(b)?.name ?? 'Esta marca'} no tiene publicaciones próximas. Créalas en el calendario o en su plan.`);
+      dest = fit.id;
+    }
+    const t = targets.find((x) => x.id === dest);
     setBoard((b) => {
-      const t = targets.find((x) => x.id === to);
       const next: Board = {};
       for (const [k, v] of Object.entries(b)) next[k] = v.filter((x) => x !== id);
-      const dest = [...(next[to] ?? [])];
-      if (t?.story && dest.length) {
-        // En una historia cabe un archivo: el que había vuelve a «sin colocar»
-        next[NONE] = [...(next[NONE] ?? []), ...dest];
-        dest.length = 0;
+      const d = [...(next[dest] ?? [])];
+      if (t?.story && d.length) {
+        next[NONE] = [...(next[NONE] ?? []), ...d];
+        d.length = 0;
       }
-      const at = before ? dest.indexOf(before) : -1;
-      if (at >= 0) dest.splice(at, 0, id);
-      else dest.push(id);
-      next[to] = dest;
+      const at = before ? d.indexOf(before) : -1;
+      if (at >= 0) d.splice(at, 0, id);
+      else d.push(id);
+      next[dest] = d;
       return next;
     });
     setResults((r) => {
-      const rest = { ...r };
-      delete rest[to];
-      return rest;
+      const n = { ...r };
+      delete n[dest];
+      return n;
     });
+    setSel(null);
+    if (t) toast(`${to.startsWith('brand:') ? 'Va a' : 'Movido a'} ${t.client} · ${t.story ? 'historia' : 'publicación'} del ${fmtShort(t.date)}${t.next ? ' ★' : ''}`);
   };
+  const reorder = (pid: string, id: string, dir: -1 | 1) =>
+    setBoard((b) => {
+      const d = [...(b[pid] ?? [])];
+      const i = d.indexOf(id);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= d.length) return b;
+      [d[i], d[j]] = [d[j], d[i]];
+      return { ...b, [pid]: d };
+    });
   const remove = (id: string) => {
+    const where = Object.keys(board).find((k) => k !== NONE && board[k].includes(id));
+    if (where && cards[where]?.metricool?.ok && !confirm('Esta publicación ya está en Metricool. Si quitas la foto aquí, allí sigue igual: cámbiala también en Metricool. ¿Quitarla?')) return;
     setBoard((b) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.filter((x) => x !== id)])));
     setItems((l) => l.filter((x) => x.id !== id));
     queue.current = queue.current.filter((x) => x !== id);
     setSel(null);
   };
 
-  // Arrastre propio: con el ratón al moverse; con el dedo tras mantener pulsado un momento.
-  const press = useRef<{ id: string; x: number; y: number; t: number; touch: boolean; timer?: number; started: boolean } | null>(null);
-  const sheetEl = () => document.querySelector('.up-sheet') as HTMLElement | null;
+  /* ---------- Banano reparte y escribe los copys ---------- */
+  const autoCopies = async (bd: Board) => {
+    const cur = Object.fromEntries(itemsRef.current.map((i) => [i.id, i]));
+    const need = targets.filter((t) => !t.story && bd[t.id]?.length && !state.posts[t.id]?.copy?.trim());
+    if (!need.length || !cloudEnabled) return;
+    setBusy('copys');
+    let n = 0;
+    for (const cid of [...new Set(need.map((t) => t.clientId))]) {
+      const mine = need.filter((t) => t.clientId === cid);
+      try {
+        const res = await writeCopies(state, today, cid, mine.map((t) => ({ id: t.id, kind: typeLabel(igTypeOf(t), bd[t.id].length), date: fmtShort(t.date), title: t.title, idea: t.idea, thumbs: bd[t.id].map((id) => cur[id]?.thumb?.split(',')[1]).filter(Boolean) as string[] })));
+        for (const r of res) {
+          const prev = state.posts[r.id] ?? { id: r.id, state: 'Idea' as const };
+          if (prev.copy?.trim()) continue;
+          api.upsertPost({ ...prev, copy: r.options?.[0] ?? '', hashtagsText: prev.hashtagsText || r.hashtags?.join(' ') || '', copyBy: 'banano' });
+          n++;
+        }
+      } catch {
+        /* sin ayudante: se escriben a mano */
+      }
+    }
+    setBusy('');
+    if (n) toast(`Banano ha escrito ${n} copy${n === 1 ? '' : 's'} mirando las fotos. Revisadlos antes de programar.`);
+  };
+
+  const distribute = async () => {
+    if (!items.length) return toast('Suelta primero las fotos y vídeos');
+    setBusy('reparto');
+    setNotes('');
+    for (let k = 0; k < 40 && itemsRef.current.some((i) => i.file && !i.tried); k++) await new Promise((r) => setTimeout(r, 500));
+    const placedBefore = new Set(Object.entries(boardRef.current).filter(([k]) => k !== NONE).flatMap(([, v]) => v));
+    const fresh = itemsRef.current.filter((i) => !placedBefore.has(i.id));
+    const nums = new Map(fresh.map((it, k) => [k + 1, it.id]));
+    const free = targets.filter((t) => t.task.prep !== 'programada');
+    const tg: UploadTarget[] = free.map((t) => ({ id: t.id, client: t.client, date: t.date, time: t.task.time, type: t.story ? 'historia' : cards[t.id]?.format === 'Reel' ? 'reel' : cards[t.id]?.format === 'Carrusel' ? 'carrusel' : 'post', title: t.title + ((boardRef.current[t.id] ?? []).length ? ' (ya tiene archivos)' : '') + (t.next ? ' (la siguiente)' : ''), idea: t.idea }));
+    let next = boardRef.current;
+    try {
+      if (!cloudEnabled) throw new Error('En la vista previa Banano no reparte: colócalos tú.');
+      const files = fresh.map((it, k) => ({ n: k + 1, video: it.video, secs: it.secs, thumb: it.thumb?.split(',')[1] ?? '' })).filter((f) => f.thumb).slice(0, 60);
+      const plan = await assignUploads(state, today, msg, files, tg);
+      next = { ...boardRef.current };
+      const moved = new Set<string>();
+      [...plan.assignments].sort((a, b) => a.order - b.order).forEach((a) => {
+        const id = nums.get(a.file);
+        if (!id || moved.has(id)) return;
+        const t = free.find((x) => x.id === a.target);
+        if (t?.story && (next[a.target] ?? []).length) return;
+        moved.add(id);
+        next[a.target] = [...(next[a.target] ?? []), id];
+      });
+      next[NONE] = (next[NONE] ?? []).filter((id) => !moved.has(id));
+      setBoard(next);
+      setNotes(plan.notes ?? '');
+    } catch (e) {
+      toast((e as Error).message || 'Banano no ha podido repartirlos');
+    }
+    setBusy('');
+    await autoCopies(next);
+  };
+
+  /* ---------- Arrastrar (ratón: mover; dedo: mantener pulsado) ---------- */
+  const press = useRef<{ id: string; x: number; y: number; touch: boolean; timer?: number; started: boolean } | null>(null);
   const hit = (x: number, y: number) => {
     const el = document.elementFromPoint(x, y) as HTMLElement | null;
     const drop = el?.closest('[data-drop]') as HTMLElement | null;
@@ -303,14 +454,16 @@ function Uploader({ onClose }: { onClose: () => void }) {
   const onDown = (e: RPointerEvent, id: string) => {
     if (e.button > 0) return;
     const touch = e.pointerType !== 'mouse';
-    press.current = { id, x: e.clientX, y: e.clientY, t: Date.now(), touch, started: false };
+    press.current = { id, x: e.clientX, y: e.clientY, touch, started: false };
     if (touch) press.current.timer = window.setTimeout(() => startDrag(press.current!.x, press.current!.y), 260);
   };
+  const moveRef = useRef(move);
+  moveRef.current = move;
   useEffect(() => {
     let raf = 0;
     let last = { x: 0, y: 0 };
     const tick = () => {
-      const sh = sheetEl();
+      const sh = document.querySelector('.up-sheet') as HTMLElement | null;
       if (sh && press.current?.started) {
         const r = sh.getBoundingClientRect();
         if (last.y < r.top + 70) sh.scrollTop -= 14;
@@ -328,7 +481,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
         if (p.touch) {
           if (far) {
             clearTimeout(p.timer);
-            press.current = null; // es un desplazamiento, no un arrastre
+            press.current = null;
           }
           return;
         }
@@ -343,14 +496,10 @@ function Uploader({ onClose }: { onClose: () => void }) {
       document.removeEventListener('touchmove', noScroll);
       if (!p) return;
       clearTimeout(p.timer);
-      if (!p.started) {
-        // Toque: seleccionar (luego se toca la publicación donde va)
-        setSel((s) => (s === p.id ? null : p.id));
-        return;
-      }
+      if (!p.started) return setSel((s) => (s === p.id ? null : p.id));
       const h = hit(e.clientX, e.clientY);
       setDrag(null);
-      if (h.over && h.before !== p.id) move(p.id, h.over, h.before);
+      if (h.over && h.before !== p.id) moveRef.current(p.id, h.over, h.before);
     };
     const cancel = () => {
       if (press.current) clearTimeout(press.current.timer);
@@ -368,105 +517,122 @@ function Uploader({ onClose }: { onClose: () => void }) {
       window.removeEventListener('pointercancel', cancel);
       document.removeEventListener('touchmove', noScroll);
     };
-  }, [targets]); // eslint-disable-line react-hooks/exhaustive-deps
-
+  }, []);
   const tapTarget = (to: string) => {
-    if (!sel) return;
-    move(sel, to);
-    setSel(null);
+    if (sel) move(sel, to);
   };
-
-  /* ---------- Horas: posts y reels a la mejor hora; historias a la suya ---------- */
-  const used = targets.filter((t) => board[t.id]?.length);
-  const usedKey = used.map((t) => t.id).join(',');
-  useEffect(() => {
-    for (const t of used) {
-      if (times[t.id]) continue;
-      const base = when(t.task, t.story ? 'STORY' : 'POST', today, t.card).time;
-      setTimes((x) => ({ ...x, [t.id]: x[t.id] ?? base }));
-      if (t.story || !live || t.card?.scheduledAt || t.task.time) continue;
-      const blogId = state.clients.find((c) => c.id === t.clientId)?.metricoolBlogId;
-      if (!blogId) continue;
-      apiFetch('/api/metricool/besttime', { blogId, date: t.date })
-        .then(async (r) => {
-          const j = await r?.json().catch(() => null);
-          if (j?.hour != null) setTimes((x) => ({ ...x, [t.id]: `${String(j.hour).padStart(2, '0')}:00`, [`best:${t.id}`]: '1' }));
-        })
-        .catch(() => undefined);
-    }
-  }, [usedKey, live]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- Programar ---------- */
-  const problemsOf = (t: Target): string[] => {
-    const files = (board[t.id] ?? []).map((id) => byId[id]).filter(Boolean);
-    const client = state.clients.find((c) => c.id === t.clientId);
-    const type = pubType(t, files);
-    return [
-      files.some((f) => f.st === 'grande') && `Un archivo pasa de ${MAX_MB} MB`,
-      files.some((f) => f.st === 'error') && 'Un archivo no se ha subido',
-      type === 'REEL' && (files.length !== 1 || !files[0].video) && 'Un reel lleva un solo vídeo',
-      files.length > 10 && 'Máximo 10 en un carrusel',
-      live && t.story && !client?.metricoolBlogId && 'Esta marca no está en Metricool: la historia se sube a mano',
-    ].filter(Boolean) as string[];
-  };
-  const mcOf = (t: Target) => state.clients.find((c) => c.id === t.clientId)?.metricoolBlogId;
-  const ready = used.filter((t) => !problemsOf(t).length && results[t.id]?.ok !== true);
-  const pending = items.some((i) => i.st === 'cola' || i.st === 'subiendo');
-
-  const go = async () => {
-    setPhase('programando');
+  const go = async (only?: string[], force = false) => {
+    const list = (only ? used.filter((t) => only.includes(t.id)) : used).filter((t) => !check(t).block.length && (force || !cards[t.id]?.metricool?.ok));
+    if (!list.length) return toast('No hay nada listo para programar.');
+    setBusy('programar');
     for (let k = 0; k < 600 && itemsRef.current.some((i) => i.st === 'cola' || i.st === 'subiendo'); k++) await new Promise((r) => setTimeout(r, 500));
     const cur = Object.fromEntries(itemsRef.current.map((i) => [i.id, i]));
-    for (const t of ready) {
-      const files = (board[t.id] ?? []).map((id) => cur[id]).filter(Boolean);
+    let ok = 0;
+    for (const t of list) {
+      const { manual, nets } = check(t);
+      const files = (boardRef.current[t.id] ?? []).map((id) => cur[id]).filter(Boolean);
       const media = files.map((f) => f.ref).filter(Boolean) as string[];
       if (media.length !== files.length) {
         setResults((r) => ({ ...r, [t.id]: { ok: false, msg: 'Falta subir algún archivo' } }));
         continue;
       }
-      const type = pubType(t, files);
-      const card = state.posts[t.id];
-      const client = state.clients.find((c) => c.id === t.clientId);
-      const time = times[t.id] ?? when(t.task, type, today, card).time;
-      const at = `${t.date}T${time}`;
-      const text = type === 'STORY' ? '' : [card?.copy?.trim(), card?.hashtagsText?.trim()].filter(Boolean).join('\n\n');
-      const draft = type !== 'STORY' && !card?.copy?.trim();
-      if (!t.story) {
-        api.upsertPost({ ...(card ?? { id: t.id, state: 'Idea' as const }), media, image: media.find((_, k) => !files[k].video) ?? card?.image, pubType: type, scheduledAt: at });
-      }
+      const client = clientOf(t.clientId);
+      const card: PostCard = state.posts[t.id] ?? { id: t.id, state: 'Idea' };
+      const ig = igTypeOf(t, files);
+      const { date, time } = whenOf[t.id];
+      const at = `${date}T${time}`;
+      const story = ig === 'STORY';
+      const text = story ? '' : [card.copy?.trim(), card.hashtagsText?.trim()].filter(Boolean).join('\n\n');
+      const draft = !story && !card.copy?.trim();
+      const base: PostCard = { ...card, media, image: media.find((_, k) => !files[k].video) ?? card.image, pubType: ig === 'TRIAL' ? 'REEL' : ig, igType: ig, scheduledAt: at };
       if (!live || !client?.metricoolBlogId) {
-        setResults((r) => ({ ...r, [t.id]: { ok: true, msg: live ? 'Guardado en la ficha (la marca no está en Metricool)' : 'Guardado en la ficha' } }));
+        api.upsertPost(base);
+        setResults((r) => ({ ...r, [t.id]: { ok: true, msg: live ? 'Guardado en la ficha (esta marca no está en Metricool)' : 'Guardado en la ficha' } }));
+        ok++;
         continue;
       }
       try {
         const r = await apiFetch('/api/metricool/schedule', {
-          blogId: client?.metricoolBlogId, networks: card?.networks ?? ['instagram'], type, text, media, dateTime: at,
-          collaborators: (card?.collaborators ?? '').split(/[\s,]+/).filter(Boolean), showReelOnFeed: card?.showReelOnFeed ?? true, autoPublish: true, draft,
+          blogId: client.metricoolBlogId, networks: nets, type: ig, fbType: card.fbType ?? (ig === 'TRIAL' ? 'REEL' : ig), text, media, dateTime: at,
+          collaborators: ig === 'TRIAL' ? [] : (card.collaborators ?? '').split(/[\s,]+/).filter(Boolean), showReelOnFeed: card.showReelOnFeed ?? true,
+          firstComment: card.firstComment?.trim() || undefined, altText: card.altText, autoPublish: !manual.length, draft,
         });
         if (!r) throw new Error('Inicia sesión para programar.');
         const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.error ?? `Error ${r.status}`);
-        const record = { at: new Date().toISOString(), by: state.currentUser, ok: true };
-        if (!t.story) api.upsertPost({ ...(state.posts[t.id] ?? card ?? { id: t.id, state: 'Idea' as const }), media, pubType: type, scheduledAt: at, metricool: record, ...(draft ? {} : { state: 'Programado' as const }) });
+        if (!r.ok) throw new Error((j.error ?? `Error ${r.status}`) + (ig === 'TRIAL' ? ' · Si Instagram no os deja reels de prueba, cambiadlo a Reel.' : ''));
+        api.upsertPost({ ...base, metricool: { at: new Date().toISOString(), by: state.currentUser, ok: true, id: j.id ?? 'ok', when: at }, ...(draft ? {} : { state: 'Programado' as const }) });
         if (!draft && !marksOf(t.task).programado) toggleMark(api, state, t.task, 'programado', true);
-        setResults((x) => ({ ...x, [t.id]: { ok: true, msg: draft ? 'Borrador en Metricool (sin copy)' : `Programado · ${fmtShort(t.date)} ${time}` } }));
+        if (!story && card.copy?.trim()) {
+          const prev = (client.lastCopies ?? []).filter((x) => x.text !== card.copy!.trim());
+          api.updateClient(client.id, { lastCopies: [{ at: new Date().toISOString(), text: card.copy.trim() }, ...prev].slice(0, 30) });
+        }
+        setResults((x) => ({ ...x, [t.id]: { ok: true, msg: draft ? 'Borrador en Metricool (sin copy)' : manual.length ? `Programado con aviso al móvil · ${fmtShort(date)} ${time}` : `Programado · ${fmtShort(date)} ${time}` } }));
+        ok++;
       } catch (e) {
         setResults((x) => ({ ...x, [t.id]: { ok: false, msg: (e as Error).message } }));
       }
     }
-    setPhase('hecho');
+    setBusy('');
+    toast(ok === list.length ? `Listo: ${ok} programada${ok === 1 ? '' : 's'}` : `${ok} de ${list.length} programadas. Las que fallaron se pueden reintentar.`);
+  };
+
+  /* ---------- Copys pegados ---------- */
+  const [copyText, setCopyText] = useState('');
+  const [copyBrand, setCopyBrand] = useState<string>('auto');
+  const [placedCopies, setPlacedCopies] = useState<{ text: string; to?: string; ask?: string }[]>([]);
+  const putCopy = (text: string, to: string) => {
+    const cur = state.posts[to] ?? { id: to, state: 'Idea' as const };
+    if (cur.copy?.trim() && cur.copyBy !== 'banano' && cur.copy.trim() !== text && !confirm('Esa publicación ya tenía un copy vuestro. ¿Cambiarlo por este?')) return false;
+    api.upsertPost({ ...cur, copy: text, copyBy: undefined });
+    return true;
+  };
+  const sendCopies = async () => {
+    const parts = copyText.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
+    if (!parts.length) return;
+    const pool = targets.filter((t) => !t.story && (copyBrand === 'auto' || t.clientId === copyBrand));
+    if (!pool.length) return toast('No hay publicaciones próximas de esa marca.');
+    setBusy('copys');
+    let res: { i: number; target?: string; brand?: string }[] = [];
+    try {
+      if (!cloudEnabled) throw new Error();
+      res = await matchCopies(state, today, parts, pool.map((t) => ({ id: t.id, brand: t.clientId, brandName: t.client, kind: typeLabel(igTypeOf(t), filesOf(t.id).length), date: fmtShort(t.date), title: t.title, idea: t.idea })), copyBrand === 'auto' ? undefined : clientOf(copyBrand)?.name);
+    } catch {
+      // Sin Banano: un copy y una marca elegida → a su siguiente sin copy; si no, se pregunta
+      const free = pool.filter((t) => !cards[t.id]?.copy?.trim());
+      res = parts.map((_, i) => ({ i, target: copyBrand !== 'auto' && parts.length === 1 ? free[0]?.id : undefined, brand: copyBrand !== 'auto' ? copyBrand : undefined }));
+    }
+    const out = parts.map((text, i) => {
+      const m = res.find((x) => x.i === i);
+      if (m?.target && putCopy(text, m.target)) return { text, to: m.target };
+      return { text, ask: m?.brand && targets.some((t) => t.clientId === m.brand) ? m.brand : copyBrand !== 'auto' ? copyBrand : '' };
+    });
+    setPlacedCopies((l) => [...out, ...l]);
+    setCopyText('');
+    setBusy('');
+    const n = out.filter((x) => x.to).length;
+    toast(`${n} copy${n === 1 ? '' : 's'} colocado${n === 1 ? '' : 's'}${out.length - n ? ` · ${out.length - n} con duda` : ''}`);
   };
 
   const close = () => {
-    if (items.length && phase !== 'hecho' && !confirm('¿Cerrar? Se pierde el reparto (lo ya programado se queda).')) return;
+    const pending = used.some((t) => !cards[t.id]?.metricool?.ok) || (board[NONE]?.length ?? 0) > 0;
+    if (pending) toast('Queda guardado en este dispositivo: al volver a abrir, sigue donde lo dejaste.');
     onClose();
+  };
+  const restart = () => {
+    if (!confirm('¿Empezar de cero? Se quitan las fotos del cajón (lo ya programado no cambia).')) return;
+    setItems([]);
+    setBoard({ [NONE]: [] });
+    setMsg('');
+    setResults({});
+    setBrandOpen(null);
   };
 
   /* ---------- Vista ---------- */
-  const thumb = (id: string, idx?: number) => {
+  const thumbEl = (id: string, idx?: number) => {
     const it = byId[id];
     if (!it) return null;
-    const n = items.indexOf(it) + 1;
     return (
       <div
         key={id}
@@ -477,197 +643,484 @@ function Uploader({ onClose }: { onClose: () => void }) {
         onContextMenu={(e) => e.preventDefault()}
       >
         {it.thumb ? <img src={it.thumb} alt="" draggable={false} /> : <span className="up-ph">{it.video ? <Film /> : <ImagePlus />}</span>}
-        <span className="up-n">{idx != null ? idx + 1 : n}</span>
+        <span className="up-n">{idx != null ? idx + 1 : items.indexOf(it) + 1}</span>
         {it.video && <span className="up-vid"><Play />{fmtSecs(it.secs)}</span>}
-        {it.st === 'subiendo' || it.st === 'cola' ? <span className="up-st"><Loader2 className="spin" /></span> : it.st === 'error' ? <span className="up-st bad"><TriangleAlert /></span> : it.st === 'grande' ? <span className="up-st bad">+{MAX_MB}MB</span> : null}
+        {it.st === 'subiendo' || it.st === 'cola' ? <span className="up-st"><Loader2 className="spin" /></span> : it.st === 'error' || it.st === 'perdido' ? <span className="up-st bad"><TriangleAlert /></span> : it.st === 'grande' ? <span className="up-st bad">+{MAX_MB}MB</span> : null}
       </div>
     );
   };
 
-  const clientsShown = [...new Set(targets.map((t) => t.clientId))];
-  const card = (t: Target) => {
+  const brands = state.clients.filter((c) => !c.archived && targets.some((t) => t.clientId === c.id));
+  const n = items.length;
+  const placed = n - (board[NONE]?.length ?? 0);
+  const readyN = used.filter((t) => !check(t).block.length && !cards[t.id]?.metricool?.ok).length;
+  const failed = used.filter((t) => results[t.id] && !results[t.id].ok).map((t) => t.id);
+  const openT = piece ? targets.find((t) => t.id === piece) : undefined;
+
+  const pieceCard = (t: Target) => {
     const ids = board[t.id] ?? [];
-    const files = ids.map((id) => byId[id]).filter(Boolean);
-    const type = pubType(t, files);
-    const pr = ids.length ? problemsOf(t) : [];
+    const first = ids[0] ? byId[ids[0]] : undefined;
+    const c = cards[t.id];
+    const ig = igTypeOf(t);
     const res = results[t.id];
-    const noCopy = ids.length > 0 && !t.story && !t.card?.copy?.trim();
+    const scheduled = c?.metricool?.ok;
     return (
       <div
         key={t.id}
-        className={`up-card${ids.length ? ' full' : ''}${drag?.over === t.id ? ' over' : ''}${sel ? ' pick' : ''}${res ? (res.ok ? ' done' : ' fail') : ''}`}
+        className={`up-piece${drag?.over === t.id ? ' over' : ''}${sel ? ' pick' : ''}${scheduled ? ' done' : ''}${res && !res.ok ? ' fail' : ''}`}
         data-drop={t.id}
-        onClick={() => tapTarget(t.id)}
+        onClick={() => (sel ? tapTarget(t.id) : setPiece(t.id))}
       >
-        <div className="up-card-h">
-          <span className={`up-type t-${type.toLowerCase()}`}>{type === 'STORY' ? 'Historia' : type === 'REEL' ? 'Reel' : files.length > 1 ? 'Carrusel' : 'Post'}</span>
-          <span className="up-date">{fmtShort(t.date)}</span>
-          {ids.length > 0 && phase !== 'hecho' && (
-            <input
-              className="up-time"
-              type="time"
-              value={times[t.id] ?? ''}
-              onClick={(e) => e.stopPropagation()}
-              onChange={(e) => setTimes((x) => ({ ...x, [t.id]: e.target.value, [`best:${t.id}`]: '' }))}
-              title={times[`best:${t.id}`] ? 'Mejor hora según Metricool' : 'Hora'}
-            />
-          )}
-          {times[`best:${t.id}`] && ids.length > 0 && <Sparkles className="up-best" aria-label="Mejor hora según Metricool" />}
+        <div className={`up-cover${t.story ? ' story' : ''}`}>
+          {first?.thumb ? <img src={first.thumb} alt="" draggable={false} /> : <span className="up-dropz">{t.story ? 'Suelta la historia' : 'Suelta aquí'}</span>}
+          <span className={`up-type t-${ig.toLowerCase()}`}>{typeLabel(ig, ids.length)}</span>
+          {ids.length > 1 && <span className="up-cnt">{ids.length}</span>}
+          {first?.video && <span className="up-vid"><Play />{fmtSecs(first.secs)}</span>}
         </div>
-        <div className="up-card-t">{t.title}</div>
-        <div className="up-slots">
-          {ids.map((id, k) => thumb(id, t.story ? undefined : k))}
-          {(!t.story || !ids.length) && <div className="up-drop">{ids.length ? '+' : t.story ? 'Suelta la historia' : 'Suelta aquí'}</div>}
+        <div className="up-pinfo">
+          <div className="up-d">{fmtShort(t.date)}{t.next && <span className="up-star"> ★ siguiente</span>}</div>
+          <div className="up-pt">{t.title}</div>
+          <div className="up-checks">
+            {scheduled && <span className="ck ok">✓ en Metricool</span>}
+            {!t.story && <span className={`ck${c?.copy?.trim() ? (c.copyBy === 'banano' ? ' ai' : ' ok') : ''}`}>{c?.copy?.trim() ? (c.copyBy === 'banano' ? '✨ copy de Banano' : '✓ copy') : 'sin copy'}</span>}
+            {c?.music && <span className="ck ok">♪ canción</span>}
+          </div>
         </div>
-        {pr.length > 0 && <div className="up-warn"><TriangleAlert />{pr[0]}</div>}
-        {!pr.length && ids.length > 0 && !res && live && !t.story && !mcOf(t) && <div className="up-note">Esta marca no está en Metricool: se guarda en la ficha</div>}
-        {!pr.length && noCopy && !res && (!live || mcOf(t)) && <div className="up-note">{live ? 'Sin copy: irá como borrador a Metricool' : 'Sin copy todavía'}</div>}
-        {res && <div className={res.ok ? 'up-ok' : 'up-warn'}>{res.ok ? <Check /> : <TriangleAlert />}{res.msg}</div>}
       </div>
     );
   };
-
-  // «Sin colocar» se queda arriba al bajar (justo bajo la cabecera), para arrastrar a cualquier marca
-  const [headH, setHeadH] = useState(80);
-  useEffect(() => {
-    const h = document.querySelector('.up-sheet .sheet-h') as HTMLElement | null;
-    if (h) setHeadH(h.offsetHeight);
-  }, [phase]);
-
-  const n = items.length;
-  const placed = n - (board[NONE]?.length ?? 0);
 
   return (
     <Modal
       wide
       cls="up-sheet"
       title="Subir publicaciones"
-      sub={phase === 'soltar' ? 'Suelta todo lo del móvil, di qué va dónde y Banano lo reparte.' : `${n} archivo${n === 1 ? '' : 's'} · ${placed} colocado${placed === 1 ? '' : 's'}${pending ? ' · subiendo…' : ''}`}
+      sub={n ? `${n} archivo${n === 1 ? '' : 's'} · ${placed} colocado${placed === 1 ? '' : 's'}${items.some((i) => i.st === 'cola' || i.st === 'subiendo') ? ' · subiendo…' : ''}` : 'Suelta todo lo del móvil, di qué va dónde y Banano lo reparte y escribe los copys.'}
       onClose={close}
       footer={
-        phase === 'soltar' || phase === 'repartiendo' ? (
-          <>
-            <button className="btn ghost" onClick={() => setPhase('tablero')} disabled={!n || phase === 'repartiendo'}>Lo coloco yo</button>
-            <button className="btn primary" onClick={distribute} disabled={!n || phase === 'repartiendo'}>
-              {phase === 'repartiendo' ? <Loader2 className="spin" /> : <Sparkles />}{phase === 'repartiendo' ? 'Banano está mirando…' : 'Repartir con Banano'}
+        <>
+          {n > 0 && <button className="btn ghost sm" onClick={restart}><RotateCcw />Empezar de cero</button>}
+          <span style={{ flex: 1 }} />
+          {tab !== 'copys' && <button className="btn ghost" onClick={() => setTab('copys')}>Pegar copys</button>}
+          {tab !== 'revisar' ? (
+            <button className="btn primary" onClick={() => setTab('revisar')} disabled={!used.length}><CalendarCheck />Revisar y programar{readyN ? ` (${readyN})` : ''}</button>
+          ) : (
+            <button className="btn primary" onClick={() => void go()} disabled={!readyN || !!busy || conn === null}>
+              {busy === 'programar' ? <Loader2 className="spin" /> : <CalendarCheck />}
+              {busy === 'programar' ? 'Programando…' : live ? `Programar ${readyN} en Metricool` : `Guardar ${readyN} en las fichas`}
             </button>
-          </>
-        ) : phase === 'hecho' ? (
-          <>
-            {used.some((t) => !results[t.id]?.ok) && <button className="btn ghost" onClick={() => setPhase('tablero')}>Volver al tablero</button>}
-            <button className="btn primary" onClick={onClose}>Listo</button>
-          </>
-        ) : (
-          <>
-            <button className="btn ghost" onClick={() => setPhase('soltar')} disabled={phase === 'programando'}>Añadir más</button>
-            <button className="btn primary" onClick={go} disabled={!ready.length || phase === 'programando' || conn === null}>
-              {phase === 'programando' ? <Loader2 className="spin" /> : <CalendarCheck />}
-              {phase === 'programando' ? (pending ? 'Terminando de subir…' : 'Programando…') : live ? `Programar ${ready.length} en Metricool` : `Guardar ${ready.length} en las fichas`}
-            </button>
-          </>
-        )
+          )}
+        </>
       }
     >
-      {(phase === 'soltar' || phase === 'repartiendo') && (
-        <div className="up-start">
-          <label
-            className={`up-zone${over ? ' over' : ''}`}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setOver(true);
-            }}
-            onDragLeave={() => setOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setOver(false);
-              void add(e.dataTransfer.files);
-            }}
-          >
-            <Upload />
-            <b>{n ? 'Añadir más fotos y vídeos' : 'Suelta aquí las fotos y vídeos'}</b>
-            <span className="muted">o toca para elegirlos (da igual el nombre y el orden)</span>
-            <input ref={input} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => {
-              void add(e.target.files);
-              e.target.value = '';
-            }} />
-          </label>
-          {sel && <div className="up-hint"><button className="link" onClick={() => setView(byId[sel] ?? null)}>Ver grande</button> · <button className="link" onClick={() => remove(sel)}>Quitar</button> · <button className="link" onClick={() => setSel(null)}>Cancelar</button></div>}
-          {n > 0 && (
-            <div className="up-pool">
-              {items.map((it) => thumb(it.id))}
+      <div className="up-tabs" role="tablist">
+        {([['archivos', 'Archivos', n], ['copys', 'Copys', placedCopies.length], ['revisar', 'Revisar y programar', used.length]] as [Tab, string, number][]).map(([k, l, c]) => (
+          <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}{c ? <b>{c}</b> : null}</button>
+        ))}
+      </div>
+
+      {items.some((i) => i.st === 'perdido') && (
+        <div className="up-notes warn"><TriangleAlert />Algunos archivos no llegaron a subirse antes de cerrar (en rojo). Vuelve a soltarlos.</div>
+      )}
+
+      {tab === 'archivos' && (
+        <>
+          <div className="up-start">
+            <label
+              className={`up-zone${over ? ' over' : ''}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setOver(true);
+              }}
+              onDragLeave={() => setOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setOver(false);
+                void add(e.dataTransfer.files);
+              }}
+            >
+              <Upload />
+              <b>{n ? 'Añadir más fotos y vídeos' : 'Suelta aquí las fotos y vídeos'}</b>
+              <span className="muted">o toca para elegirlos (da igual el nombre y el orden)</span>
+              <input type="file" accept="image/*,video/*" multiple hidden onChange={(e) => {
+                void add(e.target.files);
+                e.target.value = '';
+              }} />
+            </label>
+            {(board[NONE]?.length ?? 0) > 0 && (
+              <div className="up-msg">
+                <DictTextarea value={msg} onChange={setMsg} minHeight={74} disabled={!!busy} placeholder="Qué va dónde. Por ejemplo: las 3 del chuletón para la próxima de BIG, el vídeo del horno es el reel de BIG del jueves, las de la terraza para Sultán…" />
+                <button className="btn primary" onClick={distribute} disabled={!!busy}>
+                  {busy === 'reparto' ? <Loader2 className="spin" /> : <Sparkles />}{busy === 'reparto' ? 'Banano está mirando…' : 'Repartir con Banano'}
+                </button>
+              </div>
+            )}
+          </div>
+          {busy === 'copys' && <div className="up-notes"><Loader2 className="spin" />Banano está escribiendo los copys mirando las fotos…</div>}
+          {notes && <div className="up-notes"><Sparkles />{notes}</div>}
+
+          <section className={`up-none${drag?.over === NONE ? ' over' : ''}${sel ? ' pick' : ''}`} data-drop={NONE} onClick={() => tapTarget(NONE)}>
+            <div className="up-none-h">
+              <b>Sin colocar · {board[NONE]?.length ?? 0}</b>
+              {sel ? (
+                <span className="up-hint">Toca dónde va · <button className="link" onClick={(e) => { e.stopPropagation(); setView(byId[sel] ?? null); }}>Ver grande</button> · <button className="link" onClick={(e) => { e.stopPropagation(); remove(sel); }}>Quitar</button> · <button className="link" onClick={(e) => { e.stopPropagation(); setSel(null); }}>Cancelar</button></span>
+              ) : (
+                n > 0 && <span className="up-hint muted">Arrastra (en el móvil, mantén pulsado) o toca y elige dónde</span>
+              )}
+            </div>
+            <div className="up-slots">{(board[NONE] ?? []).map((id) => thumbEl(id))}{!board[NONE]?.length && <span className="muted" style={{ fontSize: 13 }}>{n ? 'Todo colocado ✓' : 'Aquí aparecen las que no se sabe dónde van'}</span>}</div>
+          </section>
+
+          {!brandOpen ? (
+            <div className="up-brands">
+              {brands.map((c) => {
+                const mine = targets.filter((t) => t.clientId === c.id);
+                const files = mine.flatMap((t) => board[t.id] ?? []);
+                const ready = mine.filter((t) => board[t.id]?.length && !check(t).block.length).length;
+                const posts = mine.filter((t) => !t.story).length;
+                const stories = mine.length - posts;
+                return (
+                  <div key={c.id} className={`up-brand${drag?.over === `brand:${c.id}` ? ' over' : ''}${sel ? ' pick' : ''}`} data-drop={`brand:${c.id}`} onClick={() => (sel ? tapTarget(`brand:${c.id}`) : setBrandOpen(c.id))}>
+                    <ChevronRight className="up-go" />
+                    <h3><span className={`dot-sw sw-${c.swatch}`} />{c.name}</h3>
+                    <div className="up-mosaic">{Array.from({ length: 8 }, (_, i) => (files[i] && byId[files[i]]?.thumb ? <img key={i} src={byId[files[i]].thumb} alt="" draggable={false} /> : <span key={i} />))}</div>
+                    <div className="up-bstat">
+                      <b>{files.length}</b> archivo{files.length === 1 ? '' : 's'} · {posts} publi{posts === 1 ? '' : 's'} y {stories} historia{stories === 1 ? '' : 's'}
+                      {ready > 0 && <><br /><span className="ok-t">✓ {ready} lista{ready === 1 ? '' : 's'}</span></>}
+                      {!c.metricoolBlogId && <><br /><span className="muted">Sin Metricool: se guarda en la ficha</span></>}
+                    </div>
+                  </div>
+                );
+              })}
+              {!brands.length && <p className="muted">No hay publicaciones próximas. Créalas en el calendario o en un plan.</p>}
+            </div>
+          ) : (
+            <div>
+              <button className="up-back" onClick={() => setBrandOpen(null)}><ChevronLeft />Todas las marcas</button>
+              <h2 className="up-bname"><span className={`dot-sw sw-${clientOf(brandOpen)?.swatch}`} />{clientOf(brandOpen)?.name}</h2>
+              <div className="up-subh">Publicaciones y reels</div>
+              <div className="up-pieces">{targets.filter((t) => t.clientId === brandOpen && !t.story).map(pieceCard)}</div>
+              {targets.some((t) => t.clientId === brandOpen && t.story) && (
+                <>
+                  <div className="up-subh">Historias</div>
+                  <div className="up-pieces stories">{targets.filter((t) => t.clientId === brandOpen && t.story).map(pieceCard)}</div>
+                </>
+              )}
             </div>
           )}
-          <DictTextarea
-            value={msg}
-            onChange={setMsg}
-            minHeight={110}
-            disabled={phase === 'repartiendo'}
-            placeholder="Por ejemplo: las 3 del chuletón van para BIG en la próxima publicación, el vídeo del horno es el reel de BIG del jueves, las de la terraza para Sultán…"
-          />
+        </>
+      )}
+
+      {tab === 'copys' && (
+        <div className="up-copys">
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>Pega los copys tal cual, uno o varios (separados por una línea en blanco). Cada uno va a su publicación; si Banano duda, te pregunta. Las historias no llevan copy.</p>
+          <DictTextarea value={copyText} onChange={setCopyText} minHeight={150} placeholder="Pega uno o varios copys…" />
+          <div className="up-chips">
+            <span className="muted">Para:</span>
+            {[{ id: 'auto', name: '✨ Que lo adivine Banano' }, ...brands].map((c) => (
+              <button key={c.id} className={`chip-btn${copyBrand === c.id ? ' on' : ''}`} onClick={() => setCopyBrand(c.id)}>{c.name}</button>
+            ))}
+          </div>
+          <div><button className="btn primary" disabled={!copyText.trim() || !!busy} onClick={sendCopies}>{busy === 'copys' ? <Loader2 className="spin" /> : <Check />}Enviar a sus publicaciones</button></div>
+          {placedCopies.map((c, i) => {
+            const t = c.to ? targets.find((x) => x.id === c.to) : undefined;
+            const options = targets.filter((x) => !x.story && (!c.ask || x.clientId === c.ask));
+            return (
+              <div key={i} className="up-res">
+                <div className="up-res-t">{c.text}</div>
+                {t ? (
+                  <div className="up-res-to"><Check className="ok-t" />{t.client} · {typeLabel(igTypeOf(t), filesOf(t.id).length)} del {fmtShort(t.date)} · «{t.title}» <button className="btn sm ghost" onClick={() => setPlacedCopies((l) => l.map((x, k) => (k === i ? { text: x.text, ask: t.clientId } : x)))}>Cambiar</button></div>
+                ) : (
+                  <div className="up-ask">
+                    <b>{c.ask ? `¿Para cuál de ${clientOf(c.ask)?.name}?` : '¿Para cuál?'}</b>
+                    <div className="up-chips">
+                      {options.slice(0, 12).map((x) => (
+                        <button key={x.id} className="chip-btn" onClick={() => putCopy(c.text, x.id) && setPlacedCopies((l) => l.map((y, k) => (k === i ? { text: y.text, to: x.id } : y)))}>
+                          {!c.ask && `${x.client} · `}{typeLabel(igTypeOf(x), filesOf(x.id).length)} · {fmtShort(x.date)}{x.next ? ' ★' : ''} · {x.title}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 
-      {(phase === 'tablero' || phase === 'programando' || phase === 'hecho') && (
-        <div className="up-board">
-          {notes && <div className="up-notes"><Sparkles />{notes}</div>}
-          {phase === 'tablero' && conn && !live && (
-            <div className="up-notes warn"><TriangleAlert />Metricool no está conectado: se guardarán en las fichas y podréis programar desde allí. Para programar desde aquí: Ajustes → Conexiones → Conectar Metricool.</div>
-          )}
-          {sel && <div className="up-hint">Toca la publicación donde va · <button className="link" onClick={() => setView(byId[sel] ?? null)}>Ver grande</button> · <button className="link" onClick={() => remove(sel)}>Quitar</button> · <button className="link" onClick={() => setSel(null)}>Cancelar</button></div>}
-          {!sel && phase === 'tablero' && <div className="up-hint muted">Arrastra para corregir (en el móvil, mantén pulsado). O toca una miniatura y luego su publicación.</div>}
-
-          <section className={`up-none${drag?.over === NONE ? ' over' : ''}${sel ? ' pick' : ''}`} style={{ top: headH }} data-drop={NONE} onClick={() => tapTarget(NONE)}>
-            <h4>Sin colocar <span className="muted">{board[NONE]?.length ?? 0}</span></h4>
-            <div className="up-slots">
-              {(board[NONE] ?? []).map((id) => thumb(id))}
-              {!board[NONE]?.length && <span className="muted" style={{ fontSize: 13 }}>Todo colocado</span>}
-            </div>
-          </section>
-
-          {!targets.length && <p className="muted">No hay publicaciones próximas sin programar. Crea las tareas de post o historia y vuelve.</p>}
-          {clientsShown.map((cid) => {
-            const mine = targets.filter((t) => t.clientId === cid);
-            const any = mine.some((t) => board[t.id]?.length);
-            if (!any && !showAll) return null;
-            const posts = mine.filter((t) => !t.story);
-            const stories = mine.filter((t) => t.story);
+      {tab === 'revisar' && (
+        <div className="up-rev">
+          {conn && !live && <div className="up-notes warn"><TriangleAlert />Metricool no está conectado: se guardarán en las fichas. Para programar desde aquí: Ajustes → Conexiones → Conectar Metricool.</div>}
+          {!used.length && <p className="muted">Todavía no hay ninguna publicación con fotos o vídeos.</p>}
+          {used.map((t) => {
+            const ck = check(t);
+            const w = whenOf[t.id];
+            const res = results[t.id];
+            const first = ck.files[0];
+            const c = cards[t.id];
             return (
-              <section key={cid} className="up-brand">
-                <h3>{mine[0].client}</h3>
-                {posts.length > 0 && <div className="up-grid">{posts.map(card)}</div>}
-                {stories.length > 0 && (
-                  <>
-                    <h5>Historias</h5>
-                    <div className="up-grid stories">{stories.map(card)}</div>
-                  </>
-                )}
-              </section>
+              <div key={t.id} className={`up-rv${res ? (res.ok ? ' done' : ' fail') : ''}`} onClick={() => setPiece(t.id)}>
+                <div className="up-mini">{first?.thumb ? <img src={first.thumb} alt="" /> : <Film />}</div>
+                <div className="up-rv-i">
+                  <b>{t.client} · {typeLabel(ck.ig, ck.files.length)}{ck.files.length > 1 ? ` de ${ck.files.length}` : ''}</b>
+                  <span>{fmtShort(w.date)} a las {w.time}{w.star ? ' ★' : ''} · {ck.nets.map((x) => (x === 'facebook' ? 'Facebook' : 'Instagram')).join(' + ')}</span>
+                  {!t.story && <span className="muted up-rv-copy">{c?.copy?.trim() ? c.copy.slice(0, 90) + (c.copy.length > 90 ? '…' : '') : 'Sin copy'}</span>}
+                  {ck.manual.length > 0 && <span className="up-manual"><Music2 />Con aviso al móvil: {ck.manual.join(', ')}</span>}
+                  {ck.info.map((x) => <span key={x} className="up-info">{x}</span>)}
+                </div>
+                <div className={`up-rv-s ${res ? (res.ok ? 'ok-t' : 'bad-t') : ck.block.length ? 'bad-t' : 'ok-t'}`}>
+                  {res ? res.msg : ck.block.length ? ck.block[0] : c?.metricool?.ok ? (
+                    <button className="btn sm" onClick={(e) => { e.stopPropagation(); if (confirm('Ya está en Metricool. Si la vuelves a programar habrá dos: borra antes la de Metricool. ¿Programar otra vez?')) void go([t.id], true); }}>Programar otra vez</button>
+                  ) : '✓ Lista'}
+                </div>
+              </div>
             );
           })}
-          {clientsShown.some((cid) => !targets.some((t) => t.clientId === cid && board[t.id]?.length)) && (
-            <button className="btn sm ghost" onClick={() => setShowAll((v) => !v)}>{showAll ? 'Ver solo las marcas con archivos' : 'Ver todas las marcas'}</button>
-          )}
+          {failed.length > 0 && <button className="btn" onClick={() => void go(failed)} disabled={!!busy}><RotateCcw />Reintentar las que fallaron ({failed.length})</button>}
         </div>
       )}
 
       {drag && byId[drag.id] && (
-        <div className="up-ghost" style={{ left: drag.x, top: drag.y }}>
-          {byId[drag.id].thumb ? <img src={byId[drag.id].thumb} alt="" /> : <span className="up-ph"><Film /></span>}
-        </div>
+        <div className="up-ghost" style={{ left: drag.x, top: drag.y }}>{byId[drag.id].thumb ? <img src={byId[drag.id].thumb} alt="" /> : <span className="up-ph"><Film /></span>}</div>
       )}
-
       {view && <Viewer it={view} onClose={() => setView(null)} onRemove={() => remove(view.id)} />}
+      {openT && (
+        <PieceSheet
+          key={openT.id}
+          t={openT}
+          files={filesOf(openT.id)}
+          siblings={targets.filter((x) => x.clientId === openT.clientId && x.story === openT.story)}
+          w={whenOf[openT.id]}
+          ig={igTypeOf(openT)}
+          check={check(openT)}
+          live={live}
+          onReorder={(id, dir) => reorder(openT.id, id, dir)}
+          onUnplace={(id) => move(id, NONE)}
+          onView={setView}
+          onClose={() => setPiece(null)}
+          onSchedule={() => void go([openT.id])}
+          busy={busy === 'programar'}
+          result={results[openT.id]}
+        />
+      )}
     </Modal>
   );
 }
 
+/* ---------- Ficha de una publicación (todo lo de Metricool) ---------- */
+function PieceSheet({ t, files, siblings, w, ig, check, live, onReorder, onUnplace, onView, onClose, onSchedule, busy, result }: {
+  t: Target; files: Item[]; siblings: Target[]; w: { date: string; time: string; star: boolean };
+  ig: IgType; check: { block: string[]; manual: string[]; info: string[] }; live: boolean;
+  onReorder: (id: string, dir: -1 | 1) => void; onUnplace: (id: string) => void; onView: (i: Item) => void;
+  onClose: () => void; onSchedule: () => void; busy: boolean; result?: Result;
+}) {
+  const { state, api, today } = useStore();
+  const client = state.clients.find((c) => c.id === t.clientId) as Client;
+  const card: PostCard = state.posts[t.id] ?? { id: t.id, state: 'Idea' };
+  const [d, setD] = useState<PostCard>(card);
+  const [busyAi, setBusyAi] = useState(false);
+  const [opts, setOpts] = useState<string[]>([]);
+  const story = t.story;
+  const nets = (d.networks?.filter((n) => n !== 'tiktok') ?? ['instagram', 'facebook']) as ('instagram' | 'facebook')[];
+  const igT: IgType = story ? 'STORY' : d.igType && d.igType !== 'STORY' ? d.igType : ig;
+  const fbT = d.fbType ?? (igT === 'TRIAL' ? 'REEL' : igT);
+  const set = (p: Partial<PostCard>) => setD((x) => ({ ...x, ...p }));
+  const dirty = JSON.stringify(d) !== JSON.stringify(card);
+  const save = () => {
+    if (!dirty) return;
+    if (card.metricool?.ok) toast('Guardado. Ojo: ya estaba en Metricool y allí no cambia solo; cámbialo también en Metricool.');
+    api.upsertPost(d);
+  };
+  const shut = () => {
+    save();
+    onClose();
+  };
+  const shutRef = useRef(shut);
+  shutRef.current = shut;
+  useEffect(() => {
+    // Escape cierra solo la ficha, no todo el cajón
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      shutRef.current();
+    };
+    window.addEventListener('keydown', k, true);
+    return () => window.removeEventListener('keydown', k, true);
+  }, []);
+  const toggleNet = (n: 'instagram' | 'facebook') => set({ networks: nets.includes(n) ? nets.filter((x) => x !== n) : [...nets, n] });
+  const propose = async () => {
+    setBusyAi(true);
+    try {
+      const r = await writeCopies(state, today, client.id, [{ id: t.id, kind: typeLabel(igT, files.length), date: fmtShort(t.date), title: t.title, idea: t.idea, thumbs: files.map((f) => f.thumb?.split(',')[1]).filter(Boolean) as string[] }], 3);
+      setOpts(r[0]?.options ?? []);
+      if (r[0]?.hashtags?.length && !d.hashtagsText?.trim()) set({ hashtagsText: r[0].hashtags.join(' ') });
+      if (!r[0]) toast('Banano no ha podido escribir ahora. Prueba otra vez.');
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusyAi(false);
+    }
+  };
+  const dates = [...new Set([...siblings.filter((s) => s.date >= today && s.task.prep !== 'programada').map((s) => s.date), t.date])].sort().slice(0, 5);
+  const curDate = d.scheduledAt?.slice(0, 10) ?? w.date;
+  const curTime = d.scheduledAt?.slice(11, 16) ?? w.time;
+  const setWhen = (date: string, time: string) => set({ scheduledAt: `${date}T${time}` });
+  const copyLen = (d.copy ?? '').length + (d.hashtagsText ? d.hashtagsText.length + 2 : 0);
+  const tags = ((d.copy ?? '') + ' ' + (d.hashtagsText ?? '')).match(/#[\p{L}\d_]+/gu)?.length ?? 0;
+  const reel = igT === 'REEL' || igT === 'TRIAL';
+  const willManual = !!d.music || !!d.location?.trim() || !!d.userTags?.trim() || !!d.aiLabel || !!d.paid;
+  const handle = client.igUsername ?? client.name.toLowerCase().replace(/\s+/g, '');
+
+  return (
+    <div className="ps2-scrim" onMouseDown={(e) => e.target === e.currentTarget && shut()}>
+      <div className="ps2" role="dialog" aria-modal="true">
+        <div className="ps2-h">
+          <div>
+            <div className="ps2-k"><span className={`dot-sw sw-${client.swatch}`} />{client.name} · {typeLabel(igT, files.length)} · {fmtShort(t.date)}{t.next ? ' ★' : ''}</div>
+            <h2>{t.title}</h2>
+          </div>
+          <button className="icon-btn ghost" onClick={shut} aria-label="Cerrar"><X /></button>
+        </div>
+        <div className="ps2-b">
+          <div className="ps2-col">
+            <div className="ps2-card">
+              <h4>Dónde se publica</h4>
+              <div className="ps2-net">
+                <span className="ps2-ic fb">f</span><b>Facebook</b>
+                <button className={`ps2-tog${nets.includes('facebook') ? ' on' : ''}`} onClick={() => toggleNet('facebook')} aria-label="Facebook" />
+                {!story && nets.includes('facebook') && <div className="seg ps2-seg">{(['POST', 'REEL', 'STORY'] as const).map((x) => <button key={x} type="button" aria-pressed={fbT === x} onClick={() => set({ fbType: x })}>{x === 'POST' ? 'Post' : x === 'REEL' ? 'Reel' : 'Historia'}</button>)}</div>}
+              </div>
+              <div className="ps2-net">
+                <span className="ps2-ic ig">◎</span><b>Instagram</b>
+                <button className={`ps2-tog${nets.includes('instagram') ? ' on' : ''}`} onClick={() => toggleNet('instagram')} aria-label="Instagram" />
+                {!story && nets.includes('instagram') && <div className="seg ps2-seg">{(['POST', 'REEL', 'TRIAL'] as const).map((x) => <button key={x} type="button" aria-pressed={igT === x} onClick={() => set({ igType: x })}>{x === 'POST' ? (files.length > 1 ? 'Carrusel' : 'Post') : x === 'REEL' ? 'Reel' : 'Reel de prueba'}</button>)}</div>}
+              </div>
+              {igT === 'TRIAL' && <p className="ps2-note">Reel de prueba: lo ven primero quienes no os siguen. Instagram pide más de 1.000 seguidores y no deja colaboradores. Si no lo permite, Sunshine avisará y lo podéis pasar a Reel.</p>}
+            </div>
+
+            <div className="ps2-card">
+              <h4>Fotos y vídeos <small>la primera es la portada</small></h4>
+              <div className="ps2-media">
+                {files.map((f, i) => (
+                  <div key={f.id} className="ps2-m">
+                    <button className="ps2-mimg" onClick={() => onView(f)}>{f.thumb ? <img src={f.thumb} alt="" /> : <Film />}<span className="up-n">{i + 1}</span>{f.video && <span className="up-vid"><Play />{fmtSecs(f.secs)}</span>}</button>
+                    <div className="ps2-mbtn">
+                      <button disabled={i === 0} onClick={() => onReorder(f.id, -1)} aria-label="Antes"><ChevronLeft /></button>
+                      <button onClick={() => onUnplace(f.id)} aria-label="Devolver a «Sin colocar»" title="Devolver a «Sin colocar»"><X /></button>
+                      <button disabled={i === files.length - 1} onClick={() => onReorder(f.id, 1)} aria-label="Después"><ChevronRight /></button>
+                    </div>
+                  </div>
+                ))}
+                {!files.length && <p className="muted" style={{ margin: 0, fontSize: 13 }}>Arrastra aquí fotos o vídeos desde el cajón.</p>}
+              </div>
+              {!story && files.length > 0 && (
+                <details className="ps2-more"><summary>Texto alternativo de cada foto (opcional)</summary>
+                  {files.map((f, i) => <input key={f.id} className="input" placeholder={`Foto ${i + 1}: qué se ve…`} value={d.altText?.[i] ?? ''} onChange={(e) => { const a = [...(d.altText ?? [])]; a[i] = e.target.value; set({ altText: a }); }} />)}
+                </details>
+              )}
+            </div>
+
+            {!story && (
+              <div className="ps2-card">
+                <h4>Copy <small>{copyLen} / 2.200 · {tags} / 30 #</small></h4>
+                <DictTextarea value={d.copy ?? ''} onChange={(v) => set({ copy: v, copyBy: undefined })} minHeight={140} placeholder="Escribe o pega el copy…" />
+                {d.copyBy === 'banano' && d.copy && <p className="ps2-note ai">✨ Lo ha escrito Banano mirando las fotos. Revísalo; al cambiarlo pasa a ser vuestro.</p>}
+                <div className="up-chips">
+                  <button className="chip-btn" onClick={propose} disabled={busyAi || !cloudEnabled}>{busyAi ? <Loader2 className="spin" /> : <Sparkles />}Banano: 3 propuestas</button>
+                  {(client.hashtags ?? []).length > 0 && <button className="chip-btn" onClick={() => set({ hashtagsText: [...new Set([...(d.hashtagsText ?? '').split(/\s+/).filter(Boolean), ...(client.hashtags ?? [])])].join(' ') })}># Hashtags guardados</button>}
+                  {(client.analysis?.hashtags ?? []).length > 0 && <button className="chip-btn" onClick={() => set({ hashtagsText: [...new Set([...(d.hashtagsText ?? '').split(/\s+/).filter(Boolean), ...(client.analysis?.hashtags ?? []).slice(0, 12)])].join(' ') })}># SEO local</button>}
+                  {(client.ctas ?? []).slice(0, 3).map((c) => <button key={c} className="chip-btn" onClick={() => set({ copy: `${(d.copy ?? '').trim()}\n\n${c}`.trim() })}>+ {c}</button>)}
+                </div>
+                {opts.length > 0 && (
+                  <div className="ps2-opts">
+                    {opts.map((o, i) => <button key={i} className="ps2-opt" onClick={() => { set({ copy: o, copyBy: 'banano' }); setOpts([]); }}>{o}</button>)}
+                  </div>
+                )}
+                <label className="ps2-lab">Hashtags</label>
+                <input className="input" value={d.hashtagsText ?? ''} onChange={(e) => set({ hashtagsText: e.target.value })} placeholder="#onda #castellon…" />
+                <label className="ps2-lab">Primer comentario</label>
+                <input className="input" value={d.firstComment ?? ''} onChange={(e) => set({ firstComment: e.target.value })} placeholder="Por ejemplo, para dejar aquí los hashtags" />
+                <label className="ps2-lab">Colaboradores {igT === 'TRIAL' ? '(no en reels de prueba)' : '(hasta 5)'}</label>
+                <input className="input" value={d.collaborators ?? ''} disabled={igT === 'TRIAL'} onChange={(e) => set({ collaborators: e.target.value })} placeholder="@cuenta @otracuenta" />
+              </div>
+            )}
+
+            <div className="ps2-card">
+              <h4>Se terminan con el aviso al móvil <small>Instagram no deja enviarlos desde fuera</small></h4>
+              <div className="ps2-opt-row"><Music2 /><span>Lleva canción<small>Recordatorio: a la hora os avisa la app de Metricool, abrís Instagram con todo preparado y la añadís.</small></span><button className={`ps2-tog${d.music ? ' on' : ''}`} onClick={() => set({ music: !d.music })} aria-label="Lleva canción" /></div>
+              {!story && (
+                <>
+                  <input className="input" value={d.location ?? ''} onChange={(e) => set({ location: e.target.value })} placeholder="Ubicación (opcional)…" />
+                  <input className="input" value={d.userTags ?? ''} onChange={(e) => set({ userTags: e.target.value })} placeholder="Etiquetar personas en las fotos: @cuenta… (opcional)" />
+                  <div className="ps2-opt-row"><span>Contenido generado por IA</span><button className={`ps2-tog${d.aiLabel ? ' on' : ''}`} onClick={() => set({ aiLabel: !d.aiLabel })} aria-label="Contenido generado por IA" /></div>
+                  <div className="ps2-opt-row"><span>Colaboración pagada<small>Si una marca os paga por esta publicación</small></span><button className={`ps2-tog${d.paid ? ' on' : ''}`} onClick={() => set({ paid: !d.paid })} aria-label="Colaboración pagada" /></div>
+                </>
+              )}
+              {willManual ? <p className="ps2-note">Irá <b>con aviso al móvil</b>: necesitáis la app de Metricool con las notificaciones activadas. Lo demás queda puesto.</p> : <p className="ps2-note okn">Nada de esto: se publica sola.</p>}
+            </div>
+          </div>
+
+          <div className="ps2-col">
+            <div className="ps2-card">
+              <h4>Cuándo</h4>
+              <span className="ps2-lab">Día · ★ = el siguiente de {client.name}</span>
+              <div className="up-chips">
+                {dates.map((x) => <button key={x} className={`chip-btn${curDate === x ? ' on' : ''}`} onClick={() => setWhen(x, curTime)}>{fmtShort(x)}{x === t.date ? ' ★' : ''}</button>)}
+                <input className="input ps2-date" type="date" min={today} value={curDate} onChange={(e) => e.target.value && setWhen(e.target.value, curTime)} />
+              </div>
+              <span className="ps2-lab">Hora{story ? ' · la de siempre de las historias' : w.star ? ' · ★ = la mejor según Metricool' : ''}</span>
+              <div className="up-chips">
+                <button className={`chip-btn${!d.scheduledAt ? ' on' : ''}`} onClick={() => set({ scheduledAt: undefined })}>{w.time}{w.star || story ? ' ★' : ''}</button>
+                <input className="input ps2-date" type="time" value={curTime} onChange={(e) => e.target.value && setWhen(curDate, e.target.value)} />
+              </div>
+            </div>
+            <div className="ps2-card">
+              <h4>Opciones</h4>
+              <div className="ps2-opt-row"><span>Publicar sola<small>Si lo apagáis, os avisa el móvil y la publicáis vosotros</small></span><button className={`ps2-tog${d.autoPublish !== false && !willManual ? ' on' : ''}`} disabled={willManual} onClick={() => set({ autoPublish: d.autoPublish === false })} aria-label="Publicar sola" /></div>
+              {reel && <div className="ps2-opt-row"><span>Mostrar el reel también en el feed</span><button className={`ps2-tog${d.showReelOnFeed !== false ? ' on' : ''}`} onClick={() => set({ showReelOnFeed: d.showReelOnFeed === false })} aria-label="Reel en el feed" /></div>}
+              <input className="input" value={d.internalNote ?? ''} onChange={(e) => set({ internalNote: e.target.value })} placeholder="Nota interna (solo para vosotros)…" />
+            </div>
+            <div className="ps2-card">
+              <h4>Así se verá</h4>
+              <div className="ps2-ig">
+                <div className="ps2-ig-h"><span className={`dot-sw sw-${client.swatch}`} />{handle}</div>
+                <div className={`ps2-ig-img${story ? ' story' : ''}`}>{files[0]?.thumb ? <img src={files[0].thumb} alt="" /> : <Film />}{files.length > 1 && <span className="ps2-ig-dots">{files.map((_, i) => <i key={i} className={i ? '' : 'on'} />)}</span>}</div>
+                {d.music && <div className="ps2-ig-m">♪ Canción (se añade con el aviso)</div>}
+                {!story && <div className="ps2-ig-t"><b>{handle}</b> {d.copy || <span className="muted">Sin copy todavía</span>}{d.hashtagsText ? `\n\n${d.hashtagsText}` : ''}</div>}
+              </div>
+            </div>
+            {(check.block.length > 0 || check.info.some((x) => !(d.copy?.trim() && /copy/i.test(x))) || result) && (
+              <div className="ps2-card">
+                {check.block.map((x) => <p key={x} className="ps2-note bad"><TriangleAlert />{x}</p>)}
+                {check.info.filter((x) => !(d.copy?.trim() && /copy/i.test(x))).map((x) => <p key={x} className="ps2-note">{x}</p>)}
+                {result && <p className={`ps2-note ${result.ok ? 'okn' : 'bad'}`}>{result.ok ? <Check /> : <TriangleAlert />}{result.msg}</p>}
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="ps2-f">
+          <button className="btn ghost" onClick={shut}>Cerrar</button>
+          <button className="btn" disabled={!dirty} onClick={save}>Guardar</button>
+          <button className="btn primary" disabled={busy || check.block.length > 0 || !!card.metricool?.ok} onClick={() => { save(); setTimeout(onSchedule, 60); }}>
+            {busy ? <Loader2 className="spin" /> : <CalendarCheck />}{card.metricool?.ok ? 'Ya en Metricool' : live ? 'Programar esta' : 'Guardar en la ficha'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Viewer({ it, onClose, onRemove }: { it: Item; onClose: () => void; onRemove: () => void }) {
-  const [url] = useState(() => URL.createObjectURL(it.file));
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  const [local] = useState(() => (it.file ? URL.createObjectURL(it.file) : undefined));
+  const remote = useMedia(local ? undefined : it.ref);
+  useEffect(() => () => {
+    if (local) URL.revokeObjectURL(local);
+  }, [local]);
+  const url = local ?? remote;
   return (
     <div className="up-view" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()}>
-        {it.video ? <video src={url} controls autoPlay muted playsInline /> : <img src={url} alt="" />}
+        {it.video && url ? <video src={url} controls autoPlay muted playsInline /> : <img src={url ?? it.thumb} alt="" />}
         <div className="up-view-b">
           <button className="btn sm ghost" onClick={() => { onRemove(); onClose(); }}><Trash2 />Quitar</button>
           <button className="btn sm" onClick={onClose}><X />Cerrar</button>

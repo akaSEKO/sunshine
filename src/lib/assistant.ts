@@ -1,5 +1,5 @@
 // Comunicación con el ayudante (Claude) a través del servidor de Sunshine.
-import type { AppState, ContentPlan, ShootScript, StoryBlock, StoryDesign, Task } from '../domain/types';
+import type { AppState, Client, ContentPlan, ShootScript, StoryBlock, StoryDesign, Task } from '../domain/types';
 import type { AssistantContext } from '../domain/assistant';
 import { capitalize, weekdayName, weekday, type ISODate } from '../domain/dates';
 import { forUser, isPiece, kindLabel, pieceState } from '../domain/selectors';
@@ -31,7 +31,7 @@ export function buildContext(state: AppState, today: ISODate, screen?: string): 
     screen,
     clients: state.clients.filter((c) => !c.archived).map((c) => ({
       id: c.id, name: c.name, kind: c.kind, owner: c.owner, igUsername: c.igUsername,
-      hashtags: c.hashtags, ctas: c.ctas, knowledge: [...(c.knowledge ?? []), ...(c.identity ? [`Identidad: ${c.identity}`] : []), ...(c.instructions ? [`Indicaciones: ${c.instructions}`] : []), ...(c.autoKnowledge ?? []).slice(-15).map((k) => k.text)].slice(0, 40),
+      hashtags: c.hashtags, ctas: c.ctas, knowledge: [...(c.knowledge ?? []), ...(c.identity ? [`Identidad: ${c.identity}`] : []), ...(c.instructions ? [`Indicaciones: ${c.instructions}`] : []), ...(c.analysis ? [`Cómo escribir para ${c.name}: ${c.analysis.voice.slice(0, 300)} · SEO local: ${c.analysis.seo.slice(0, 5).join('; ')}`] : []), ...(c.autoKnowledge ?? []).slice(-15).map((k) => k.text)].slice(0, 40),
       lastCopies: c.lastCopies?.slice(0, 6).map((x) => x.text.slice(0, 400)),
       pillars: c.pillars?.filter((p) => p.name.trim()).map((p) => `${p.name}${p.desc ? ` (${p.desc})` : ''}${p.perMonth ? ` · ${p.perMonth} al mes` : ''}`),
       performance: c.performance ? [c.performance.summary, c.performance.works.length ? `funciona: ${c.performance.works.join('; ')}` : '', c.performance.avoid.length ? `funciona peor: ${c.performance.avoid.join('; ')}` : ''].filter(Boolean).join(' · ').slice(0, 900) : undefined,
@@ -97,7 +97,7 @@ export async function quickPlan(state: AppState, today: ISODate, opts: { clientI
 /** Pide 3 copys directamente (sin conversación). */
 export async function quickCopies(state: AppState, today: ISODate, clientId: string | undefined, brief: string, type: string) {
   const c = state.clients.find((x) => x.id === clientId);
-  const ask = `Escribe 3 copys para ${type === 'STORY' ? 'una story' : type === 'REEL' ? 'un reel' : 'un post'} de Instagram${c ? ` de ${c.name} (id ${c.id})` : ''}. ${brief ? `Tema / idea: ${brief}` : 'Elige tú un tema adecuado a la marca y al día.'}`;
+  const ask = `Escribe 3 copys para ${type === 'STORY' ? 'una story' : type === 'REEL' ? 'un reel' : 'un post'} de Instagram${c ? ` de ${c.name} (id ${c.id})` : ''}. ${brief ? `Tema / idea: ${brief}` : 'Elige tú un tema adecuado a la marca y al día.'}${c ? `\n\n${brandDossier(c)}` : ''}`;
   const r = await callAssistant([{ role: 'user', content: ask }], buildContext(state, today), 'propose_copies');
   const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
   return (tu?.input?.options ?? []) as { text: string; cta?: string }[];
@@ -225,6 +225,61 @@ export async function assignUploads(state: AppState, today: ISODate, message: st
   return { assignments: (x.assignments ?? []).filter((a) => a && targets.some((t) => t.id === a.target)), unassigned: x.unassigned ?? [], notes: x.notes };
 }
 
+/* ---------- Copys de «Subir publicaciones» ---------- */
+export interface CopyPost { id: string; kind: string; date: string; title: string; idea?: string; thumbs: string[] }
+export const analysisText = (a: NonNullable<Client['analysis']>) =>
+  `Quiénes son: ${a.summary}\nPersonalidad: ${a.personality}\nA quién hablan: ${a.audience}\nCómo escribir: ${a.voice}\nSus palabras: ${a.words.join(', ')}\nNunca: ${a.avoid.join('; ')}\nDatos: ${a.facts.join('; ')}\nBúsquedas locales (SEO): ${a.seo.join('; ')}\nHashtags de SEO local: ${a.hashtags.join(' ')}`;
+const brandDossier = (c: Client) =>
+  [
+    c.analysis ? `Análisis de ${c.name} (la base de cómo escribir):\n${analysisText(c.analysis)}` : '',
+    c.brief ? `Ficha completa de ${c.name}:\n${c.brief.slice(0, 12000)}` : '',
+    (c.lastCopies ?? []).length ? `Copys reales de ${c.name} (imita su tono, longitud y emojis; no los repitas):\n${(c.lastCopies ?? []).slice(0, 15).map((x) => `«${x.text.slice(0, 600)}»`).join('\n')}` : '',
+    c.hashtags?.length ? `Hashtags guardados: ${c.hashtags.join(' ')}` : '',
+    c.ctas?.length ? `CTAs: ${c.ctas.join(' · ')}` : '',
+  ].filter(Boolean).join('\n\n');
+
+/** Banano escribe el copy de cada publicación mirando sus fotos. n = copys por publicación. */
+export async function writeCopies(state: AppState, today: ISODate, clientId: string, posts: CopyPost[], n = 1, hint?: string) {
+  const c = state.clients.find((x) => x.id === clientId);
+  if (!c) return [];
+  const content: Block[] = [{ type: 'text', text: `Marca: ${c.name} (id ${c.id}). Hoy es ${today}.\n\n${brandDossier(c)}` }];
+  for (const p of posts) {
+    content.push({ type: 'text', text: `Publicación ${p.id} · ${p.kind} del ${p.date} · «${p.title}»${p.idea ? ` · idea: ${p.idea.slice(0, 300)}` : ''} · ${p.thumbs.length} foto(s)/vídeo(s):` });
+    for (const t of p.thumbs.slice(0, 4)) content.push(img(t));
+  }
+  content.push({ type: 'text', text: `Escribe ${n === 1 ? 'el copy' : `${n} copys distintos`} de cada publicación, como lo escribiríamos nosotros para esta marca, hablando de lo que se ve.${hint ? ` Nos gustaría: ${hint}.` : ''}` });
+  const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'write_copies');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  const x = (tu?.input ?? {}) as { posts?: { id: string; options?: string[]; hashtags?: string[]; seen?: string }[] };
+  return (x.posts ?? []).filter((p) => posts.some((q) => q.id === p.id) && p.options?.length);
+}
+
+export interface CopyTarget { id: string; brand: string; brandName: string; kind: string; date: string; title: string; idea?: string; seen?: string }
+/** Banano decide a qué publicación va cada copy pegado. */
+export async function matchCopies(state: AppState, today: ISODate, copies: string[], targets: CopyTarget[], brand?: string) {
+  const content: Block[] = [{
+    type: 'text',
+    text: `Hoy es ${today}. Publicaciones próximas${brand ? ` de la marca ${brand}` : ''}:\n${targets.map((t) => `- id ${t.id} · ${t.brandName} (${t.brand}) · ${t.kind} del ${t.date} · «${t.title}»${t.idea ? ` · ${t.idea.slice(0, 160)}` : ''}${t.seen ? ` · en las fotos: ${t.seen}` : ''}`).join('\n')}\n\nCopys pegados:\n${copies.map((c, i) => `${i + 1}. ${c.slice(0, 900)}`).join('\n\n')}\n\nDi a qué publicación va cada copy. Si dudas entre varias, deja target vacío pero di la marca.`,
+  }];
+  const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'match_copies');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  const x = (tu?.input ?? {}) as { matches?: { copy: number; target?: string; brand?: string }[] };
+  return (x.matches ?? []).map((m) => ({ i: m.copy - 1, target: targets.some((t) => t.id === m.target) ? m.target : undefined, brand: m.brand }));
+}
+
+/** Banano analiza a fondo la marca (ficha completa + copys) y lo deja guardado. */
+export async function analyzeBrand(state: AppState, today: ISODate, c: Client): Promise<NonNullable<Client['analysis']>> {
+  const content: Block[] = [{
+    type: 'text',
+    text: `Analiza a fondo la marca ${c.name} (id ${c.id}).\n\nFicha completa (lo escribimos nosotros):\n${(c.brief ?? '').slice(0, 20000) || '(vacía)'}\n\nLo más importante:\n${(c.knowledge ?? []).join('\n') || '(nada)'}\n\nCopys reales:\n${(c.lastCopies ?? []).slice(0, 25).map((x) => `«${x.text.slice(0, 700)}»`).join('\n') || '(ninguno)'}\n${c.pillars?.length ? `\nPilares: ${c.pillars.map((p) => p.name).join(', ')}` : ''}${c.performance ? `\nLo que ha funcionado: ${c.performance.summary}` : ''}\n\nQueremos entenderla tan bien que los copys parezcan escritos por alguien de dentro: cercanos, pensados para SEO local (Onda y la provincia de Castellón) y sin que suenen a IA.`,
+  }];
+  const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'analyze_brand');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  const x = (tu?.input ?? {}) as Partial<NonNullable<Client['analysis']>>;
+  if (!x.summary || !x.voice) throw new Error('Banano no ha podido analizar la marca. Prueba otra vez.');
+  return { at: new Date().toISOString(), summary: x.summary, personality: x.personality ?? '', audience: x.audience ?? '', voice: x.voice, words: x.words ?? [], avoid: x.avoid ?? [], facts: x.facts ?? [], seo: x.seo ?? [], hashtags: x.hashtags ?? [], gaps: x.gaps };
+}
+
 /* ---------- Creador de historias ---------- */
 const img = (data: string): Block => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
 
@@ -290,7 +345,7 @@ export async function planCopies(state: AppState, today: ISODate, plan: ContentP
 Publicaciones:
 ${items}
 
-Un copy por publicación (las ${plan.items.length}), con el tono de la marca y variado entre sí: que no empiecen igual ni repitan estructura. Sin hashtags dentro del copy (van aparte).`;
+Un copy por publicación (las ${plan.items.length}), con el tono de la marca y variado entre sí: que no empiecen igual ni repitan estructura. Sin hashtags dentro del copy (van aparte).${c ? `\n\n${brandDossier(c)}` : ''}`;
   const r = await callAssistant([{ role: 'user', content: ask }], buildContext(state, today), 'plan_copies');
   const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
   return ((tu?.input?.copies ?? []) as PlanCopy[]).filter((x) => x && typeof x.copy === 'string' && Number.isFinite(x.i));

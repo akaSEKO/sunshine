@@ -5,6 +5,20 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.4',
+    date: '2026-12-10',
+    title: 'Subir publicaciones, nueva versión',
+    items: [
+      { e: '🗂️', t: 'Marcas en cuadrados', d: 'Soltad una foto encima de una marca y va a su siguiente publicación (★); entrad en la marca para ver sus publicaciones e historias como el feed.' },
+      { e: '📝', t: 'Ficha de cada publicación', d: 'Facebook e Instagram, post, carrusel, reel o reel de prueba, orden de las fotos, copy, hashtags, primer comentario, colaboradores, día ★ y hora ★ elegibles y vista previa.' },
+      { e: '✨', t: 'Banano escribe los copys mirando las fotos', d: 'Al repartir, cada publicación sale con su copy pensado para SEO local y con la voz de la marca. También 3 propuestas cuando queráis.' },
+      { e: '📋', t: 'Pestaña «Copys»', d: 'Pegad varios copys de golpe y cada uno va a su publicación; si Banano duda, os pregunta para cuál.' },
+      { e: '🎵', t: 'Canción sí o no', d: 'Lo que Instagram no deja programar (música en carruseles, ubicación…) se programa con aviso al móvil de Metricool, y así queda claro en cada publicación.' },
+      { e: '🧠', t: 'Ficha completa y análisis de la marca', d: 'En Ajustes → Memoria de Banano: escribid todo lo de cada marca y Banano saca su personalidad, cómo hablarle, búsquedas locales y hashtags de Castellón.' },
+      { e: '🛟', t: 'Sin sustos', d: 'No se duplica nada en Metricool, lo que dejáis a medias se guarda, las que fallan se reintentan y dos publicaciones de la misma marca no salen a la misma hora.' },
+    ],
+  },
+  {
     v: '1.3',
     date: '2026-12-10',
     title: 'Metricool conectado y subir publicaciones',

@@ -266,6 +266,8 @@ Cómo trabajas:
 - "Yo", "mi", "me" se refieren a ${name}. Si no dicen para quién es una tarea, es para ${name}.
 - Fechas relativas ("mañana", "el jueves") se calculan desde hoy.
 - Copys: siempre 3 propuestas con propose_copies, con el tono de la marca (fíjate en sus copys guardados: estilo, longitud, emojis), usando lo que sabes de ella, y sin repetir esos copys. Después ofrece hashtags con propose_hashtags (1ª con los guardados de la marca + 2 variaciones).
+- Cómo escribimos los copys (siempre, en cualquier herramienta): pensados para SEO pero sin que se note. Que digan con naturalidad qué es, qué se come o se hace y dónde (pueblo y provincia: Onda, Castellón, Vila-real, la Plana…), con las palabras que la gente busca, metidas como las diría una persona. Cercanos, con la voz de cada marca (su ficha y su análisis mandan). Que no parezcan de una IA: nada de «¡Descubre…!», «sumérgete», «experiencia única/inolvidable», «déjate llevar», «no te lo pierdas», listas de adjetivos, guiones largos (—), frases de folleto ni emojis en cada línea. Datos concretos de la marca (platos, nombres, precios si los hay) mejor que frases bonitas.
+- Hashtags: SEO local. Mezcla los de la marca con los de su pueblo y la provincia de Castellón (#onda #ondacastellon #castellon #castello #provinciadecastellon #laplana… los que encajen con el pueblo real de la marca) y 2-4 del tema (#pizzanapoletana, #brunchcastellon…). Nada de hashtags genéricos gigantes (#food #love #instagood).
 - Si te enseñan algo de una marca ("las masas de BIG se hacen así…"), guárdalo con remember_fact.
 - Programar en Metricool: abre el programador con open_publisher.
 - Si dicen que hoy/mañana/el jueves tienen grabación o rodaje de una marca, usa shoot_day (no create_task): les enseña qué tareas se mueven para dejar el día libre.
@@ -384,6 +386,72 @@ export const CREATOR_TOOLS = [
         },
       },
       required: ['days', 'ready', 'noFilm'],
+    },
+  },
+  {
+    name: 'analyze_brand',
+    description: 'Analiza a fondo una marca (local, negocio) a partir de su ficha completa y sus copys: quiénes son, cómo son, a quién le hablan y cómo escribir para ella. Es la base de todos sus copys.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        summary: str('quiénes son, en 2-3 frases'),
+        personality: str('análisis psicológico de la marca y de quienes la llevan: carácter, valores, actitud con el cliente, cómo se ven a sí mismos, qué les enorgullece, qué les molestaría (4-7 frases)'),
+        audience: str('a quién le hablan: tipos de cliente, qué buscan, por qué vuelven (2-4 frases)'),
+        voice: str('cómo escribir sus copys: tono, longitud, trato (tú/vosotros), humor, emojis, estructura típica (3-5 frases)'),
+        words: { type: 'array', items: { type: 'string' }, description: 'palabras y expresiones suyas que conviene usar (8-15)' },
+        avoid: { type: 'array', items: { type: 'string' }, description: 'lo que nunca hay que decir o hacer (4-8)' },
+        facts: { type: 'array', items: { type: 'string' }, description: 'datos clave para los copys: dónde está, platos o servicios estrella, precios, horarios, valoraciones… (5-15)' },
+        seo: { type: 'array', items: { type: 'string' }, description: 'búsquedas locales por las que deberían salir (p. ej. «pizzería napolitana en Onda») (5-10)' },
+        hashtags: { type: 'array', items: str('hashtag con #'), description: 'hashtags de SEO local: marca, pueblo, provincia de Castellón y tema (12-20)' },
+        gaps: str('qué información falta en la ficha y nos convendría añadir (1-2 frases)'),
+      },
+      required: ['summary', 'personality', 'audience', 'voice', 'words', 'avoid', 'facts', 'seo', 'hashtags'],
+    },
+  },
+  {
+    name: 'write_copies',
+    description: 'Escribe el copy de publicaciones de Instagram de una marca mirando sus fotos (miniaturas) y todo lo que se sabe de la marca: su ficha, cómo hablan, sus copys guardados, pilares y lo que ha funcionado.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        posts: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: str('id exacto de la publicación'),
+              options: { type: 'array', items: str('un copy completo, listo para publicar, cercano y con la voz de la marca, pensado para SEO local sin que se note, que no suene a IA; sin hashtags (van aparte)'), description: 'los copys pedidos para esta publicación' },
+              hashtags: { type: 'array', items: str('hashtag con #'), description: '8-15 hashtags de SEO local: los de la marca, su pueblo, la provincia de Castellón y el tema' },
+              seen: str('qué se ve en las fotos, en pocas palabras'),
+            },
+            required: ['id', 'options'],
+          },
+        },
+      },
+      required: ['posts'],
+    },
+  },
+  {
+    name: 'match_copies',
+    description: 'Decide a qué publicación va cada copy pegado por la agencia (entre las próximas publicaciones sin copy). Si hay más de una que encaje y no está claro, no elige y pregunta.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        matches: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              copy: { type: 'integer', description: 'número del copy' },
+              target: str('id exacto de la publicación, o vacío si dudas'),
+              brand: str('id de la marca a la que seguro pertenece (aunque dudes de la publicación)'),
+              why: str('por qué, muy corto'),
+            },
+            required: ['copy'],
+          },
+        },
+      },
+      required: ['matches'],
     },
   },
   {

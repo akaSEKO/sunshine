@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Brain, ChevronDown, ExternalLink, ImagePlus, Loader2, Plus, X } from 'lucide-react';
 import { learnNow } from '../lib/brandMemory';
-import { learnPerformance } from '../lib/assistant';
+import { analyzeBrand, learnPerformance } from '../lib/assistant';
 import { readPdfText } from '../lib/pdfPoems';
 import { thumbB64 } from '../lib/storyRender';
 import { planImgRefs, planMain, planPalette } from '../domain/plans';
@@ -292,6 +292,72 @@ export function ClientTemplates() {
   );
 }
 
+/** Ficha completa: texto todo lo largo que haga falta; Banano solo lo lee cuando trabaja en esta marca. */
+function BrandBrief({ c }: { c: Client }) {
+  const { api, state, today } = useStore();
+  const [v, setV] = useState(c.brief ?? '');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setV(c.brief ?? ''), [c.brief]);
+  const analyze = async (client: Client) => {
+    if (!cloudEnabled) return;
+    setBusy(true);
+    try {
+      const analysis = await analyzeBrand(state, today, client);
+      api.updateClient(c.id, { analysis });
+      toast(`Banano ya ha analizado ${c.name}.`);
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = () => {
+    const brief = v.trim() || undefined;
+    if ((brief ?? '') === (c.brief ?? '').trim()) return;
+    api.updateClient(c.id, { brief });
+    // Si la ficha cambia de verdad, Banano la vuelve a analizar solo
+    if (brief && Math.abs(brief.length - (c.brief ?? '').length) > 80) void analyze({ ...c, brief });
+  };
+  const a = c.analysis;
+  return (
+    <>
+      <Field label="Ficha completa de la marca (todo lo largo que queráis)">
+        <textarea
+          className="textarea"
+          style={{ minHeight: 160 }}
+          value={v}
+          onChange={(e) => setV(e.target.value)}
+          onBlur={save}
+          placeholder={`Dónde está ${c.name}, quién lo lleva y cómo se llaman, cómo son y cómo hablan, la carta y los precios, las valoraciones (TripAdvisor, Google…), la historia del local, lo que nunca hay que decir…`}
+        />
+        <span className="muted" style={{ fontSize: 12 }}>Se guarda sola al salir del cuadro y Banano la analiza. La lee cuando escribe copys o planes de {c.name}; no hace falta pulsar «Aprender ahora».</span>
+      </Field>
+      <div className="perf">
+        <div className="perf-h">
+          <div className="label">Análisis de Banano</div>
+          <button type="button" className="btn sm" disabled={busy || !cloudEnabled || (!c.brief && !(c.lastCopies ?? []).length)} onClick={() => void analyze(c)}>{busy ? <Loader2 className="spin" /> : <Brain />}{a ? 'Volver a analizar' : 'Analizar la marca'}</button>
+        </div>
+        {a ? (
+          <div className="perf-b">
+            <p style={{ margin: 0 }}>{a.summary}</p>
+            <p style={{ margin: 0 }}><b>Personalidad:</b> {a.personality}</p>
+            <p style={{ margin: 0 }}><b>A quién hablan:</b> {a.audience}</p>
+            <p style={{ margin: 0 }}><b>Cómo escribir:</b> {a.voice}</p>
+            {a.words.length > 0 && <p style={{ margin: 0 }}><b>Sus palabras:</b> {a.words.join(' · ')}</p>}
+            {a.avoid.length > 0 && <p style={{ margin: 0 }}><b>Nunca:</b> {a.avoid.join(' · ')}</p>}
+            {a.seo.length > 0 && <p style={{ margin: 0 }}><b>Búsquedas locales:</b> {a.seo.join(' · ')}</p>}
+            {a.hashtags.length > 0 && <p style={{ margin: 0 }}><b>Hashtags de SEO local:</b> {a.hashtags.join(' ')}</p>}
+            {a.gaps && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Le falta saber: {a.gaps}</p>}
+            <p className="muted" style={{ fontSize: 12, margin: 0 }}>Del {new Date(a.at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })} · <button type="button" className="linklike" onClick={() => api.updateClient(c.id, { analysis: undefined })}>Borrar</button></p>
+          </div>
+        ) : (
+          <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Cuando escribáis la ficha (o haya copys guardados), Banano saca la personalidad de la marca, a quién le habla, cómo escribirle, las búsquedas locales y los hashtags de SEO de Castellón. Es la base de todos sus copys.</p>
+        )}
+      </div>
+    </>
+  );
+}
+
 function BrandMemory({ c }: { c: Client }) {
   const { api, state, today } = useStore();
   const up = (p: Partial<Client>) => api.updateClient(c.id, p);
@@ -334,6 +400,7 @@ function BrandMemory({ c }: { c: Client }) {
             <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Cada semana Banano repasa los planes, los copys, la biblioteca y lo que dice el cliente, y apunta aquí lo que merece la pena recordar.</p>
           )}
         </div>
+        <BrandBrief c={c} />
         <Field label="Lo más importante de la marca (cómo se hace, tono, datos, lo que nunca hay que decir…)">
           <ListEditor multiline items={c.knowledge ?? []} onChange={(knowledge) => up({ knowledge })} placeholder="Las masas de BIG fermentan 48 h y se hornean a 450 °C…" />
         </Field>
@@ -363,6 +430,23 @@ export function AssistantMemory() {
 }
 
 /** Conectar Metricool por su MCP (funciona con el plan Starter): una vez, entrando en Metricool y aceptando. */
+/** Lo que Metricool deja enviar desde Sunshine (lo demás se termina con el aviso al móvil). */
+function McCaps() {
+  const [c, setC] = useState<{ fields: Record<string, boolean> } | null>(null);
+  useEffect(() => {
+    apiFetch('/api/metricool/capabilities', undefined, 'GET').then(async (r) => r?.ok && setC(await r.json())).catch(() => undefined);
+  }, []);
+  if (!c) return null;
+  const names: Record<string, string> = { location: 'ubicación', music: 'música de reels', trial: 'reels de prueba', cover: 'portada del reel', aiLabel: 'etiqueta de IA', paid: 'colaboración pagada', userTags: 'etiquetar personas', firstComment: 'primer comentario', collaborators: 'colaboradores' };
+  const yes = Object.keys(names).filter((k) => c.fields[k]);
+  const no = Object.keys(names).filter((k) => !c.fields[k]);
+  return (
+    <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>
+      Metricool deja enviar desde Sunshine: {yes.map((k) => names[k]).join(', ') || '—'}.{no.length ? ` Con aviso al móvil: ${no.map((k) => names[k]).join(', ')}.` : ''}
+    </p>
+  );
+}
+
 function MetricoolConnect() {
   const [st, setSt] = useState<{ api: boolean; mcp: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -406,6 +490,7 @@ function MetricoolConnect() {
       ) : st?.mcp ? (
         <>
           <p style={{ margin: 0 }}>Sunshine programa directamente en Metricool, propone la mejor hora para los posts y lee las estadísticas de Instagram cada semana.</p>
+          <McCaps />
           <button className="btn sm ghost" style={{ justifySelf: 'start' }} onClick={off}>Desconectar</button>
         </>
       ) : (
