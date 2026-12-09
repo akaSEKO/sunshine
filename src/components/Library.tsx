@@ -8,7 +8,11 @@ import { useStore } from '../store/store';
 import type { Client, ContentIdea, IdeaKind } from '../domain/types';
 import { ideaTitle, platformOf } from '../domain/ideas';
 import { monthUpper, planMain } from '../domain/plans';
-import { uploadMedia, useMedia } from '../lib/media';
+import { resolveMedia, uploadMedia, useMedia } from '../lib/media';
+import { analyzeIdeas, type IdeaForAI } from '../lib/assistant';
+import { thumbB64 } from '../lib/storyRender';
+import type { AppState } from '../domain/types';
+import type { ISODate } from '../domain/dates';
 import { apiFetch } from '../lib/notify';
 import { cloudEnabled } from '../lib/supabase';
 import { DictTextarea } from './Mic';
@@ -45,6 +49,34 @@ async function dataUrlToRef(d?: string): Promise<string | undefined> {
     return await uploadMedia(new File([blob], 'portada.jpg', { type: blob.type || 'image/jpeg' }), 720);
   } catch {
     return undefined;
+  }
+}
+
+/* ───────── Análisis de Banano ───────── */
+
+/** Lo que Banano recibe de una referencia: textos, portada y hasta 3 capturas. */
+export async function ideaPayload(i: ContentIdea, n: number): Promise<IdeaForAI> {
+  const srcs = [i.thumb, ...allShots(i)].filter((x): x is string => !!x).slice(0, 4);
+  const images: string[] = [];
+  for (const sref of srcs) {
+    const url = await resolveMedia(sref);
+    const b = url ? await thumbB64(url, 640).catch(() => undefined) : undefined;
+    if (b) images.push(b);
+  }
+  return { n, kind: i.kind, title: i.title, desc: i.desc, link: i.link, linkTitle: i.linkTitle, caption: i.caption, hashtags: i.hashtags, images };
+}
+export const analysisPatch = (i: ContentIdea, x: { title?: string; summary: string; how: string; style?: string; season?: string; months?: number[] }): Partial<ContentIdea> => ({
+  ...(i.title?.trim() || !x.title ? {} : { title: x.title }),
+  ai: { summary: x.summary, how: x.how, style: x.style || undefined, season: x.season || undefined, months: (x.months ?? []).filter((m) => m >= 1 && m <= 12), at: new Date().toISOString() },
+});
+/** Al guardar una referencia nueva, Banano la mira solo (en segundo plano). */
+export async function autoAnalyze(state: AppState, today: ISODate, idea: ContentIdea, save: (patch: Record<string, Partial<ContentIdea>>) => void) {
+  if (!cloudEnabled || !idea.clientId) return;
+  try {
+    const r = await analyzeIdeas(state, today, idea.clientId, [await ideaPayload(idea, 1)]);
+    if (r[0]) save({ [idea.id]: analysisPatch(idea, r[0]) });
+  } catch {
+    /* sin ayudante o sin conexión: se puede analizar luego desde la biblioteca */
   }
 }
 
@@ -117,6 +149,7 @@ export function IdeaDetail({ idea: i, onClose, onEdit }: { idea: ContentIdea; on
           <div className="ib-ai-box">
             <p><Sparkles /> {i.ai.summary}</p>
             {i.ai.how && <pre>{i.ai.how}</pre>}
+            {i.ai.style && <p className="lb-style"><b>Estilo del copy:</b> {i.ai.style}</p>}
           </div>
         )}
         {i.caption && (
@@ -188,7 +221,7 @@ export function InboxHost({ ready }: { ready: boolean }) {
 }
 
 function InboxSheet({ idea, left, onLater }: { idea: ContentIdea; left: number; onLater: () => void }) {
-  const { state, api } = useStore();
+  const { state, api, today } = useStore();
   const clients = state.clients.filter((c) => !c.archived);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [cid, setCid] = useState('');
@@ -245,7 +278,7 @@ function InboxSheet({ idea, left, onLater }: { idea: ContentIdea; left: number; 
   const save = async () => {
     setBusy('save');
     const t = title.trim();
-    api.upsertIdea({
+    const saved: ContentIdea = {
       ...idea,
       inbox: undefined,
       clientId: cid,
@@ -259,7 +292,9 @@ function InboxSheet({ idea, left, onLater }: { idea: ContentIdea; left: number; 
       linkTitle: idea.linkTitle ?? (info.author ? `@${info.author}` : undefined),
       shot: shots[0],
       shots: shots.length > 1 ? shots.slice(1) : undefined,
-    });
+    };
+    api.upsertIdea(saved);
+    void autoAnalyze(state, today, saved, api.patchIdeas);
     ui('pick');
     toast(`Guardado en la biblioteca de ${clients.find((c) => c.id === cid)?.name ?? 'la marca'}.`);
     setBusy('');

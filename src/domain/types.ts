@@ -346,6 +346,8 @@ export interface IdeaAnalysis {
   summary: string;
   /** Cómo lo haríamos: pasos, uno por línea */
   how: string;
+  /** Cómo está escrito el copy del post y qué hashtags usa */
+  style?: string;
   /** Época en la que encaja («Navidad», «verano»…); vacío = todo el año */
   season?: string;
   /** Meses en los que tiene sentido (1-12); vacío = cualquiera */

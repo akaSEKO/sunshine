@@ -2269,3 +2269,5 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .pv-t { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .pv-t small { color: var(--muted); font-size: 12.5px; }
 .pv-t span { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pe-tile.on { background: color-mix(in srgb, var(--tc) 72%, #000); }
+.lb-style { margin: 8px 0 0; font-size: 13px; line-height: 1.45; }

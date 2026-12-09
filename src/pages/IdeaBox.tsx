@@ -9,10 +9,9 @@ import { monthUpper, planMain } from '../domain/plans';
 import { analyzeIdeas, type IdeaForAI } from '../lib/assistant';
 import { apiFetch } from '../lib/notify';
 import { cloudEnabled } from '../lib/supabase';
-import { resolveMedia, uploadMedia, useMedia } from '../lib/media';
-import { thumbB64 } from '../lib/storyRender';
+import { uploadMedia, useMedia } from '../lib/media';
 import { Field, Modal, Seg, toast } from '../components/ui';
-import { IdeaDetail, proposeTitle, reopenInbox } from '../components/Library';
+import { IdeaDetail, analysisPatch, autoAnalyze, ideaPayload, proposeTitle, reopenInbox } from '../components/Library';
 import { DictTextarea } from '../components/Mic';
 import { ui } from '../lib/uisound';
 
@@ -69,21 +68,12 @@ export default function IdeaBox({ clientId, embedded }: { clientId?: string; emb
           const batch = ideas.slice(s, s + 6);
           setBusy(`Banano está mirando las ideas… ${done + 1}-${done + batch.length} de ${pending.length}`);
           const payload: IdeaForAI[] = [];
-          for (let k = 0; k < batch.length; k++) {
-            const i = batch[k];
-            const src = await resolveMedia(i.shot ?? i.thumb);
-            const image = src ? await thumbB64(src, 640).catch(() => undefined) : undefined;
-            payload.push({ n: k + 1, kind: i.kind, title: i.title, desc: i.desc, link: i.link, linkTitle: i.linkTitle, image });
-          }
+          for (let k = 0; k < batch.length; k++) payload.push(await ideaPayload(batch[k], k + 1));
           const r = await analyzeIdeas(state, today, cid, payload);
           const patches: Record<string, Partial<ContentIdea>> = {};
           for (const x of r) {
             const i = batch[x.n - 1];
-            if (!i) continue;
-            patches[i.id] = {
-              ...(i.title?.trim() || !x.title ? {} : { title: x.title }),
-              ai: { summary: x.summary, how: x.how, season: x.season || undefined, months: (x.months ?? []).filter((m) => m >= 1 && m <= 12), at: new Date().toISOString() },
-            };
+            if (i) patches[i.id] = analysisPatch(i, x);
           }
           api.patchIdeas(patches);
           done += batch.length;
@@ -200,7 +190,7 @@ function IdeaCard({ idea: i, client, showBrand, onEdit, onOpen }: { idea: Conten
 
 /** Nueva idea o editar una: marca, tipo, título, descripción, enlace(s) y captura. */
 export function IdeaEditor({ idea, defaultClient, fixedClient, onClose, seed, onSaved, heading }: { idea?: ContentIdea; defaultClient?: string; fixedClient?: string; onClose: () => void; seed?: Partial<ContentIdea>; onSaved?: (i: ContentIdea) => void; heading?: string }) {
-  const { state, api } = useStore();
+  const { state, api, today } = useStore();
   const clients = state.clients.filter((c) => !c.archived);
   const [cid, setCid] = useState(idea?.clientId ?? fixedClient ?? seed?.clientId ?? defaultClient ?? clients[0]?.id ?? '');
   const [kind, setKind] = useState<IdeaKind>(idea?.kind ?? seed?.kind ?? 'Reel');
@@ -290,6 +280,7 @@ export function IdeaEditor({ idea, defaultClient, fixedClient, onClose, seed, on
         // Si cambia lo que se ve, Banano la vuelve a mirar
         if (idea?.ai && (idea.title !== next.title || idea.desc !== next.desc || idea.shot !== next.shot || idea.link !== next.link || idea.kind !== next.kind)) next.ai = undefined;
         api.upsertIdea(next);
+        if (!next.ai) void autoAnalyze(state, today, next, api.patchIdeas);
         if (onSaved) onSaved(next);
         else toast(idea ? 'Guardado.' : 'Guardado en la biblioteca.');
       }

@@ -162,18 +162,18 @@ export async function shootingScript(state: AppState, today: ISODate, plan: Cont
 }
 
 /* ---------- Caja de ideas ---------- */
-export interface IdeaForAI { n: number; kind?: string; title?: string; desc?: string; link?: string; linkTitle?: string; image?: string }
+export interface IdeaForAI { n: number; kind?: string; title?: string; desc?: string; link?: string; linkTitle?: string; image?: string; images?: string[]; caption?: string; hashtags?: string[] }
 /** Banano mira las ideas nuevas (captura o miniatura y textos) y dice qué son, cómo se harían y en qué época encajan. */
 export async function analyzeIdeas(state: AppState, today: ISODate, clientId: string, ideas: IdeaForAI[]) {
   const c = state.clients.find((x) => x.id === clientId);
   const content: Block[] = [{ type: 'text', text: `Ideas guardadas para ${c?.name} (id ${clientId}). Hoy es ${today}. Para cada una: qué es, cómo la haríamos para ${c?.name} con el móvil y si es de una época concreta (Navidad, verano, San Valentín…).` }];
   for (const i of ideas) {
-    content.push({ type: 'text', text: `Idea ${i.n} · ${i.kind ?? 'sin tipo'}${i.title ? ` · ${i.title}` : ''}${i.desc ? ` · ${i.desc}` : ''}${i.linkTitle ? ` · texto del enlace: ${i.linkTitle}` : ''}${i.link ? ` · ${i.link}` : ''}` });
-    if (i.image) content.push(img(i.image));
+    content.push({ type: 'text', text: `Idea ${i.n} · ${i.kind ?? 'sin tipo'}${i.title ? ` · ${i.title}` : ''}${i.desc ? ` · qué se ve: ${i.desc}` : ''}${i.linkTitle ? ` · ${i.linkTitle}` : ''}${i.caption ? ` · texto del post: «${i.caption.slice(0, 1200)}»` : ''}${i.hashtags?.length ? ` · hashtags: ${i.hashtags.slice(0, 25).join(' ')}` : ''}${i.link ? ` · ${i.link}` : ''}` });
+    for (const im of [...(i.image ? [i.image] : []), ...(i.images ?? [])].slice(0, 4)) content.push(img(im));
   }
   const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'analyze_ideas');
   const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
-  return ((tu?.input?.ideas ?? []) as { n: number; title?: string; summary: string; how: string; season?: string; months?: number[] }[]).filter((x) => typeof x.n === 'number');
+  return ((tu?.input?.ideas ?? []) as { n: number; title?: string; summary: string; how: string; style?: string; season?: string; months?: number[] }[]).filter((x) => typeof x.n === 'number');
 }
 
 /* ---------- Creador de historias ---------- */

@@ -383,7 +383,7 @@ export const CREATOR_TOOLS = [
   },
   {
     name: 'analyze_ideas',
-    description: 'Analiza ideas de la caja de ideas de una agencia de redes (referencias de reels, carruseles o historias que han guardado, con su captura o el título del enlace) para poder usarlas en los planes de contenido de la marca.',
+    description: 'Analiza referencias de la biblioteca de una agencia de redes (reels, carruseles o historias de Instagram que han guardado: capturas, portada, texto del post, hashtags y lo que se ve) para poder usarlas en los planes de contenido de la marca.',
     input_schema: {
       type: 'object',
       properties: {
@@ -395,7 +395,8 @@ export const CREATOR_TOOLS = [
               n: { type: 'number', description: 'número de la idea' },
               title: str('título corto si no tiene (máx. 60 caracteres); si ya tiene, repítelo'),
               summary: str('qué es, en una frase'),
-              how: str('cómo lo haríamos para esta marca: 3-5 pasos o planos concretos, uno por línea'),
+              how: str('cómo lo haríamos para esta marca: 3-5 planos concretos que se ven (encuadre, movimiento, ritmo), uno por línea'),
+              style: str('si hay texto del post: cómo está escrito el copy (tono, largo, emojis, llamada a la acción) y qué hashtags usa, en una o dos frases; vacío si no hay texto'),
               season: str('época en la que encaja: «Navidad», «San Valentín», «verano»…; vacío si vale todo el año'),
               months: { type: 'array', items: { type: 'number' }, description: 'meses (1-12) en los que tiene sentido publicarla; vacío si cualquiera' },
             },
