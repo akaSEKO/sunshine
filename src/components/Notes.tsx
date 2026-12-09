@@ -124,11 +124,11 @@ export function NotesPanel({ task }: { task: Task }) {
 
 function Bubble({ n, mine, onDelete }: { n: Note; mine: boolean; onDelete: () => void }) {
   return (
-    <div className={`bubble${mine && !n.byClient ? ' mine' : ''}${n.byClient ? ' from-client' : ''}`}>
-      {n.byClient ? <span className="avatar xs client-av">{n.byClient.charAt(0)}</span> : <Avatar who={n.author} size="xs" />}
+    <div className={`bubble${mine ? ' mine' : ''}`}>
+      <Avatar who={n.author} size="xs" />
       <div className="b">
         <div className="bh">
-          <b>{n.byClient ? `${n.byClient} (cliente)` : n.author === 'jenni' ? 'Jenni' : 'Sergio'}</b>
+          <b>{n.author === 'jenni' ? 'Jenni' : 'Sergio'}</b>
           <span>{when(n.createdAt)}</span>
           {mine && (
             <button onClick={onDelete} aria-label="Borrar nota">

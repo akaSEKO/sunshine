@@ -293,7 +293,6 @@ function Hero({ d, compact }: { d: D; compact?: boolean }) {
           <span>{kind}</span>
           {client && <span className={`chip sw-${client.swatch}`}>{client.name}</span>}
           {t.priority && <span className="td-star"><Star />Prioridad</span>}
-          {card?.approval && <span className={`td-appr ${card.approval.state}`}>{card.approval.state === 'ok' ? '👍 El cliente lo aprueba' : '✏️ El cliente pide cambios'}</span>}
         </div>
         <h3>{title || <em>{isPiece(t) ? `${kind} sin título todavía` : 'Sin título'}</em>}</h3>
         <p>{capitalize(fmtLong(t.date))}{timeLabel(t) ? ` · ${timeLabel(t)}` : ''} · {WHO[t.assignee]}</p>

@@ -1,5 +1,5 @@
 // Memoria de marca automática: una vez a la semana por marca, Banano repasa lo nuevo (planes, copys,
-// la biblioteca de Instagram, lo que dice el cliente en su enlace y las notas) y apunta lo que merece la pena recordar.
+// la biblioteca de Instagram y vuestras notas) y apunta lo que merece la pena recordar.
 import type { AppState, Client } from '../domain/types';
 import type { ISODate } from '../domain/dates';
 import { learnBrand } from './assistant';
@@ -19,7 +19,7 @@ export function materialFor(state: AppState, c: Client, since?: string): string 
   }
   const taskIds = new Set(Object.values(state.tasks).filter((t) => t.clientId === c.id).map((t) => t.id));
   for (const n of state.notes.filter((n) => n.taskId && taskIds.has(n.taskId) && after(n.createdAt)).slice(-20)) {
-    out.push(`${n.byClient ? 'El cliente dice' : 'Nota del equipo'}: ${n.text.slice(0, 300)}`);
+    out.push(`Nota del equipo: ${n.text.slice(0, 300)}`);
   }
   return out.join('\n');
 }

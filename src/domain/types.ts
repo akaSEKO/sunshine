@@ -104,8 +104,6 @@ export interface Client {
   performance?: { at: string; source: string; period?: string; summary: string; works: string[]; avoid: string[]; top: { what: string; why: string }[] };
   /** Stories de reserva: ideas que sirven cualquier día */
   storyBank?: StoryBankItem[];
-  /** Enlace privado para que el cliente apruebe las piezas */
-  approvalToken?: string;
   /** Día de producción preferido (0-6) para crear su contenido en semanas 1-2 */
   productionDay: number;
   archived?: boolean;
@@ -170,8 +168,6 @@ export interface PostCard {
   /** Si esta ficha la ha rellenado un plan de contenido: qué había antes y qué escribió el plan */
   fromPlan?: { planId: string; idx: number; prev: PlanFields; wrote: PlanFields; story?: boolean };
   metricool?: { at: string; by: UserId; ok: boolean; message?: string };
-  /** Lo que ha dicho el cliente desde su enlace de aprobación */
-  approval?: { state: 'ok' | 'cambios'; comment?: string; at: string };
   /** Copy escrito por Banano con «copys de todo el plan» (para saber que está sin revisar) */
   copyBy?: 'banano';
 }
@@ -217,6 +213,8 @@ export interface PlanItem {
   key?: string;
   /** Foto propia para verla en el tablero del feed (p. ej. una ya hecha del mes anterior) */
   cover?: string;
+  /** Cómo era antes de cada referencia puesta encima (al quitar una, vuelve la anterior) */
+  refStack?: Pick<PlanItem, 'concept' | 'description' | 'how' | 'format' | 'ideaId' | 'refUrl'>[];
 }
 
 /** Una historia dentro de un pack */
@@ -473,8 +471,6 @@ export interface Note {
   createdAt: string;
   updatedAt?: string;
   readBy: UserId[];
-  /** Escrita por el cliente desde su enlace de aprobación (nombre de la marca) */
-  byClient?: string;
 }
 
 // ---------- Journal personal (privado) ----------

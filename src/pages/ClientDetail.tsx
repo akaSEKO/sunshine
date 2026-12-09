@@ -22,7 +22,6 @@ export default function ClientDetail({ id }: { id: string }) {
   const { state } = useStore();
   const client = state.clients.find((c) => c.id === id);
   const [tab, setTab] = useState<Tab>('feed');
-  const [approval, setApproval] = useState(false);
   if (!client)
     return (
       <div className="empty">
@@ -42,16 +41,12 @@ export default function ClientDetail({ id }: { id: string }) {
           </div>
         </div>
       </div>
-      <div className="chips-row" style={{ margin: '-6px 0 14px' }}>
-        {(client.canvaFeed || client.canvaStories || client.metricoolBlogId) && (
-          <>
-            <CanvaButtons client={client} />
-            <button className="btn sm" onClick={() => openPublisher({ clientId: client.id })}><CalendarCheck />Programar</button>
-          </>
-        )}
-        <button className="btn sm" onClick={() => setApproval(true)}><Link2 />Enlace para el cliente</button>
-      </div>
-      {approval && <ApprovalLink client={client} onClose={() => setApproval(false)} />}
+      {(client.canvaFeed || client.canvaStories || client.metricoolBlogId) && (
+        <div className="chips-row" style={{ margin: '-6px 0 14px' }}>
+          <CanvaButtons client={client} />
+          <button className="btn sm" onClick={() => openPublisher({ clientId: client.id })}><CalendarCheck />Programar</button>
+        </div>
+      )}
       <TileRow
         compact
         label="Apartados de la marca"
@@ -464,49 +459,5 @@ function History({ client }: { client: Client }) {
       {months.length === 0 && <div className="empty">Sin historial todavía.</div>}
       <p className="muted" style={{ fontSize: 12.5 }}>{fromISO(client.createdAt).getFullYear() ? `En la app desde ${fmtShort(client.createdAt)}.` : ''}</p>
     </section>
-  );
-}
-
-/** Enlace secreto para que el cliente vea sus próximas piezas y diga «Me gusta» o pida cambios (sin cuenta). */
-function ApprovalLink({ client, onClose }: { client: Client; onClose: () => void }) {
-  const { api } = useStore();
-  const newToken = () => {
-    const b = crypto.getRandomValues(new Uint8Array(18));
-    return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  };
-  const token = client.approvalToken;
-  const url = token ? `${location.origin}/aprobar/${token}` : '';
-  const msg = `¡Hola! Aquí podéis ver lo próximo que vamos a publicar de ${client.name} y decirnos si os gusta o qué cambiaríais: ${url}`;
-  const copy = () => void navigator.clipboard?.writeText(url).then(() => toast('Enlace copiado.'), () => toast('No se ha podido copiar.'));
-  return (
-    <Modal
-      title="Enlace para el cliente"
-      sub={`${client.name} ve las piezas de las próximas 3 semanas (con fotos, vídeos y copy) y puede aprobarlas o pedir cambios. No necesita cuenta.`}
-      onClose={onClose}
-      footer={
-        token ? (
-          <>
-            <button className="btn ghost danger" onClick={() => { if (confirm('¿Desactivar el enlace? El cliente ya no podrá abrirlo.')) { api.updateClient(client.id, { approvalToken: undefined }); toast('Enlace desactivado.'); } }}><Trash2 />Desactivar</button>
-            <span style={{ flex: 1 }} />
-            <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer"><MessageCircle />WhatsApp</a>
-            <button className="btn primary" onClick={copy}><Copy />Copiar</button>
-          </>
-        ) : (
-          <button className="btn primary" onClick={() => api.updateClient(client.id, { approvalToken: newToken() })}><Link2 />Crear el enlace</button>
-        )
-      }
-    >
-      {token ? (
-        <div className="form">
-          <div className="appr-url">{url}</div>
-          <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-            Cuando el cliente aprueba o pide un cambio, os llega un aviso y queda como nota en la pieza (con el nombre de la marca). Si alguien que no debe tiene el enlace, cambiadlo:
-          </p>
-          <button className="btn sm" style={{ justifySelf: 'start' }} onClick={() => { if (confirm('El enlace anterior dejará de funcionar. ¿Crear uno nuevo?')) api.updateClient(client.id, { approvalToken: newToken() }); }}><RefreshCw />Crear un enlace nuevo</button>
-        </div>
-      ) : (
-        <p style={{ margin: 0 }}>Todavía no hay enlace. Al crearlo, lo podéis mandar por WhatsApp.</p>
-      )}
-    </Modal>
   );
 }

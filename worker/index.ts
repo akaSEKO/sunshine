@@ -14,7 +14,7 @@ import { generateVapidKeys, sendPush, type PushSubscriptionJSON, type VapidKeys 
 import { CATEGORIES, plan, type Category, type Notif, type Prefs } from './jobs';
 import { assistant } from './assistant';
 import { brands, schedule, type McEnv } from './metricool';
-import { approvalPage, approvalVerdict, inbox, shortcutToken } from './public';
+import { inbox, shortcutToken } from './public';
 import { igInfo, imageDataUrl } from './instagram';
 import { weeklyBackup } from './backup';
 
@@ -123,12 +123,6 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
       const d = r.data as { message?: string; error?: string };
       return new Response(d.message ?? d.error ?? '', { status: r.status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
     }
-    return json(r.data, r.status);
-  }
-  if (path.startsWith('/api/aprobar/') && req.method === 'POST') {
-    const body = await req.json().catch(() => ({}));
-    const r = await approvalVerdict(sb, decodeURIComponent(path.slice(13)), body, today);
-    if (r.notify) await sendTo(env, sb, ['jenni', 'sergio'], { ...r.notify, tag: `aprobar-${Date.now()}` }).catch(() => undefined);
     return json(r.data, r.status);
   }
 
@@ -377,15 +371,6 @@ async function linkInfo(raw: string): Promise<{ platform: string; title?: string
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
-    if (url.pathname.startsWith('/aprobar/')) {
-      try {
-        const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
-        return await approvalPage(db(env), decodeURIComponent(url.pathname.slice(9).replace(/\/$/, '')), today);
-      } catch (e) {
-        console.error(e);
-        return new Response('No se ha podido abrir', { status: 500 });
-      }
-    }
     if (url.pathname.startsWith('/api/')) {
       try {
         return await api(req, env, url.pathname);

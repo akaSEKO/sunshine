@@ -314,9 +314,20 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
   const setItem = (i: number, p: Partial<PlanItem>) => up({ items: plan.items.map((it, k) => (k === i ? { ...it, ...p } : it)) });
   /** Quitar la referencia de una publicación (la publicación se queda como está). */
   const unlinkRef = (i: number) => {
-    const id = plan.items[i]?.ideaId;
-    setItem(i, { ideaId: undefined, refUrl: undefined });
-    if (id && !plan.items.some((x, k) => k !== i && x.ideaId === id)) api.patchIdeas({ [id]: { usedInPlan: undefined } });
+    const cur = plan.items[i];
+    if (!cur) return;
+    const id = cur.ideaId;
+    const before = plan;
+    const prev = cur.refStack?.[cur.refStack.length - 1];
+    if (prev) {
+      // Vuelve lo que había antes de esta referencia (otra referencia o la de Banano)
+      setItem(i, { ...prev, refStack: cur.refStack!.slice(0, -1) });
+      toast(`La ${i + 1} vuelve a ser «${prev.concept || 'la de antes'}».`, () => api.upsertPlan(before));
+    } else {
+      setItem(i, { ideaId: undefined, refUrl: undefined });
+      toast(`Referencia quitada de la ${i + 1}.`, () => api.upsertPlan(before));
+    }
+    if (id && id !== prev?.ideaId && !plan.items.some((x, k) => k !== i && x.ideaId === id)) api.patchIdeas({ [id]: { usedInPlan: undefined } });
   };
   /** «Cambiar por uno de la biblioteca»: nombre, idea, planos, enlace (y el estilo del copy sale de su texto). */
   const swapFromLibrary = (i: number, idea: ContentIdea) => {
@@ -324,7 +335,13 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
     const before = plan;
     remember();
     const prevId = plan.items[i]?.ideaId;
-    setItem(i, { concept: f.concept, description: f.description || plan.items[i].description, how: f.how ?? '', ideaId: f.ideaId, refUrl: f.refUrl, ...(f.format ? { format: f.format } : {}) });
+    const cur = plan.items[i];
+    // Se guarda cómo era (como el «atrás» de Photoshop); volver a aplicar la misma referencia no apila
+    const snap = { concept: cur.concept, description: cur.description, how: cur.how, format: cur.format, ideaId: cur.ideaId, refUrl: cur.refUrl };
+    // (si es la misma referencia ya puesta a mano, no se apila; si la puso Banano al hacer el plan, sí: así se puede volver a la suya)
+    const same = cur.ideaId === idea.id && !!cur.refStack?.length;
+    const refStack = same ? cur.refStack : [...(cur.refStack ?? []), snap].slice(-10);
+    setItem(i, { concept: f.concept, description: f.description || cur.description, how: f.how ?? '', ideaId: f.ideaId, refUrl: f.refUrl, ...(f.format ? { format: f.format } : {}), refStack });
     const marks: Record<string, Partial<ContentIdea>> = { [idea.id]: { usedInPlan: plan.id } };
     if (prevId && prevId !== idea.id && !plan.items.some((x, k) => k !== i && x.ideaId === prevId)) marks[prevId] = { usedInPlan: undefined };
     api.patchIdeas(marks);
@@ -787,10 +804,12 @@ function ScriptStep({ plan, client }: { plan: ContentPlan; client: Client }) {
   const refTitle = (r: PieceRef, title: string) => {
     const n = Number(r.slice(1).split('.')[0]) - 1;
     if (!title) {
-      const id = plan.items[n]?.ideaId;
-      patchItem(n, (it) => ({ ...it, ideaId: undefined, refUrl: undefined }));
-      if (id && !plan.items.some((x, k) => k !== n && x.ideaId === id)) api.patchIdeas({ [id]: { usedInPlan: undefined } });
-      toast(`Referencia quitada de la publicación ${n + 1}.`);
+      const it0 = plan.items[n];
+      const id = it0?.ideaId;
+      const prev = it0?.refStack?.[it0.refStack.length - 1];
+      patchItem(n, (it) => (prev ? { ...it, ...prev, refStack: it.refStack?.slice(0, -1) } : { ...it, ideaId: undefined, refUrl: undefined }));
+      if (id && id !== prev?.ideaId && !plan.items.some((x, k) => k !== n && x.ideaId === id)) api.patchIdeas({ [id]: { usedInPlan: undefined } });
+      toast(prev ? `La ${n + 1} vuelve a ser «${prev.concept || 'la de antes'}», también en el guion.` : `Referencia quitada de la publicación ${n + 1}.`);
       return;
     }
     patchItem(n, (it) => ({ ...it, concept: title }));
@@ -887,6 +906,8 @@ function RefControls({ n, item, client, onLibrary, onApply, onUnlink, big }: { n
   const [editor, setEditor] = useState<null | { idea?: ContentIdea; seed?: Partial<ContentIdea> }>(null);
   const [adding, setAdding] = useState(false);
   const kind = item.format === 'Reel' ? 'Reel' : 'Carrusel';
+  const back = item.refStack?.[item.refStack.length - 1];
+  const undoLabel = back ? `Quitar la referencia: vuelve «${back.concept || 'la de antes'}»` : 'Quitar la referencia';
   const compact = !big;
   const paste = () => {
     const u = url.trim();
@@ -907,11 +928,12 @@ function RefControls({ n, item, client, onLibrary, onApply, onUnlink, big }: { n
             <small>Referencia</small>
             <b>{ideaTitle(idea)}</b>
             {big && (idea.desc || idea.ai?.summary) && <span>{idea.ai?.summary ?? idea.desc}</span>}
+            {back && <span className="rc-back">Al quitarla vuelve «{back.concept || 'la de antes'}»</span>}
           </div>
           {compact && link && <a className="icon-btn ghost sm" href={link} target="_blank" rel="noreferrer" aria-label="Ver en Instagram" title="Ver en Instagram"><Instagram /></a>}
           {compact && <button type="button" className="icon-btn ghost sm" aria-label="Editar referencia" title="Editar referencia" onClick={() => setEditor({ idea })}><PenLine /></button>}
           {compact && <button type="button" className="icon-btn ghost sm" aria-label="Cambiar por otra de la biblioteca" title="Cambiar por otra de la biblioteca" onClick={onLibrary}><Replace /></button>}
-          <button type="button" className="icon-btn ghost sm" aria-label="Quitar la referencia" title="Quitar la referencia" onClick={onUnlink}><X /></button>
+          <button type="button" className="icon-btn ghost sm" aria-label={undoLabel} title={undoLabel} onClick={onUnlink}><X /></button>
         </div>
       ) : item.refUrl ? (
         <div className="rc-ref">
