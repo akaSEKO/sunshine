@@ -418,14 +418,33 @@ function MetricoolConnect() {
   );
 }
 
+/** ¿Banano tiene su clave puesta en Cloudflare? (lo dice el servidor, sin enseñar la clave) */
+function BananoStatus() {
+  const [ok, setOk] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!cloudEnabled) return;
+    fetch('/api/health').then((r) => r.json()).then((j) => setOk(!!j?.secrets?.ANTHROPIC_API_KEY)).catch(() => undefined);
+  }, []);
+  return (
+    <div className="mc-conn">
+      <div className="mc-conn-h">
+        <b>Banano (el ayudante)</b>
+        {ok !== null && <span className={`pill ${ok ? 'ok' : ''}`}>{ok ? 'Conectado' : 'Sin clave'}</span>}
+      </div>
+      {ok === false ? (
+        <p style={{ margin: 0 }}>Falta la clave <code>ANTHROPIC_API_KEY</code> en Cloudflare (sunshine → Settings → Variables and Secrets → tipo Secret). Se crea en console.anthropic.com → API Keys.</p>
+      ) : (
+        <p className="muted" style={{ margin: 0 }}>{ok ? 'Todo listo: la clave está guardada en Cloudflare.' : 'Comprobando…'}</p>
+      )}
+    </div>
+  );
+}
+
 export function Connections() {
   return (
     <div>
       <Diagnostics />
-      <dl className="kv" style={{ marginTop: 14 }}>
-        <dt>Ayudante</dt>
-        <dd>Necesita el secreto <code>ANTHROPIC_API_KEY</code> en Cloudflare (sunshine → Settings → Variables and Secrets → tipo Secret). Se crea en console.anthropic.com → API Keys.</dd>
-      </dl>
+      <BananoStatus />
       <MetricoolConnect />
       <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>Las claves nunca se escriben en la app ni en el chat: solo en Cloudflare.</p>
     </div>
