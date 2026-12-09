@@ -117,6 +117,11 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     const body = await req.json().catch(async () => ({ text: await req.text().catch(() => '') }));
     const key = new URL(req.url).searchParams.get('k') ?? String(body?.k ?? '');
     const r = await inbox(sb, key, body);
+    // El atajo del iPhone enseña la respuesta tal cual: solo el mensaje, en texto
+    if (!(req.headers.get('accept') ?? '').includes('application/json')) {
+      const d = r.data as { message?: string; error?: string };
+      return new Response(d.message ?? d.error ?? '', { status: r.status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+    }
     return json(r.data, r.status);
   }
   if (path.startsWith('/api/aprobar/') && req.method === 'POST') {

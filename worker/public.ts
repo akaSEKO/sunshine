@@ -194,7 +194,7 @@ export async function inbox(sb: SupabaseClient, key: string, body: any): Promise
   const { error } = await sb.from('ideas').insert({ id: idea.id, data: idea });
   if (error) return { status: 500, data: { error: error.message } };
   const got = [ig.caption ? 'texto' : '', thumb ? 'portada' : '', shot ? 'captura' : ''].filter(Boolean);
-  return { status: 200, data: { ok: true, message: `Guardado en Sunshine ✓${got.length ? ` (${got.join(', ')})` : ''}. Al abrir la app eliges la marca.` } };
+  return { status: 200, data: { ok: true, message: `Guardado en Sunshine ✓${got.length ? ` (${got.join(', ')})` : ''}` } };
 }
 
 /** Crea (o cambia) el enlace secreto del atajo de una persona. */

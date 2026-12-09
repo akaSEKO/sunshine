@@ -54,12 +54,12 @@ export function ShortcutSetup() {
       <h3 className="sc-h">1 · «Enviar a Sunshine» (desde Compartir)</h3>
       <ol className="sc-steps">
         <li>Abre la app <b>Atajos</b> → <b>+</b> (arriba a la derecha) → nombre: <b>Enviar a Sunshine</b>.</li>
-        <li>Toca la <b>ⓘ</b> de abajo → activa <b>Mostrar en la hoja de compartir</b>. En «Tipos», deja <b>URL</b> y <b>Texto</b>.</li>
+        <li>Toca la <b>ⓘ</b> de abajo → activa <b>Mostrar en la hoja de compartir</b>. Arriba sale «Recibir…»: deja solo <b>URL</b> y <b>Texto</b>, y en «Si no hay datos de entrada» elige <b>Obtener portapapeles</b>.</li>
         <li>Añade la acción <b>Obtener contenido de URL</b>. En URL, pega tu dirección secreta.</li>
         <li>Toca la flecha de la acción → <b>Método: POST</b> → <b>Cuerpo de la solicitud: JSON</b> → <b>Añadir campo nuevo → Texto</b>: clave <code>url</code>, valor <b>Entrada del atajo</b> (la variable azul).</li>
         <li>Añade <b>Mostrar notificación</b> y en el texto pon la variable <b>Contenido de URL</b> (te dirá «Guardado en Sunshine ✓»).</li>
       </ol>
-      <p className="sc-use"><b>Para usarlo:</b> en el post de Instagram, toca el avión de papel → <b>Compartir en…</b> (o <b>⋯ Más</b>) → <b>Enviar a Sunshine</b>.</p>
+      <p className="sc-use"><b>Para usarlo:</b> en el post de Instagram, toca el avión de papel → <b>Compartir en…</b> → <b>Enviar a Sunshine</b>. O más rápido: <b>⋯ → Copiar enlace</b> y dos toquecitos detrás del móvil (Ajustes del iPhone → Accesibilidad → Tocar → Toque posterior → Doble toque → <b>Enviar a Sunshine</b>).</p>
 
       <h3 className="sc-h">2 · «Captura a Sunshine» (doble toque detrás del móvil)</h3>
       <ol className="sc-steps">
