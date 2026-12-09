@@ -208,6 +208,23 @@ export async function scoutLibrary(state: AppState, today: ISODate, clientId: st
   return { style: x.style ?? '', hashtags: (x.hashtags ?? []).filter((h) => h?.tag), searches: (x.searches ?? []).filter((q) => q?.q), ideas: (x.ideas ?? []).filter((i) => i?.title) };
 }
 
+/* ---------- Subir publicaciones: repartir archivos ---------- */
+export interface UploadTarget { id: string; client: string; date: string; time?: string; type: string; title: string; idea?: string }
+export interface UploadPlan { assignments: { file: number; target: string; order: number }[]; unassigned: number[]; notes?: string }
+/** Banano mira las miniaturas y el mensaje y dice a qué publicación va cada archivo. */
+export async function assignUploads(state: AppState, today: ISODate, message: string, files: { n: number; video: boolean; secs?: number; thumb: string }[], targets: UploadTarget[]): Promise<UploadPlan> {
+  const content: Block[] = [];
+  files.forEach((f) => content.push({ type: 'text', text: `Archivo ${f.n}${f.video ? ` (vídeo${f.secs ? `, ${Math.round(f.secs)} s` : ''})` : ' (foto)'}:` }, img(f.thumb)));
+  content.push({
+    type: 'text',
+    text: `Hoy es ${today}. Próximas publicaciones sin programar, por marca y fecha:\n${targets.map((t) => `- id ${t.id} · ${t.client} · ${t.date}${t.time ? ` ${t.time}` : ''} · ${t.type} · ${t.title}${t.idea ? ` · ${t.idea.slice(0, 160).replace(/\n+/g, ' / ')}` : ''}`).join('\n')}\n\nNuestro mensaje:\n${message.trim() || '(sin mensaje: repártelos por lo que se ve, en las publicaciones más próximas que encajen)'}\n\nReparte los archivos. «La próxima publicación de X» es la primera de la lista de esa marca. Las fotos del mismo tema van juntas en carrusel, en el orden más bonito (portada la mejor). Un reel lleva un vídeo. Si algo no está claro, déjalo sin colocar.`,
+  });
+  const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'assign_uploads');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  const x = (tu?.input ?? {}) as Partial<UploadPlan>;
+  return { assignments: (x.assignments ?? []).filter((a) => a && targets.some((t) => t.id === a.target)), unassigned: x.unassigned ?? [], notes: x.notes };
+}
+
 /* ---------- Creador de historias ---------- */
 const img = (data: string): Block => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
 

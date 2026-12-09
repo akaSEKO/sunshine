@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   BookHeart, CalendarDays, Images, Clapperboard, Euro, FolderKanban, Headphones, House, LayoutTemplate, ListChecks, Settings as SettingsIcon, Sparkles, Users, WandSparkles, Zap,
-  type LucideIcon, Lightbulb } from 'lucide-react';
+  type LucideIcon, Lightbulb, ImageUp } from 'lucide-react';
 import { useStore } from '../store/store';
 import { go, href, type Route } from '../router';
 import { APODOS, BananoSvg, SALUDOS } from './Banano';
 import { openAssistant } from './Assistant';
+import { openUploader } from './Uploader';
 import { anim, BOUNCY, buzz, POP, SOFT } from '../lib/motion';
 import { ui } from '../lib/uisound';
 
@@ -42,6 +43,7 @@ export function accessCatalog(me: 'jenni' | 'sergio'): Access[] {
     { key: 'ideas', label: 'Ideas Flash', icon: Zap, c: '#6fe0d8', c2: '#13b5a8', route: { name: 'ideas' } },
     { key: 'creador', label: 'Creador', icon: Images, c: '#ffb3d9', c2: '#e14fa0', route: { name: 'creador' } },
     { key: 'caja', label: 'Biblioteca', icon: Lightbulb, c: '#fff08a', c2: '#f5b800', route: { name: 'caja' } },
+    { key: 'subir', label: 'Subir publicaciones', icon: ImageUp, c: '#ffd27a', c2: '#f29a16', action: () => openUploader() },
     { key: 'ayudante', label: 'Ayudante', icon: Sparkles, c: '#ffe27a', c2: '#ffc21a', action: () => openAssistant() },
     { key: 'calendario', label: 'Calendario', icon: CalendarDays, c: '#ffb1a8', c2: '#f2545b', route: { name: 'calendario' } },
     { key: 'clientes', label: 'Clientes', icon: Users, c: '#a9b8ff', c2: '#5468ff', route: { name: 'clientes' } },

@@ -5,6 +5,17 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.3',
+    date: '2026-12-10',
+    title: 'Metricool conectado y subir publicaciones',
+    items: [
+      { e: '🔌', t: 'Metricool conectado', d: 'En Ajustes → Conexiones, «Conectar Metricool» una vez (con vuestro plan de siempre). Desde entonces Sunshine programa directamente.' },
+      { e: '📤', t: 'Subir publicaciones', d: 'Soltad todas las fotos y vídeos del móvil, decid qué va dónde (también con la voz) y Banano lo reparte. Las veis en miniatura, las arrastráis si algo está mal y se programan de golpe.' },
+      { e: '⏰', t: 'La mejor hora', d: 'Los posts y reels se programan a la hora en que vuestra audiencia está más activa; las historias, a su hora de siempre.' },
+      { e: '📊', t: 'Lo publicado en Instagram', d: 'El feed real de cada marca con alcance, me gusta y guardados (plegado bajo el tablero del plan y en el Feed de la marca). Cada lunes se actualiza y Banano aprende qué ha funcionado.' },
+    ],
+  },
+  {
     v: '1.2',
     date: '2026-12-09',
     title: 'Pilares, resultados y modo rodaje',

@@ -387,6 +387,31 @@ export const CREATOR_TOOLS = [
     },
   },
   {
+    name: 'assign_uploads',
+    description: 'Reparte las fotos y vídeos que la agencia acaba de soltar (sin nombre, sacados del móvil) entre las próximas publicaciones de cada marca, siguiendo su mensaje. Se ve cada archivo en miniatura con su número.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        assignments: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              file: { type: 'integer', description: 'número del archivo' },
+              target: str('id exacto de la publicación (de la lista)'),
+              order: { type: 'integer', description: 'posición dentro de la publicación (1 = portada / primera del carrusel)' },
+            },
+            required: ['file', 'target', 'order'],
+          },
+          description: 'un archivo va como mucho a una publicación; en una historia, un solo archivo',
+        },
+        unassigned: { type: 'array', items: { type: 'integer' }, description: 'archivos que no sabes dónde van' },
+        notes: str('dudas o avisos en una o dos frases cortas (vacío si todo está claro)'),
+      },
+      required: ['assignments'],
+    },
+  },
+  {
     name: 'learn_performance',
     description: 'Lee un informe de resultados de redes de una marca (exportación de Metricool, informe en PDF o capturas de las estadísticas de Instagram) y saca qué ha funcionado mejor y peor y por qué, para inspirar los próximos planes sin repetir lo mismo.',
     input_schema: {

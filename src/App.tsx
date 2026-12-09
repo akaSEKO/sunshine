@@ -2,6 +2,7 @@ import { BirthdaySurprise } from './components/Birthday';
 import { ShootDayHost, ShootListHost } from './components/ShootDay';
 import { IdeaHost, InboxHost } from './components/Library';
 import { autoLearn } from './lib/brandMemory';
+import { autoStats } from './lib/realFeed';
 import { WhatsNewHost } from './components/WhatsNew';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from './store/store';
@@ -21,6 +22,7 @@ import Flash from './pages/Flash';
 import Login from './pages/Login';
 import { Assistant } from './components/Assistant';
 import { PublisherHost } from './components/Publisher';
+import { UploaderHost } from './components/Uploader';
 import { RowMenuHost } from './components/RowMenu';
 import { AppMenu, GlassNav, Hub, Splash, tabIndex, Wordmark } from './components/Shell';
 import { forUser, isDone, isPiece, pieceState } from './domain/selectors';
@@ -70,7 +72,7 @@ export default function App() {
   stateRef.current = state;
   useEffect(() => {
     if (mode !== 'nube' || auth !== 'dentro') return;
-    const t = setTimeout(() => void autoLearn(stateRef.current, today, api.updateClient), 45_000);
+    const t = setTimeout(() => void autoLearn(stateRef.current, today, api.updateClient).then(() => autoStats(stateRef.current, today, api.updateClient)), 45_000);
     return () => clearTimeout(t);
   }, [mode, auth, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const route = useRoute();
@@ -213,6 +215,7 @@ export default function App() {
       {flash && <FlashSheet onClose={() => setFlash(false)} />}
       <TaskSheetHost />
       <PublisherHost />
+      <UploaderHost />
       <ShootDayHost />
       <ShootListHost />
       <BirthdaySurprise ready={boot === 'app' && !splashOn} />

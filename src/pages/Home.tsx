@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ArrowUpRight, Camera, CalendarCheck, MessageSquareText, Plus, Shuffle } from 'lucide-react';
+import { ArrowUpRight, Camera, CalendarCheck, ImageUp, MessageSquareText, Plus, Shuffle } from 'lucide-react';
+import { openUploader } from '../components/Uploader';
 import { useStore } from '../store/store';
 import { TileRow } from '../components/ui';
 import {
@@ -134,6 +135,7 @@ export default function Home() {
         tiles={[
           { key: 'tarea', label: 'Nueva tarea', sub: 'Para hoy u otro día', icon: Plus, c: '#ff7a45', onClick: () => setNewTask(true) },
           { key: 'grabar', label: 'Hoy toca grabación', sub: 'Os dejo el día libre', icon: Camera, c: '#5b7cff', onClick: () => openShootDay({}) },
+          { key: 'subir', label: 'Subir publicaciones', sub: 'Fotos y vídeos del móvil', icon: ImageUp, c: '#f2a516', onClick: openUploader },
           { key: 'semana', label: 'Programar la semana', sub: 'Copys y Metricool', icon: CalendarCheck, c: '#2fae8f', onClick: () => setWeek(true) },
           { key: 'msg', label: 'Mensaje de un cliente', sub: 'Lo paso a tareas', icon: MessageSquareText, c: '#e2559b', onClick: () => setMsg(true) },
         ]}

@@ -8,6 +8,7 @@ import { POST_STATES } from '../domain/types';
 import { addMonths, capitalize, fmtMonthYear, fmtShort, monthKey, weekdayName, fromISO, type ISODate } from '../domain/dates';
 import { ASSIGNEE_LABEL, pieceState } from '../domain/selectors';
 import { manualCreationDate } from '../domain/engine';
+import { RealFeed } from '../components/RealFeed';
 import { AssigneeSeg, DaysPicker, Field, Modal, Seg, SwatchPicker, toast, BackLink, TileRow } from '../components/ui';
 import { Media, uploadMedia } from '../lib/media';
 import { PiecePill } from '../components/tasks';
@@ -151,6 +152,7 @@ function Feed({ client }: { client: Client }) {
 
   return (
     <>
+      <RealFeed client={client} />
       <div className="cal-tools">
         <div className="nav">
           <button className="icon-btn" onClick={() => setMonth(addMonths(month, -1))} aria-label="Mes anterior"><ChevronLeft /></button>

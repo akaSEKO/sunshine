@@ -362,6 +362,62 @@ export function AssistantMemory() {
   );
 }
 
+/** Conectar Metricool por su MCP (funciona con el plan Starter): una vez, entrando en Metricool y aceptando. */
+function MetricoolConnect() {
+  const [st, setSt] = useState<{ api: boolean; mcp: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => apiFetch('/api/metricool/status', undefined, 'GET').then(async (r) => r?.ok && setSt(await r.json())).catch(() => undefined);
+  useEffect(() => {
+    if (!cloudEnabled) return;
+    void load();
+    const q = new URLSearchParams(location.search).get('metricool');
+    if (q) {
+      toast(q === 'ok' ? '¡Metricool conectado! Ya se programa directamente desde Sunshine.' : `Metricool: ${q}`);
+      history.replaceState(null, '', location.pathname + location.hash);
+    }
+  }, []);
+  const connect = async () => {
+    setBusy(true);
+    try {
+      const r = await apiFetch('/api/metricool/connect', {});
+      const j = await r?.json().catch(() => ({}));
+      if (!r?.ok || !j?.url) throw new Error(j?.error ?? 'No se ha podido empezar');
+      location.href = j.url;
+    } catch (e) {
+      toast((e as Error).message);
+      setBusy(false);
+    }
+  };
+  const off = async () => {
+    if (!confirm('¿Desconectar Metricool? Programar volverá a ser copiando el texto a mano.')) return;
+    await apiFetch('/api/metricool/disconnect', {});
+    void load();
+  };
+  return (
+    <div className="mc-conn">
+      <div className="mc-conn-h">
+        <b>Metricool</b>
+        {st && <span className={`pill ${st.api || st.mcp ? 'ok' : ''}`}>{st.api ? 'Conectado (API)' : st.mcp ? 'Conectado' : 'Sin conectar'}</span>}
+      </div>
+      {!cloudEnabled ? (
+        <p className="muted" style={{ margin: 0 }}>En la vista previa no se puede conectar.</p>
+      ) : st?.api ? (
+        <p className="muted" style={{ margin: 0 }}>Conectado con la API (plan Advanced).</p>
+      ) : st?.mcp ? (
+        <>
+          <p style={{ margin: 0 }}>Sunshine programa directamente en Metricool, propone la mejor hora para los posts y lee las estadísticas de Instagram cada semana.</p>
+          <button className="btn sm ghost" style={{ justifySelf: 'start' }} onClick={off}>Desconectar</button>
+        </>
+      ) : (
+        <>
+          <p style={{ margin: 0 }}>Con vuestro plan (Starter) se puede conectar igual, por la conexión que Metricool da a los asistentes. Al pulsar, se abre Metricool: entráis con vuestra cuenta y aceptáis. Vuestra contraseña solo se escribe en Metricool.</p>
+          <button className="btn primary" style={{ justifySelf: 'start' }} disabled={busy} onClick={connect}>{busy ? <Loader2 className="spin" /> : <ExternalLink />}Conectar Metricool</button>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function Connections() {
   return (
     <div>
@@ -369,9 +425,8 @@ export function Connections() {
       <dl className="kv" style={{ marginTop: 14 }}>
         <dt>Ayudante</dt>
         <dd>Necesita el secreto <code>ANTHROPIC_API_KEY</code> en Cloudflare (sunshine → Settings → Variables and Secrets → tipo Secret). Se crea en console.anthropic.com → API Keys.</dd>
-        <dt>Metricool</dt>
-        <dd>Con vuestro plan (Starter), «Programar» prepara el copy y los hashtags, los copia y abre Metricool para terminar allí. Si algún día pasáis a Advanced, añadiendo <code>METRICOOL_TOKEN</code> y <code>METRICOOL_USER_ID</code> en Cloudflare se programa directamente desde Sunshine.</dd>
       </dl>
+      <MetricoolConnect />
       <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>Las claves nunca se escriben en la app ni en el chat: solo en Cloudflare.</p>
     </div>
   );

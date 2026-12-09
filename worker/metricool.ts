@@ -58,6 +58,43 @@ export async function brands(env: McEnv) {
   };
 }
 
+/** Comprueba y prepara la publicación (archivos firmados incluidos); lo usan la API y el MCP. */
+export async function scheduleBody(sb: SupabaseClient, inp: ScheduleInput): Promise<{ error: string } | { body: Record<string, unknown> }> {
+  if (!inp.blogId) return { error: 'Esta marca no tiene su marca de Metricool asociada (Ajustes → Marcas).' };
+  if (!inp.networks?.length) return { error: 'Elige al menos una red.' };
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(inp.dateTime ?? '')) return { error: 'Fecha y hora no válidas.' };
+  const media: string[] = [];
+  for (const m of inp.media ?? []) {
+    if (m.startsWith('sb:')) {
+      const { data, error } = await sb.storage.from('media').createSignedUrl(m.slice(3), 7 * 86400);
+      if (error || !data) return { error: 'No se ha podido preparar un archivo: ' + (error?.message ?? '') };
+      media.push(data.signedUrl);
+    } else if (/^https:\/\//.test(m)) media.push(m);
+  }
+  if (inp.networks.includes('tiktok') && !media.length) return { error: 'TikTok necesita un vídeo.' };
+  if (media.length === 0) return { error: 'Falta el archivo.' };
+  const collaborators = (inp.collaborators ?? []).map((u) => u.replace(/^@/, '').trim()).filter(Boolean);
+  const body: Record<string, unknown> = {
+    publicationDate: { dateTime: `${inp.dateTime}:00`, timezone: 'Europe/Madrid' },
+    text: inp.text ?? '',
+    providers: inp.networks.map((network) => ({ network })),
+    autoPublish: inp.autoPublish !== false,
+    draft: !!inp.draft,
+    saveExternalMediaFiles: true,
+    media,
+  };
+  if (inp.firstComment) body.firstCommentText = inp.firstComment;
+  if (inp.networks.includes('instagram')) {
+    body.instagramData = {
+      type: inp.type,
+      ...(inp.type === 'REEL' ? { showReelOnFeed: inp.showReelOnFeed !== false } : {}),
+      ...(collaborators.length ? { collaborators: collaborators.map((username) => ({ username, deleted: false })) } : {}),
+    };
+  }
+  if (inp.networks.includes('tiktok')) body.tiktokData = { privacyOption: 'PUBLIC_TO_EVERYONE' };
+  return { body };
+}
+
 export async function schedule(env: McEnv, sb: SupabaseClient, inp: ScheduleInput) {
   if (!env.METRICOOL_TOKEN || !env.METRICOOL_USER_ID) return { status: 503, data: { error: 'Falta conectar Metricool (secretos METRICOOL_TOKEN y METRICOOL_USER_ID).' } };
   if (!inp.blogId) return { status: 400, data: { error: 'Esta marca no tiene su marca de Metricool asociada (Ajustes → Clientes).' } };

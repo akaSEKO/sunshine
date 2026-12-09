@@ -1,3 +1,4 @@
+import { RealFeed } from '../components/RealFeed';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { IdeaEditor } from './IdeaBox';
 import {
@@ -558,6 +559,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
             <div className="plan-layout">
               <div>
                 <FeedBoard plan={plan} client={client} dates={assign.map((t) => t?.date)} onOpen={setOpenPost} />
+                <RealFeed client={client} />
 
                 <h3 className="plan-sub-h">Feed de historias</h3>
                 {packs.length === 0 ? (

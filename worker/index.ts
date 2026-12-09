@@ -13,10 +13,12 @@ import { addDays } from '../src/domain/dates';
 import { generateVapidKeys, sendPush, type PushSubscriptionJSON, type VapidKeys } from './webpush';
 import { CATEGORIES, plan, type Category, type Notif, type Prefs } from './jobs';
 import { assistant } from './assistant';
-import { brands, schedule, type McEnv } from './metricool';
+import { brands, schedule, scheduleBody, type McEnv } from './metricool';
+import { connectFinish, connectStart, connected as mcpConnected, disconnect as mcpDisconnect, mcpBestHour, mcpBrands, mcpInstagram, mcpSchedule } from './mcp';
 import { inbox, shortcutToken } from './public';
 import { igInfo, imageDataUrl } from './instagram';
 import { weeklyBackup } from './backup';
+import { weeklyStats } from './stats';
 
 interface Env extends McEnv {
   ASSETS: { fetch: (req: Request) => Promise<Response> };
@@ -114,6 +116,11 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
 
   // Entradas públicas protegidas por un enlace secreto (sin sesión)
+  if (path === '/api/metricool/callback') {
+    const u = new URL(req.url);
+    const r = await connectFinish(sb, u).catch((e) => ({ ok: false, message: (e as Error).message }));
+    return Response.redirect(`${u.origin}/?metricool=${r.ok ? 'ok' : encodeURIComponent(r.message)}#ajustes`, 302);
+  }
   if (path === '/api/inbox' && req.method === 'POST') {
     const body = await req.json().catch(async () => ({ text: await req.text().catch(() => '') }));
     const key = new URL(req.url).searchParams.get('k') ?? String(body?.k ?? '');
@@ -198,13 +205,67 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     const r = await assistant(env.ANTHROPIC_API_KEY, body);
     return json(r.data, r.status);
   }
+  // Metricool: con la API (plan Advanced) si hay token; si no, por su MCP (cualquier plan) si está conectado
+  const viaApi = !!(env.METRICOOL_TOKEN && env.METRICOOL_USER_ID);
+  const mcpErr = (e: unknown) => json({ error: (e as Error).message ?? 'Error de Metricool' }, 502);
+  if (path === '/api/metricool/status') return json({ api: viaApi, mcp: await mcpConnected(sb) });
+  if (path === '/api/metricool/connect') {
+    try {
+      return json({ url: await connectStart(sb, new URL(req.url).origin, me) });
+    } catch (e) {
+      return mcpErr(e);
+    }
+  }
+  if (path === '/api/metricool/disconnect') {
+    await mcpDisconnect(sb);
+    return json({ ok: true });
+  }
   if (path === '/api/metricool/brands') {
-    const r = await brands(env);
-    return json(r.data, r.status);
+    if (viaApi) {
+      const r = await brands(env);
+      return json(r.data, r.status);
+    }
+    if (!(await mcpConnected(sb))) return json({ error: 'Metricool sin conectar: Ajustes → Conexiones → Conectar Metricool.' }, 503);
+    try {
+      return json({ brands: await mcpBrands(sb), via: 'mcp' });
+    } catch (e) {
+      return mcpErr(e);
+    }
   }
   if (path === '/api/metricool/schedule') {
-    const r = await schedule(env, sb, body);
-    return json(r.data, r.status);
+    if (viaApi) {
+      const r = await schedule(env, sb, body);
+      return json(r.data, r.status);
+    }
+    if (!(await mcpConnected(sb))) return json({ error: 'Metricool sin conectar: Ajustes → Conexiones → Conectar Metricool.' }, 503);
+    const prep = await scheduleBody(sb, body);
+    if ('error' in prep) return json({ error: prep.error }, 400);
+    try {
+      return json(await mcpSchedule(sb, String(body.blogId), prep.body));
+    } catch (e) {
+      return mcpErr(e);
+    }
+  }
+  if (path === '/api/metricool/besttime') {
+    if (!(await mcpConnected(sb))) return json({ hour: null });
+    try {
+      return json({ hour: await mcpBestHour(sb, String(body.blogId), String(body.date)) });
+    } catch {
+      return json({ hour: null });
+    }
+  }
+  if (path === '/api/metricool/feed') {
+    if (!(await mcpConnected(sb))) return json({ error: 'Metricool sin conectar' }, 503);
+    try {
+      const posts = await mcpInstagram(sb, String(body.blogId), String(body.from), String(body.to));
+      if (body.clientId && /^[\w-]+$/.test(String(body.clientId))) {
+        const file = new TextEncoder().encode(JSON.stringify({ at: new Date().toISOString(), from: body.from, to: body.to, posts }));
+        await sb.storage.from('media').upload(`feeds/${body.clientId}.json`, file, { contentType: 'application/json', upsert: true }).catch(() => undefined);
+      }
+      return json({ posts });
+    } catch (e) {
+      return mcpErr(e);
+    }
   }
   return json({ error: 'No encontrado' }, 404);
 }
@@ -272,6 +333,10 @@ export async function runSchedule(env: Env, when = new Date()) {
   // Lunes entre las 6:15 y las 7:15: copia de seguridad semanal (una vez)
   if (new Date(`${date}T12:00:00Z`).getUTCDay() === 1 && minutes >= 375 && minutes < 435) {
     await weeklyBackup(sb, date).catch((e) => console.error('copia', e));
+  }
+  // Lunes entre las 6:45 y las 7:45: estadísticas de Instagram desde Metricool (una vez)
+  if (new Date(`${date}T12:00:00Z`).getUTCDay() === 1 && minutes >= 405 && minutes < 465) {
+    await weeklyStats(sb, date).catch((e) => console.error('estadísticas', e));
   }
   const [members, prefs, tasks, clients, holidays, projects, personal, finance, library] = await Promise.all([
     sb.from('members').select('name').then((r) => (r.data ?? []).map((m) => m.name as UserId)),

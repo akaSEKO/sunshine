@@ -6,8 +6,8 @@ import { WD_LETTER } from '../domain/dates';
 import { ASSIGNEE_LABEL } from '../domain/selectors';
 
 export function Modal({
-  title, onClose, children, footer, wide, sub,
-}: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; sub?: ReactNode }) {
+  title, onClose, children, footer, wide, sub, cls,
+}: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; sub?: ReactNode; cls?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -22,7 +22,7 @@ export function Modal({
   }, [onClose]);
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`sheet${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" tabIndex={-1} ref={ref}>
+      <div className={`sheet${wide ? ' wide' : ''}${cls ? ` ${cls}` : ''}`} role="dialog" aria-modal="true" tabIndex={-1} ref={ref}>
         <div className="sheet-h">
           <div>
             <h2>{title}</h2>
