@@ -199,14 +199,14 @@ function IdeaCard({ idea: i, client, showBrand, onEdit, onOpen }: { idea: Conten
 }
 
 /** Nueva idea o editar una: marca, tipo, título, descripción, enlace(s) y captura. */
-function IdeaEditor({ idea, defaultClient, fixedClient, onClose }: { idea?: ContentIdea; defaultClient?: string; fixedClient?: string; onClose: () => void }) {
+export function IdeaEditor({ idea, defaultClient, fixedClient, onClose, seed, onSaved, heading }: { idea?: ContentIdea; defaultClient?: string; fixedClient?: string; onClose: () => void; seed?: Partial<ContentIdea>; onSaved?: (i: ContentIdea) => void; heading?: string }) {
   const { state, api } = useStore();
   const clients = state.clients.filter((c) => !c.archived);
-  const [cid, setCid] = useState(idea?.clientId ?? fixedClient ?? defaultClient ?? clients[0]?.id ?? '');
-  const [kind, setKind] = useState<IdeaKind>(idea?.kind ?? 'Reel');
-  const [title, setTitle] = useState(idea?.title ?? (idea && !idea.title ? idea.text : ''));
-  const [desc, setDesc] = useState(idea?.desc ?? '');
-  const [link, setLink] = useState(idea?.link ?? '');
+  const [cid, setCid] = useState(idea?.clientId ?? fixedClient ?? seed?.clientId ?? defaultClient ?? clients[0]?.id ?? '');
+  const [kind, setKind] = useState<IdeaKind>(idea?.kind ?? seed?.kind ?? 'Reel');
+  const [title, setTitle] = useState(idea?.title ?? (idea && !idea.title ? idea.text : seed?.title ?? ''));
+  const [desc, setDesc] = useState(idea?.desc ?? seed?.desc ?? '');
+  const [link, setLink] = useState(idea?.link ?? seed?.link ?? '');
   const [shot, setShot] = useState(idea?.shot);
   const [info, setInfo] = useState<{ title?: string; thumb?: string; platform?: string; caption?: string; hashtags?: string[] } | null>(idea?.linkTitle || idea?.thumb || idea?.caption ? { title: idea.linkTitle, thumb: idea.thumb, caption: idea.caption, hashtags: idea.hashtags } : null);
   const [busy, setBusy] = useState('');
@@ -290,7 +290,8 @@ function IdeaEditor({ idea, defaultClient, fixedClient, onClose }: { idea?: Cont
         // Si cambia lo que se ve, Banano la vuelve a mirar
         if (idea?.ai && (idea.title !== next.title || idea.desc !== next.desc || idea.shot !== next.shot || idea.link !== next.link || idea.kind !== next.kind)) next.ai = undefined;
         api.upsertIdea(next);
-        toast(idea ? 'Idea guardada.' : 'Idea guardada en la caja.');
+        if (onSaved) onSaved(next);
+        else toast(idea ? 'Guardado.' : 'Guardado en la biblioteca.');
       }
       ui('pick');
       onClose();
@@ -302,7 +303,7 @@ function IdeaEditor({ idea, defaultClient, fixedClient, onClose }: { idea?: Cont
   const can = !!cid && (many || !!title.trim() || !!links.length || !!shot || !!desc.trim());
   return (
     <Modal
-      title={idea ? 'Editar' : 'Añadir a la biblioteca'}
+      title={heading ?? (idea ? 'Editar' : 'Añadir a la biblioteca')}
       onClose={onClose}
       footer={
         <>

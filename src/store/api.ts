@@ -2,6 +2,7 @@ import type {
   AppState, Assignee, Attachment, Client, ContentIdea, ContentPlan, FinanceDoc, FlashNote, Holiday, Meeting, Note, PersonalDoc, PostCard, PostState,
   Prep, Project, Rule, Shoot, Task, TaskStatus, ThemePref, UserId,
 } from '../domain/types';
+import { reconcileScript, ensureKeys, stampScript } from '../domain/scriptSync';
 import { seedState } from '../domain/seed';
 import { syncTasks } from '../domain/engine';
 import { addDays, todayISO, type ISODate } from '../domain/dates';
@@ -14,7 +15,30 @@ import { anchorPlan, resyncPlans, syncPlanToFeed, unanchorPlan, unsyncPlan } fro
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
-function putPlan(s: AppState, plan: ContentPlan): AppState {
+/** Claves fijas en las publicaciones y el guion al día con el plan (sin volver a generarlo). */
+function withScript(plan: ContentPlan, prev0?: ContentPlan): ContentPlan {
+  // Si el plan de antes aún no tenía claves, se las ponemos primero (así el primer cambio también llega al guion)
+  let prev = prev0;
+  if (prev && prev.items.some((i) => !i.key)) prev = { ...prev, items: ensureKeys(prev.items) };
+  if (prev?.draft && prev.draft.items.some((i) => !i.key)) prev = { ...prev, draft: { ...prev.draft, items: ensureKeys(prev.draft.items.map((it, i) => (it.key || !prev!.items[i]?.key ? it : { ...it, key: prev!.items[i].key })) ) } };
+  let p = plan;
+  const items = ensureKeys(p.items, prev?.items);
+  if (items !== p.items) p = { ...p, items };
+  if (p.draft) {
+    // El documento y el plan comparten la clave de cada posición
+    const ditems = ensureKeys(p.draft.items.map((it, i) => (it.key || !p.items[i]?.key ? it : { ...it, key: p.items[i].key })), prev?.draft?.items);
+    if (ditems !== p.draft.items) p = { ...p, draft: { ...p.draft, items: ditems } };
+  }
+  if (!p.script) return p;
+  const sourceOf = (x: ContentPlan) => (x.items.some((i) => i.concept) ? x.items : x.draft?.items ?? x.items);
+  let base = p.script;
+  if (!base.keys && prev?.script) base = stampScript(base, sourceOf(prev));
+  const script = reconcileScript(base, sourceOf(p));
+  return script === p.script ? p : { ...p, script };
+}
+
+function putPlan(s: AppState, plan0: ContentPlan): AppState {
+  const plan = withScript(plan0, s.plans.find((d) => d.id === plan0.id));
   const plans = s.plans.some((d) => d.id === plan.id) ? s.plans.map((d) => (d.id === plan.id ? plan : d)) : sorted('plans', [...s.plans, plan]);
   const next = { ...s, plans };
   if (plan.status === 'aprobado') return { ...next, posts: syncPlanToFeed(next, plan).posts };

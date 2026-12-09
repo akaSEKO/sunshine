@@ -410,12 +410,14 @@ function PickCard({ idea: i, showBrand, onPick }: { idea: ContentIdea; showBrand
   );
 }
 
-/** Pasa una referencia a una publicación del plan. */
+/** Pasa una referencia a una publicación del plan: nombre, idea y planos (uno por línea). */
 export function fromLibrary(i: ContentIdea): { concept: string; description: string; how?: string; ideaId: string; refUrl?: string; format?: 'Reel' | 'Carrusel' } {
+  const sentences = (t?: string) => (t ?? '').split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter((x) => x.length > 3);
+  const how = i.ai?.how?.trim() || sentences(i.desc).join('\n') || undefined;
   return {
     concept: ideaTitle(i),
-    description: i.ai?.summary ?? i.desc ?? i.caption?.split('\n')[0] ?? '',
-    how: i.ai?.how || (i.desc && i.ai ? undefined : i.desc) || undefined,
+    description: i.ai?.summary ?? i.desc ?? sentences(i.caption)[0] ?? '',
+    how,
     ideaId: i.id,
     refUrl: i.link,
     format: i.kind === 'Reel' ? 'Reel' : i.kind === 'Carrusel' ? 'Carrusel' : undefined,

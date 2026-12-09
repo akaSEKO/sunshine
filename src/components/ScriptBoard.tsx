@@ -11,7 +11,6 @@ import { useStore } from '../store/store';
 import { openIdea } from './Library';
 import { Seg } from './ui';
 
-export const shotKey = (d: number, b: number, s: number) => `${d}.${b}.${s}`;
 type Filter = 'todo' | 'video' | 'foto';
 
 /** ¿Es de vídeo (reel o historia en vídeo)? */
@@ -35,7 +34,7 @@ export function refName(r: PieceRef, plan: ContentPlan): string {
   return `Pack ${a}${b ? ` · ${b}` : ''}${x ? ` · ${x.kind}` : p.concept ? ` · ${p.concept}` : ''}`;
 }
 
-function Editable({ text, onSave, className, multiline }: { text: string; onSave: (t: string) => void; className?: string; multiline?: boolean }) {
+function Editable({ text, onSave, className, multiline, allowEmpty }: { text: string; onSave: (t: string) => void; className?: string; multiline?: boolean; allowEmpty?: boolean }) {
   const [v, setV] = useState<string | null>(null);
   if (v === null)
     return (
@@ -46,7 +45,10 @@ function Editable({ text, onSave, className, multiline }: { text: string; onSave
     );
   const done = () => {
     const t = v.trim();
-    if (t && t !== text) onSave(t);
+    if (t !== text.trim() && (t || allowEmpty)) {
+      if (!t && !confirm('¿Quitarlo? (lo habéis dejado vacío)')) return;
+      onSave(t);
+    }
     setV(null);
   };
   return (
@@ -62,20 +64,22 @@ function Editable({ text, onSave, className, multiline }: { text: string; onSave
 }
 
 export function ScriptBoard({
-  script, plan, client, onToggle, onShotText, onBlockTitle, onPieceName,
+  script, plan, client, onToggle, onShotText, onBlockTitle, onPieceName, onRefTitle,
 }: {
   script: ShootScript;
   plan: ContentPlan;
   client: Client;
-  onToggle: (key: string) => void;
+  onToggle: (d: number, b: number, s: number) => void;
+  /** Texto vacío = quitar el plano */
   onShotText: (d: number, b: number, s: number, text: string) => void;
   onBlockTitle: (d: number, b: number, title: string) => void;
   onPieceName: (r: PieceRef, name: string) => void;
+  /** Nombre de la referencia de una publicación: cambiarlo cambia el título; vaciarlo quita la referencia */
+  onRefTitle: (r: PieceRef, title: string) => void;
 }) {
   const { state } = useStore();
   const [filter, setFilter] = useState<Filter>('todo');
   const [hideDone, setHideDone] = useState(false);
-  const done = script.done ?? {};
   const who = (u: UserId) => (u === 'jenni' ? 'J' : 'S');
 
   const ideaOf = (refs: PieceRef[]) => {
@@ -83,7 +87,7 @@ export function ScriptBoard({
       if (r[0] !== 'P') continue;
       const it = plan.items[Number(r.slice(1).split('.')[0]) - 1];
       const idea = it?.ideaId ? state.ideas.find((x) => x.id === it.ideaId) : undefined;
-      if (idea) return idea;
+      if (idea) return { idea, ref: r.split('.')[0], item: it };
     }
     return undefined;
   };
@@ -95,7 +99,7 @@ export function ScriptBoard({
     const sh = shotOf(x);
     if (!keep(sh.refs?.length ? sh.refs : b.refs)) return;
     total++;
-    if (done[shotKey(di, bi, si)]) ticked++;
+    if (sh.done) ticked++;
   })));
 
   const color = (r: PieceRef) => {
@@ -125,45 +129,52 @@ export function ScriptBoard({
             {script.days.length > 1 && <h3 className="sb-day-h">{d.title}<small>{d.when}</small></h3>}
             {blocks.map(({ b, bi }) => {
               const n = script.days.slice(0, di).reduce((s, x) => s + x.blocks.length, 0) + bi + 1;
-              const shots = b.shots.map((x, si) => ({ sh: shotOf(x), si })).filter(({ sh, si }) => keep(sh.refs?.length ? sh.refs : b.refs) && !(hideDone && done[shotKey(di, bi, si)]));
-              const allDone = b.shots.every((_, si) => done[shotKey(di, bi, si)]);
-              const blockIdeas = [...new Map(b.shots.map((x) => ideaOf(shotOf(x).refs ?? [])).filter((x): x is NonNullable<typeof x> => !!x).map((x) => [x.id, x])).values()];
+              const shots = b.shots.map((x, si) => ({ sh: shotOf(x), si })).filter(({ sh }) => keep(sh.refs?.length ? sh.refs : b.refs) && !(hideDone && sh.done));
+              const allDone = b.shots.length > 0 && b.shots.every((x) => shotOf(x).done);
+              const pieceRefs = [...new Set([...b.refs, ...b.shots.flatMap((x) => shotOf(x).refs ?? [])])];
+              const single = pieceRefs.length === 1 ? pieceRefs[0] : undefined;
+              const blockIdeas = [...new Map(b.shots.map((x) => ideaOf(shotOf(x).refs ?? [])).filter((x): x is NonNullable<typeof x> => !!x).map((x) => [x.ref, x])).values()];
               return (
                 <section className={`sb-block${allDone ? ' done' : ''}`} key={bi}>
                   <div className="sb-block-h">
                     <span className="sb-n">{n}</span>
                     <div className="sb-block-t">
-                      <Editable text={b.title} onSave={(t) => onBlockTitle(di, bi, t)} className="sb-title" />
-                      {(b.time || b.dur) && <small>{[b.time, b.dur].filter(Boolean).join(' · ')}</small>}
+                      <Editable text={b.title} onSave={(t) => { onBlockTitle(di, bi, t); if (single?.[0] === 'P' && !blockIdeas.length) onPieceName(single, t); }} className="sb-title" />
+                      <small>
+                        {single && <span className="sb-ref sm" style={{ ['--c' as string]: color(single) }}>{refName(single, plan).split(' · ')[0]}</span>}
+                        {[b.time, b.dur].filter(Boolean).join(' · ')}
+                      </small>
                     </div>
                   </div>
-                  {blockIdeas.map((idea) => (
-                    <button key={idea.id} type="button" className="sb-lib" onClick={() => openIdea(idea.id)} title="Abrir la referencia en la biblioteca">
-                      <Library />Referencia: {ideaTitle(idea)}
-                    </button>
+                  {blockIdeas.map(({ idea, ref, item }) => (
+                    <div key={ref} className="sb-lib">
+                      <button type="button" className="sb-lib-open" onClick={() => openIdea(idea.id)} aria-label="Abrir la referencia en la biblioteca"><Library /></button>
+                      <span>Referencia:</span>
+                      <Editable text={item.concept || ideaTitle(idea)} allowEmpty onSave={(t) => onRefTitle(ref, t)} />
+                    </div>
                   ))}
                   {shots.length === 0 && <p className="muted sb-all">Todo grabado ✓</p>}
                   <ul className="sb-shots">
                     {shots.map(({ sh, si }) => {
-                      const key = shotKey(di, bi, si);
-                      const d0 = done[key];
+                      const d0 = sh.done;
                       const refs = sh.refs?.length ? sh.refs : [];
-                      const idea = ideaOf(refs);
+                      const idea = ideaOf(refs)?.idea;
                       return (
                         <li key={si} className={`sb-shot${d0 ? ' done' : ''}`}>
-                          <button type="button" className={`sb-tick${d0 ? ' on' : ''}`} role="checkbox" aria-checked={!!d0} aria-label={d0 ? 'Marcar como no grabado' : 'Marcar como grabado'} onClick={() => onToggle(key)}>
+                          <button type="button" className={`sb-tick${d0 ? ' on' : ''}`} role="checkbox" aria-checked={!!d0} aria-label={d0 ? 'Marcar como no grabado' : 'Marcar como grabado'} onClick={() => onToggle(di, bi, si)}>
                             {d0 ? who(d0.by) : ''}
                           </button>
                           <div className="sb-shot-b">
                             <span className={idea ? 'sb-linktext' : undefined}>
-                              <Editable text={sh.text} onSave={(t) => onShotText(di, bi, si, t)} multiline />
+                              {sh.fresh && !d0 && <span className="sb-new">Nuevo</span>}
+                              <Editable text={sh.text} onSave={(t) => onShotText(di, bi, si, t)} multiline allowEmpty />
                               {idea && (
                                 <button type="button" className="sb-libicon" onClick={() => openIdea(idea.id)} aria-label={`Ver la referencia «${ideaTitle(idea)}»`} title={`Referencia: ${ideaTitle(idea)}`}>
                                   <Library />
                                 </button>
                               )}
                             </span>
-                            {refs.length > 0 && (
+                            {refs.length > 0 && !(single && refs.length === 1 && refs[0] === single) && (
                               <span className="sb-refs">
                                 {refs.map((r) => (
                                   <span key={r} className="sb-ref" style={{ ['--c' as string]: color(r) }}>

@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { IdeaEditor } from './IdeaBox';
 import {
-  ArrowDown, ArrowUp, Maximize2, CalendarCheck, CalendarDays, ChevronDown, ChevronRight, Clapperboard, Download, ExternalLink, FileText, Film, Instagram, Library, Lightbulb, Link2, Loader2, PenLine, Plus, RefreshCw, Replace, Sparkles, Trash2, Type, Undo2, X,
+  ArrowDown, ArrowUp, Check, Maximize2, CalendarCheck, CalendarDays, ChevronDown, ChevronRight, Clapperboard, Download, ExternalLink, FileText, Film, Instagram, Library, Lightbulb, Link2, Loader2, PenLine, Plus, RefreshCw, Replace, Sparkles, Trash2, Type, Undo2, X,
 } from 'lucide-react';
 import { uid, useStore } from '../store/store';
-import type { Client, ContentIdea, ContentPlan, PieceRef, PlanItem, StoryPack, StoryPiece } from '../domain/types';
+import type { Client, ContentIdea, ContentPlan, PieceRef, PlanItem, ShootShot, StoryPack, StoryPiece } from '../domain/types';
+import { howLines } from '../domain/scriptSync';
 import { shotOf } from '../domain/script';
 import { ideasForPlan } from '../domain/ideas';
 import { dayLabel, draftAsPlan, itemColor, monthUpper, packColor, packSummary, planAssignment, planImgRefs, planMain, planPalette, planSlotsAll, planStart, transferDraft, withDays } from '../domain/plans';
@@ -308,17 +310,23 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
     });
   };
   const setItem = (i: number, p: Partial<PlanItem>) => up({ items: plan.items.map((it, k) => (k === i ? { ...it, ...p } : it)) });
+  /** Quitar la referencia de una publicación (la publicación se queda como está). */
+  const unlinkRef = (i: number) => {
+    const id = plan.items[i]?.ideaId;
+    setItem(i, { ideaId: undefined, refUrl: undefined });
+    if (id && !plan.items.some((x, k) => k !== i && x.ideaId === id)) api.patchIdeas({ [id]: { usedInPlan: undefined } });
+  };
   /** «Cambiar por uno de la biblioteca»: nombre, idea, planos, enlace (y el estilo del copy sale de su texto). */
   const swapFromLibrary = (i: number, idea: ContentIdea) => {
     const f = fromLibrary(idea);
     remember();
     const prevId = plan.items[i]?.ideaId;
-    setItem(i, { concept: f.concept, description: f.description || plan.items[i].description, how: f.how ?? plan.items[i].how, ideaId: f.ideaId, refUrl: f.refUrl, ...(f.format ? { format: f.format } : {}) });
+    setItem(i, { concept: f.concept, description: f.description || plan.items[i].description, how: f.how ?? '', ideaId: f.ideaId, refUrl: f.refUrl, ...(f.format ? { format: f.format } : {}) });
     const marks: Record<string, Partial<ContentIdea>> = { [idea.id]: { usedInPlan: plan.id } };
     if (prevId && prevId !== idea.id && !plan.items.some((x, k) => k !== i && x.ideaId === prevId)) marks[prevId] = { usedInPlan: undefined };
     api.patchIdeas(marks);
     setPicking(null);
-    toast(`La ${i + 1} es ahora «${f.concept}». El copy seguirá el estilo de la referencia.`, undo);
+    toast(`La ${i + 1} es ahora «${f.concept}». Plan, PDF${plan.script ? ', guion' : ''}${plan.status === 'aprobado' ? ' y calendario' : ''} al día.`, undo);
   };
   const move = (i: number, d: -1 | 1) => {
     const j = i + d;
@@ -393,44 +401,9 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
   const st = stage(plan);
   const aiOff = !!busy || !cloudEnabled;
 
-  return (
-    <>
-      <BackLink to={{ name: 'planes' }}>Planes de contenido</BackLink>
-      <header className="pe-hero" style={{ ['--c' as string]: planMain(client) }}>
-        <div className="pe-hero-t">
-          <small>{client.name.toUpperCase()} · {plan.items.length || draft?.items.length || plan.count || 9} publicaciones{packs.length ? ` · ${packs.length} packs de historias` : ''}</small>
-          <h1>Plan de {monthLabel(plan.month).toLowerCase()}</h1>
-          <span className="pe-hero-dots">{(plan.items.length ? plan.items : draft?.items ?? []).map((it, i, a) => <i key={i} style={{ background: itemColor(client, it, i + 1, a.length) }} />)}</span>
-        </div>
-        <div className="pe-hero-r">
-          <span className={`pill ${st.tone}`}>{st.label}</span>
-          <button className="icon-btn ghost" aria-label="Eliminar el plan" onClick={() => { if (confirm('¿Eliminar este plan? Si está en el calendario, se quita también de allí.')) { api.removePlan(plan.id); go({ name: 'planes' }); } }}><Trash2 /></button>
-        </div>
-      </header>
-      <nav className="pe-nav" aria-label="Apartados del plan">
-        {TABS.map((t) => {
-          const Icon = t.icon;
-          const sub = tabStatus(t.v);
-          return (
-            <button key={t.v} type="button" className={`pe-tile${tab === t.v ? ' on' : ''}`} style={{ ['--tc' as string]: t.c }} aria-pressed={tab === t.v} onClick={() => setTab(t.v)}>
-              <span className="pe-tile-ic"><Icon /></span>
-              <b>{t.l}</b>
-              {sub && <small>{sub}</small>}
-            </button>
-          );
-        })}
-      </nav>
-      <SetupNotice />
-      {noTemplate && (
-        <p className="note warn">
-          Falta el logo o las fotos fijas de {client.name}: súbelos en Ajustes → Clientes: plantillas y enlaces → {client.name} → Plan de contenido.
-        </p>
-      )}
-
-      {tab === 'plan' && (<>
-      {/* 1 · Documento */}
+  const bananoDoc = (
       <section className="card plan-step">
-        <StepHead n={1} title="Documento" sub="Banano genera el PDF. Con «Editar» cambiáis cualquier texto, color o página tocándolo; para cambios grandes, se lo pedís a Banano." done={transferred} />
+        {!hasPlan && <StepHead n={1} title={draft ? 'Propuesta de Banano' : 'Generar el plan'} sub={draft ? 'Revisadla: con «Editar» cambiáis cualquier texto o color tocándolo; para cambios grandes, pedídselo a Banano abajo. Cuando os guste, «Usar este plan».' : 'Banano prepara el plan del mes (con las ideas de la biblioteca). También lo podéis escribir a mano.'} />}
         {!draft && busy !== 'gen' && (
           <div className="form">
             <div className="row2">
@@ -450,6 +423,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
             <div className="chips-row">
               <button className="btn primary" disabled={aiOff} onClick={() => generate()}><Sparkles />Generar PDF</button>
               {!cloudEnabled && <span className="muted" style={{ fontSize: 12.5 }}>En la vista previa Banano no puede generar.</span>}
+              <button className="btn ghost" onClick={() => up({ items: blankItems(Number(count) || plan.count || 9) })}><PenLine />Escribirlo a mano</button>
             </div>
           </div>
         )}
@@ -491,53 +465,102 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
             {busy === 'change' && <p className="note" style={{ margin: '8px 0 0' }}>Banano está aplicando el cambio…</p>}
             <div className="plan-step-foot">
               <button className="btn ghost sm" disabled={aiOff} onClick={() => { if (confirm('¿Descartar este PDF y generar otro desde cero?')) void generate(); }}><RefreshCw />Generar otro</button>
-              <button className="btn primary" disabled={!!busy} onClick={transfer}><ChevronDown />{transferred ? 'Volver a traspasar' : 'Traspasar al plan de contenido'}</button>
+              <button className="btn primary" disabled={!!busy} onClick={transfer}><ChevronDown />{transferred ? 'Volver a usar esta propuesta (sustituye el plan)' : 'Usar este plan'}</button>
             </div>
           </>
         )}
       </section>
+  );
 
-      {/* 2 · Plan de contenido */}
+  return (
+    <>
+      <BackLink to={{ name: 'planes' }}>Planes de contenido</BackLink>
+      <header className="pe-hero" style={{ ['--c' as string]: planMain(client) }}>
+        <div className="pe-hero-t">
+          <small>{client.name.toUpperCase()} · {plan.items.length || draft?.items.length || plan.count || 9} publicaciones{packs.length ? ` · ${packs.length} packs de historias` : ''}</small>
+          <h1>Plan de {monthLabel(plan.month).toLowerCase()}</h1>
+          <span className="pe-hero-dots">{(plan.items.length ? plan.items : draft?.items ?? []).map((it, i, a) => <i key={i} style={{ background: itemColor(client, it, i + 1, a.length) }} />)}</span>
+        </div>
+        <div className="pe-hero-r">
+          <span className={`pill ${st.tone}`}>{st.label}</span>
+          <button className="icon-btn ghost" aria-label="Eliminar el plan" onClick={() => { if (confirm('¿Eliminar este plan? Si está en el calendario, se quita también de allí.')) { api.removePlan(plan.id); go({ name: 'planes' }); } }}><Trash2 /></button>
+        </div>
+      </header>
+      <nav className="pe-nav" aria-label="Apartados del plan">
+        {TABS.map((t) => {
+          const Icon = t.icon;
+          const sub = tabStatus(t.v);
+          return (
+            <button key={t.v} type="button" className={`pe-tile${tab === t.v ? ' on' : ''}`} style={{ ['--tc' as string]: t.c }} aria-pressed={tab === t.v} onClick={() => setTab(t.v)}>
+              <span className="pe-tile-ic"><Icon /></span>
+              <b>{t.l}</b>
+              {sub && <small>{sub}</small>}
+            </button>
+          );
+        })}
+      </nav>
+      <SetupNotice />
+      {noTemplate && (
+        <p className="note warn">
+          Falta el logo o las fotos fijas de {client.name}: súbelos en Ajustes → Clientes: plantillas y enlaces → {client.name} → Plan de contenido.
+        </p>
+      )}
+
+      {tab === 'plan' && (<>
+      {!hasPlan && bananoDoc}
+      {/* El plan: publicaciones, historias y lo que se necesita para grabar */}
+      {(hasPlan || plan.items.length > 0) && (
       <section className="card plan-step" ref={planRef}>
-        <StepHead n={2} title="Plan de contenido" sub="Lo que se exporta al calendario. Aquí lo podéis retocar a mano: cambiar un reel por un carrusel, un texto, el orden…" done={plan.status === 'aprobado'} />
-        {!hasPlan && plan.items.length === 0 ? (
-          <div className="plan-empty">
-            <p>{draft ? 'Cuando os guste el PDF, pulsad «Traspasar al plan de contenido» y aparecerá aquí.' : 'Genera el PDF arriba y traspásalo, o escribe el plan a mano.'}</p>
-            <button className="btn sm" onClick={() => up({ items: blankItems(Number(count) || plan.count || 9) })}><PenLine />Escribirlo a mano</button>
+        <div className="pe-doc">
+          <div className="pe-doc-t">
+            <h2>Publicaciones</h2>
+            <p>Tocad «Editar» en cualquiera para cambiarla, o cambiadla por una de la biblioteca. El PDF, el guion técnico y el calendario se actualizan solos.</p>
           </div>
-        ) : (
+          <div className="pe-doc-b">
+            <button className={`btn sm${showPreview && editing !== 'plan' ? ' primary' : ''}`} onClick={() => { setShowPreview((v) => !v); setEditing(''); }}><FileText />{showPreview && editing !== 'plan' ? 'Ocultar PDF' : 'Ver PDF'}</button>
+            <button className={`btn sm${editing === 'plan' ? ' primary' : ''}`} onClick={() => { setEditing((v) => (v === 'plan' ? '' : 'plan')); setShowPreview(false); }}><PenLine />{editing === 'plan' ? 'Editando el PDF' : 'Editar el PDF'}</button>
+            <button className="btn sm" disabled={!!busy || !hasPlan} onClick={() => download('plan')}>{busy === 'pdf-plan' ? <Loader2 className="spin" /> : <Download />}Descargar PDF</button>
+          </div>
+        </div>
+        {showPreview && editing !== 'plan' && <div style={{ marginBottom: 14 }}><PlanPreview plan={cleanList(withDays(state, plan))} client={client} /></div>}
+        {editing === 'plan' && (
+          <div style={{ marginBottom: 14 }}>
+            <PlanDocEditor plan={cleanList(withDays(state, plan))} client={client} up={upPlan} onUndo={undo} canUndo={undoN > 0} onDone={() => setEditing('')} />
+          </div>
+        )}
           <>
             <div className="plan-layout">
               <div>
-                <div className="plan-items">
+                <div className="pc2-list">
                   {plan.items.map((it, i) => (
-                    <div className="plan-item" key={i}>
-                      <div className="plan-item-h">
-                        <ColorDot client={client} item={it} n={i + 1} total={plan.items.length} onPick={(color) => setItem(i, { color })} />
-                        <select className="select" value={it.format} onChange={(e) => setItem(i, { format: e.target.value as PlanItem['format'] })}>
-                          {FORMATS.map((f) => <option key={f}>{f}</option>)}
-                        </select>
+                    <PostCard
+                      key={it.key ?? i}
+                      n={i + 1}
+                      item={it}
+                      client={client}
+                      total={plan.items.length}
+                      date={assign[i]?.date}
+                      first={i === 0}
+                      last={i === plan.items.length - 1}
+                      whenSelect={
                         <select className={`select plan-when${assign[i] ? '' : ' none'}`} value={it.slot ?? ''} onChange={(e) => setItem(i, { slot: e.target.value || undefined })} aria-label="Fecha del post">
-                          <option value="">{assign[i] && !it.slot ? `Auto · ${fmtShort(assign[i]!.date)}` : 'Auto · sin post'}</option>
+                          <option value="">{assign[i] && !it.slot ? `Automático · ${fmtShort(assign[i]!.date)}` : 'Automático · sin post'}</option>
                           {slots.map((t) => {
                             const other = assign.findIndex((x, k) => k !== i && x?.id === t.id);
                             return <option key={t.id} value={t.id}>{fmtShort(t.date)}{other >= 0 ? ` (ahora es la ${other + 1})` : ''}</option>;
                           })}
                         </select>
-                        <span style={{ flex: 1 }} />
-                        <button className="icon-btn ghost sm" aria-label="Subir" onClick={() => move(i, -1)}><ArrowUp /></button>
-                        <button className="icon-btn ghost sm" aria-label="Bajar" onClick={() => move(i, 1)}><ArrowDown /></button>
-                        <button className="icon-btn ghost sm" aria-label="Quitar pieza" onClick={() => up({ items: plan.items.filter((_, k) => k !== i) })}><Trash2 /></button>
-                      </div>
-                      <input className="input" value={it.concept} onChange={(e) => setItem(i, { concept: e.target.value })} placeholder="Concepto (título)" />
-                      <input className="input" value={it.pillar} onChange={(e) => setItem(i, { pillar: e.target.value })} placeholder="Pilar de contenido" />
-                      <textarea className="textarea" style={{ minHeight: 64 }} value={it.description} onChange={(e) => setItem(i, { description: e.target.value })} placeholder="La idea: qué se graba y cómo" />
-                      <textarea className="textarea" style={{ minHeight: 80 }} value={it.how ?? ''} onChange={(e) => setItem(i, { how: e.target.value })} placeholder="Cómo lo haremos: un paso o plano por línea" />
-                      <RefLine item={it} onPick={() => setPicking(i)} onSet={(p) => setItem(i, p)} />
-                    </div>
+                      }
+                      onSet={(p) => setItem(i, p)}
+                      onMove={(d) => move(i, d)}
+                      onRemove={() => { const before = plan; up({ items: plan.items.filter((_, k) => k !== i) }); toast(`Publicación ${i + 1} quitada (también del guion).`, () => api.upsertPlan(before)); }}
+                      onLibrary={() => setPicking(i)}
+                      onApply={(idea) => swapFromLibrary(i, idea)}
+                      onUnlink={() => unlinkRef(i)}
+                    />
                   ))}
                 </div>
-                <button className="btn sm" style={{ marginTop: 10 }} onClick={() => up({ items: [...plan.items, { format: 'Reel', concept: '', pillar: '', description: '' }] })}><Plus />Añadir pieza</button>
+                <button className="btn sm" style={{ marginTop: 10 }} onClick={() => up({ items: [...plan.items, { format: 'Reel', concept: '', pillar: '', description: '' }] })}><Plus />Añadir publicación</button>
 
                 <h3 className="plan-sub-h">Feed de historias</h3>
                 {packs.length === 0 ? (
@@ -602,28 +625,29 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
                 </Field>
               </div>
             </div>
-            <div className="plan-step-foot">
-              <button className="btn ghost sm" onClick={() => { setShowPreview((v) => !v); setEditing(''); }}><FileText />{showPreview && editing !== 'plan' ? 'Ocultar cómo queda' : 'Ver cómo queda'}</button>
-              <button className={`btn sm${editing === 'plan' ? ' primary' : ''}`} onClick={() => { setEditing((v) => (v === 'plan' ? '' : 'plan')); setShowPreview(false); }}><PenLine />{editing === 'plan' ? 'Editando el documento' : 'Editar en el documento'}</button>
-              <button className="btn sm" disabled={!!busy || !hasPlan} onClick={() => download('plan')}>{busy === 'pdf-plan' ? <Loader2 className="spin" /> : <Download />}PDF del plan</button>
-            </div>
-            {showPreview && editing !== 'plan' && <div style={{ marginTop: 12 }}><PlanPreview plan={cleanList(withDays(state, plan))} client={client} /></div>}
-            {editing === 'plan' && (
-              <div style={{ marginTop: 12 }}>
-                <PlanDocEditor plan={cleanList(withDays(state, plan))} client={client} up={upPlan} onUndo={undo} canUndo={undoN > 0} onDone={() => setEditing('')} />
-              </div>
-            )}
           </>
-        )}
       </section>
-
+      )}
+      {hasPlan && (
+        <details className="card pe-banano">
+          <summary><Sparkles /><span><b>{draft ? 'Propuesta de Banano' : 'Generar con Banano'}</b><small>{draft ? 'El PDF original que generó Banano: para verlo, pedirle cambios o volver a usarlo' : 'Para que Banano proponga el plan del mes'}</small></span><ChevronDown className="pe-banano-ch" /></summary>
+          {bananoDoc}
+        </details>
+      )}
       </>)}
 
-      {tab === 'refs' && <PlanRefs plan={plan} client={client} onPick={setPicking} onSet={(i, p) => setItem(i, p)} onGoPlan={() => setTab('plan')} />}
+      {tab === 'refs' && <PlanRefs plan={plan} client={client} onPick={setPicking} onApply={swapFromLibrary} onUnlink={unlinkRef} onGoPlan={() => setTab('plan')} />}
 
       {/* 3 · Calendario */}
       {tab === 'calendario' && <section className="card plan-step">
-        <StepHead n={3} title="Exportar al calendario" sub={`Cada pieza va al siguiente post de ${client.name} desde ese día; en el calendario se verá «Reel · concepto» con todo dentro.`} done={plan.status === 'aprobado'} />
+        <div className="pe-doc-t" style={{ marginBottom: 12 }}>
+          <h2>{plan.status === 'aprobado' ? 'En el calendario ✓' : 'Pasar el plan al calendario'}</h2>
+          <p>
+            {plan.status === 'aprobado'
+              ? `Cada publicación ya está en su día. Lo que cambiéis en el plan se cambia también aquí al momento. «Quitar del calendario» lo deja todo como estaba.`
+              : `Elegid desde qué día empieza (por ejemplo, el día después de grabar) y pulsad «Exportar». Cada publicación se coloca en el siguiente día de post de ${client.name}, por orden, con su título, idea y planos dentro.`}
+          </p>
+        </div>
         <div className="plan-dates-row">
           <CalendarDays />
           <span>A partir del día</span>
@@ -645,6 +669,17 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
           {hasPlan && unplaced > 0 && ` ${unplaced} ${unplaced === 1 ? 'pieza no tiene' : 'piezas no tienen'} hueco todavía (el calendario se genera unas semanas por delante; se colocarán solas cuando existan).`}
           {packs.length > 0 && sSlots.length === 0 && ` ${client.name} no tiene historias en el calendario: añádelas en Clientes → ${client.name} → Automatizaciones → «Regla de stories» (p. ej. lunes, miércoles y viernes) para que cada pack tenga su día.`}
         </p>
+              {hasPlan && (
+          <ol className="pe-days">
+            {plan.items.map((it, k) => (
+              <li key={it.key ?? k}>
+                <span className="plan-sq" style={{ background: itemColor(client, it, k + 1, plan.items.length) }}>{k + 1}</span>
+                <span className="pe-days-t"><small>{it.format}</small>{it.concept || 'Sin título'}</span>
+                <b className={assign[k] ? '' : 'none'}>{assign[k] ? capitalize(fmtShort(assign[k]!.date)) : 'Sin día todavía'}</b>
+              </li>
+            ))}
+          </ol>
+        )}
       </section>}
 
       {/* 4 · Guion de rodaje */}
@@ -693,26 +728,45 @@ function ScriptStep({ plan, client }: { plan: ContentPlan; client: Client }) {
       items: p.items.map((it, k) => (k === n ? fn(it) : it)),
       draft: p.draft ? { ...p.draft, items: p.draft.items.map((it, k) => (k === n ? fn(it) : it)) } : p.draft,
     }));
-  const toggleShot = (key: string) =>
+  /** Cambia un plano del guion (y, si es de una publicación, su línea en el plan) en un solo paso. */
+  const editShot = (d: number, b: number, i: number, fn: (sh: ShootShot) => ShootShot | null, planFn?: (it: PlanItem, k: number) => PlanItem) => {
+    if (!plan.script) return;
+    hist.current = [...hist.current.slice(-59), plan.script];
+    setUndoN(hist.current.length);
     api.patchPlan(plan.id, (p) => {
       if (!p.script) return p;
-      const done = { ...(p.script.done ?? {}) };
-      if (done[key]) delete done[key];
-      else done[key] = { by: state.currentUser, at: new Date().toISOString() };
-      return { ...p, script: { ...p.script, done } };
+      const script = {
+        ...p.script,
+        edited: new Date().toISOString(),
+        days: p.script.days.map((dd, di) => (di !== d ? dd : { ...dd, blocks: dd.blocks.map((bb, bi) => (bi !== b ? bb : { ...bb, shots: bb.shots.flatMap((sh, si) => { if (si !== i) return [sh]; const r = fn(shotOf(sh)); return r ? [r] : []; }) })) })),
+      };
+      if (!planFn) return { ...p, script };
+      return {
+        ...p, script,
+        items: p.items.map((it, k) => planFn(it, k)),
+        draft: p.draft ? { ...p.draft, items: p.draft.items.map((it, k) => planFn(it, k)) } : p.draft,
+      };
     });
+  };
+  const toggleShot = (d: number, b: number, i: number) =>
+    api.patchPlan(plan.id, (p) => {
+      if (!p.script) return p;
+      return {
+        ...p,
+        script: {
+          ...p.script,
+          days: p.script.days.map((dd, di) => (di !== d ? dd : { ...dd, blocks: dd.blocks.map((bb, bi) => (bi !== b ? bb : { ...bb, shots: bb.shots.map((x, si) => { if (si !== i) return x; const sh = shotOf(x); return sh.done ? { ...sh, done: undefined } : { ...sh, done: { by: state.currentUser, at: new Date().toISOString() }, fresh: undefined }; }) })) })),
+        },
+      };
+    });
+  /** Cambiar o borrar un plano: también en «Cómo lo haremos» de su publicación. */
   const shotText = (d: number, b: number, i: number, text: string) => {
     const sc = plan.script;
     if (!sc) return;
     const old = shotOf(sc.days[d]?.blocks[b]?.shots[i] ?? '');
-    su((x) => ({ ...x, days: x.days.map((dd, di) => (di !== d ? dd : { ...dd, blocks: dd.blocks.map((bb, bi) => (bi !== b ? bb : { ...bb, shots: bb.shots.map((sh, si) => (si !== i ? sh : { ...shotOf(sh), text })) })) })) }));
-    // El mismo plano en «Cómo lo haremos» de su publicación (plano fijo → picado…)
-    for (const r of old.refs ?? []) {
-      if (r[0] !== 'P') continue;
-      const n = Number(r.slice(1).split('.')[0]) - 1;
-      patchItem(n, (it) => (it.how ? { ...it, how: swapLine(it.how, old.text, text) } : it));
-    }
-    toast('Plano cambiado en el guion y en el plan.');
+    const pieces = new Set((old.refs ?? []).filter((r) => r[0] === 'P').map((r) => Number(r.slice(1).split('.')[0]) - 1));
+    editShot(d, b, i, (sh) => (text ? { ...sh, text, fresh: undefined } : null), pieces.size ? (it, k) => (pieces.has(k) ? { ...it, how: text ? swapLine(it.how ?? howLines(it).join('\n'), old.text, text) : dropLine(it.how ?? howLines(it).join('\n'), old.text) } : it) : undefined);
+    toast(text ? (pieces.size ? 'Plano cambiado en el guion y en el plan.' : 'Plano cambiado.') : pieces.size ? 'Plano quitado del guion y del plan.' : 'Plano quitado.');
   };
   const blockTitle = (d: number, b: number, title: string) =>
     su((x) => ({ ...x, days: x.days.map((dd, di) => (di !== d ? dd : { ...dd, blocks: dd.blocks.map((bb, bi) => (bi !== b ? bb : { ...bb, title })) })) }));
@@ -723,7 +777,21 @@ function ScriptStep({ plan, client }: { plan: ContentPlan; client: Client }) {
     patchItem(n, (it) => ({ ...it, concept }));
     toast(`Ahora es «${concept}» en el guion, el plan${plan.status === 'aprobado' ? ' y el calendario' : ''}.`);
   };
-  const stale = !!script && !!source && !!script.sig && script.sig !== planSig(source);
+  /** El nombre de la referencia en el guion: cambiarlo cambia el título; borrarlo quita la referencia. */
+  const refTitle = (r: PieceRef, title: string) => {
+    const n = Number(r.slice(1).split('.')[0]) - 1;
+    if (!title) {
+      const id = plan.items[n]?.ideaId;
+      patchItem(n, (it) => ({ ...it, ideaId: undefined, refUrl: undefined }));
+      if (id && !plan.items.some((x, k) => k !== n && x.ideaId === id)) api.patchIdeas({ [id]: { usedInPlan: undefined } });
+      toast(`Referencia quitada de la publicación ${n + 1}.`);
+      return;
+    }
+    patchItem(n, (it) => ({ ...it, concept: title }));
+    toast(`Título cambiado en el guion, el plan y las referencias.`);
+  };
+  // Con el guion sincronizado solo (ya tiene «keys»), no hace falta avisar de que el plan ha cambiado
+  const stale = !!script && !script.keys && !!source && !!script.sig && script.sig !== planSig(source);
   const make = async () => {
     if (!source) return;
     setBusy('gen');
@@ -790,7 +858,7 @@ function ScriptStep({ plan, client }: { plan: ContentPlan; client: Client }) {
           {editing ? (
             <ScriptEditor script={script} plan={source} client={client} su={su} onUndo={undo} canUndo={undoN > 0} onDone={() => setEditing(false)} />
           ) : (
-            <ScriptBoard script={script} plan={source} client={client} onToggle={toggleShot} onShotText={shotText} onBlockTitle={blockTitle} onPieceName={pieceName} />
+            <ScriptBoard script={script} plan={source} client={client} onToggle={toggleShot} onShotText={shotText} onBlockTitle={blockTitle} onPieceName={pieceName} onRefTitle={refTitle} />
           )}
           <div className="plan-step-foot">
             <button className="btn ghost sm" onClick={() => { if (!script.edited || confirm('Habéis retocado este guion a mano. Si Banano lo vuelve a hacer, esos cambios se pierden. ¿Seguir?')) setRedo(true); }}><RefreshCw />Volver a hacer el guion</button>
@@ -803,87 +871,155 @@ function ScriptStep({ plan, client }: { plan: ContentPlan; client: Client }) {
 
 export { NewPlan };
 
-/** Debajo de cada publicación: su referencia de Instagram (de la biblioteca o un enlace) y «Cambiar por uno de la biblioteca». */
-function RefLine({ item, onPick, onSet }: { item: PlanItem; onPick: () => void; onSet: (p: Partial<PlanItem>) => void }) {
+/** La referencia de una publicación: miniatura, «Ver en Instagram», «Editar referencia», cambiarla o pegar un enlace. */
+function RefControls({ n, item, client, onLibrary, onApply, onUnlink, big }: { n: number; item: PlanItem; client: Client; onLibrary: () => void; onApply: (i: ContentIdea) => void; onUnlink: () => void; big?: boolean }) {
   const { state } = useStore();
   const idea = item.ideaId ? state.ideas.find((x) => x.id === item.ideaId) : undefined;
-  const [edit, setEdit] = useState(false);
+  const img = useMedia(idea?.thumb ?? idea?.shot);
+  const link = idea?.link ?? item.refUrl;
+  const [url, setUrl] = useState('');
+  const [editor, setEditor] = useState<null | { idea?: ContentIdea; seed?: Partial<ContentIdea> }>(null);
+  const [adding, setAdding] = useState(false);
+  const kind = item.format === 'Reel' ? 'Reel' : 'Carrusel';
+  const compact = !big;
+  const paste = () => {
+    const u = url.trim();
+    if (!/^https?:\/\//i.test(u)) return toast('Pegad un enlace que empiece por https://');
+    const known = state.ideas.find((x) => x.link && x.link.split('?')[0] === u.split('?')[0] && x.clientId === client.id);
+    setUrl('');
+    if (known) return onApply(known);
+    setEditor({ seed: { clientId: client.id, link: u, kind } });
+  };
   return (
-    <div className="pe-refline">
+    <div className={`rc${big ? ' big' : ''}`}>
       {idea ? (
-        <button type="button" className="pe-refchip" onClick={() => openIdea(idea.id)}>{kindIcon(idea.kind)}{ideaTitle(idea)}</button>
-      ) : item.refUrl && !edit ? (
-        <a className="pe-refchip" href={item.refUrl} target="_blank" rel="noreferrer"><Instagram />Referencia</a>
+        <div className="rc-ref">
+          <button type="button" className="rc-img" onClick={() => openIdea(idea.id)} aria-label="Ver la referencia">
+            {img ? <img src={img} alt="" /> : kindIcon(idea.kind)}
+          </button>
+          <div className="rc-t">
+            <small>Referencia</small>
+            <b>{ideaTitle(idea)}</b>
+            {big && (idea.desc || idea.ai?.summary) && <span>{idea.ai?.summary ?? idea.desc}</span>}
+          </div>
+          {compact && link && <a className="icon-btn ghost sm" href={link} target="_blank" rel="noreferrer" aria-label="Ver en Instagram" title="Ver en Instagram"><Instagram /></a>}
+          {compact && <button type="button" className="icon-btn ghost sm" aria-label="Editar referencia" title="Editar referencia" onClick={() => setEditor({ idea })}><PenLine /></button>}
+          {compact && <button type="button" className="icon-btn ghost sm" aria-label="Cambiar por otra de la biblioteca" title="Cambiar por otra de la biblioteca" onClick={onLibrary}><Replace /></button>}
+          <button type="button" className="icon-btn ghost sm" aria-label="Quitar la referencia" title="Quitar la referencia" onClick={onUnlink}><X /></button>
+        </div>
+      ) : item.refUrl ? (
+        <div className="rc-ref">
+          <span className="rc-img"><Instagram /></span>
+          <div className="rc-t"><small>Enlace de referencia</small><b>{item.refUrl.replace(/^https?:\/\/(www\.)?/, '').slice(0, 42)}</b></div>
+          <button type="button" className="icon-btn ghost sm" aria-label="Quitar la referencia" onClick={onUnlink}><X /></button>
+        </div>
       ) : null}
-      {idea?.link && <a className="icon-btn ghost sm" href={idea.link} target="_blank" rel="noreferrer" aria-label="Ver en Instagram"><ExternalLink /></a>}
-      {edit ? (
-        <input className="input" autoFocus defaultValue={item.refUrl ?? ''} placeholder="Pega el enlace de Instagram" onBlur={(e) => { onSet({ refUrl: e.target.value.trim() || undefined }); setEdit(false); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
-      ) : (
-        !idea && <button type="button" className="btn sm ghost" onClick={() => setEdit(true)}><Link2 />{item.refUrl ? 'Cambiar enlace' : 'Enlace de referencia'}</button>
+      {compact && !idea && !adding && (
+        <button type="button" className="btn sm ghost rc-add" onClick={() => setAdding(true)}><Library />Poner una referencia (de la biblioteca o un enlace)</button>
       )}
-      <span style={{ flex: 1 }} />
-      <button type="button" className="btn sm" onClick={onPick}><Replace />Cambiar por uno de la biblioteca</button>
+      {(!compact || (!idea && adding)) && (
+      <div className="rc-acts">
+        {link && <a className="btn sm ghost" href={link} target="_blank" rel="noreferrer"><Instagram />Ver en Instagram</a>}
+        {idea && <button type="button" className="btn sm ghost" onClick={() => setEditor({ idea })}><PenLine />Editar referencia</button>}
+        {!idea && item.refUrl && <button type="button" className="btn sm ghost" onClick={() => setEditor({ seed: { clientId: client.id, link: item.refUrl, kind } })}><Library />Guardar en la biblioteca</button>}
+        <button type="button" className="btn sm" onClick={onLibrary}><Replace />{idea ? 'Cambiar por otra de la biblioteca' : 'Elegir de la biblioteca'}</button>
+        <div className="rc-paste">
+          <Link2 />
+          <input className="input" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && paste()} placeholder="o pegad un enlace de Instagram" aria-label={`Enlace de referencia para la publicación ${n}`} />
+          {url.trim() && <button type="button" className="btn sm primary" onClick={paste}>Usar</button>}
+        </div>
+      </div>
+      )}
+      {editor && (
+        <IdeaEditor
+          idea={editor.idea}
+          seed={editor.seed}
+          fixedClient={client.id}
+          heading={editor.idea ? 'Editar referencia' : `Referencia para la publicación ${n}`}
+          onClose={() => setEditor(null)}
+          onSaved={(i) => { setEditor(null); onApply(i); }}
+        />
+      )}
     </div>
   );
 }
 
-/** Apartado «Referencias»: cada publicación con su post de Instagram de referencia. */
-function PlanRefs({ plan, client, onPick, onSet, onGoPlan }: { plan: ContentPlan; client: Client; onPick: (i: number) => void; onSet: (i: number, p: Partial<PlanItem>) => void; onGoPlan: () => void }) {
-  if (!plan.items.length)
+/** Una publicación del plan: lo esencial a la vista y «Editar» para cambiarla entera. */
+function PostCard({
+  n, item, client, total, date, first, last, whenSelect, onSet, onMove, onRemove, onLibrary, onApply, onUnlink,
+}: {
+  n: number; item: PlanItem; client: Client; total: number; date?: string; first: boolean; last: boolean; whenSelect: ReactNode;
+  onSet: (p: Partial<PlanItem>) => void; onMove: (d: -1 | 1) => void; onRemove: () => void; onLibrary: () => void; onApply: (i: ContentIdea) => void; onUnlink: () => void;
+}) {
+  const [open, setOpen] = useState(!item.concept);
+  return (
+    <article className={`pc2${open ? ' open' : ''}`}>
+      <div className="pc2-h">
+        <ColorDot client={client} item={item} n={n} total={total} onPick={(color) => onSet({ color })} />
+        <div className="pc2-t">
+          <small>{item.format}{date ? ` · ${fmtShort(date)}` : ''}{item.pillar ? ` · ${item.pillar}` : ''}</small>
+          <b>{item.concept || 'Sin título'}</b>
+        </div>
+        <div className="pc2-move">
+          <button className="icon-btn ghost sm" aria-label="Subir" disabled={first} onClick={() => onMove(-1)}><ArrowUp /></button>
+          <button className="icon-btn ghost sm" aria-label="Bajar" disabled={last} onClick={() => onMove(1)}><ArrowDown /></button>
+        </div>
+      </div>
+      {!open && item.description && <p className="pc2-desc">{item.description}</p>}
+      {open && (
+        <div className="pc2-edit">
+          <div className="row2">
+            <Field label="Formato">
+              <select className="select" value={item.format} onChange={(e) => onSet({ format: e.target.value as PlanItem['format'] })}>
+                {FORMATS.map((f) => <option key={f}>{f}</option>)}
+              </select>
+            </Field>
+            <Field label="Día">{whenSelect}</Field>
+          </div>
+          <Field label="Título"><input className="input" value={item.concept} onChange={(e) => onSet({ concept: e.target.value })} placeholder="Ej.: La masa que espera 48 horas" /></Field>
+          <Field label="Pilar de contenido"><input className="input" value={item.pillar} onChange={(e) => onSet({ pillar: e.target.value })} placeholder="Producto, equipo, clientes…" /></Field>
+          <Field label="La idea"><DictTextarea minHeight={64} value={item.description} onChange={(v) => onSet({ description: v })} placeholder="Qué se cuenta y cómo" /></Field>
+          <Field label="Planos (uno por línea · van al guion técnico)"><DictTextarea minHeight={90} value={item.how ?? ''} onChange={(v) => onSet({ how: v })} placeholder={'Plano cenital cortando la pizza\nOrégano cayendo a cámara lenta'} /></Field>
+        </div>
+      )}
+      <div className="pc2-acts">
+        <button type="button" className={`btn sm${open ? ' primary' : ''}`} onClick={() => setOpen((v) => !v)}>{open ? <><Check />Hecho</> : <><PenLine />Editar</>}</button>
+        <span style={{ flex: 1 }} />
+        <button type="button" className="icon-btn ghost sm" aria-label={`Quitar la publicación ${n}`} onClick={() => { if (confirm(`¿Quitar la publicación ${n}? También se quitan sus planos del guion.`)) onRemove(); }}><Trash2 /></button>
+      </div>
+      <RefControls n={n} item={item} client={client} onLibrary={onLibrary} onApply={onApply} onUnlink={onUnlink} />
+    </article>
+  );
+}
+
+/** Apartado «Referencias»: cada publicación (sin historias, que en Instagram desaparecen) con su referencia. */
+function PlanRefs({ plan, client, onPick, onApply, onUnlink, onGoPlan }: { plan: ContentPlan; client: Client; onPick: (i: number) => void; onApply: (i: number, idea: ContentIdea) => void; onUnlink: (i: number) => void; onGoPlan: () => void }) {
+  if (!plan.items.some((i) => i.concept))
     return (
       <section className="card plan-empty">
-        <p>Primero traspasad el PDF al plan (apartado «Plan»); luego aquí cada publicación tendrá su referencia.</p>
+        <p>Primero preparad el plan (apartado «Plan»); luego aquí cada publicación tendrá su referencia.</p>
         <button className="btn sm" onClick={onGoPlan}><FileText />Ir al plan</button>
       </section>
     );
   return (
     <section className="card plan-step">
-      <div className="plan-step-h">
-        <span className="plan-step-n"><Instagram style={{ width: 16, height: 16 }} /></span>
-        <div>
-          <h2>Referencias de Instagram</h2>
-          <p>Cada publicación con el post que la inspira. «Cambiar por uno de la biblioteca» rellena el nombre, la idea, los planos y el estilo del copy.</p>
-        </div>
+      <div className="pe-doc-t" style={{ marginBottom: 14 }}>
+        <h2>Referencias de Instagram</h2>
+        <p>Al poner una referencia (de la biblioteca o pegando un enlace), esa publicación se cambia por ella en el plan, en el PDF y en el guion técnico, con sus planos nuevos por grabar.</p>
       </div>
-      <div className="pe-refs">
-        {plan.items.map((it, i) => <RefCard key={i} n={i + 1} item={it} plan={plan} client={client} onPick={() => onPick(i)} onSet={(p) => onSet(i, p)} />)}
+      <div className="pe-refs2">
+        {plan.items.map((it, i) => (
+          <article className="pe-ref2" key={it.key ?? i}>
+            <div className="pe-ref2-h">
+              <span className="plan-sq" style={{ background: itemColor(client, it, i + 1, plan.items.length) }}>{i + 1}</span>
+              <div><small>{it.format}</small><b>{it.concept || 'Sin título'}</b></div>
+            </div>
+            <RefControls big n={i + 1} item={it} client={client} onLibrary={() => onPick(i)} onApply={(idea) => onApply(i, idea)} onUnlink={() => onUnlink(i)} />
+          </article>
+        ))}
       </div>
       <IdeasHint plan={plan} client={client} />
     </section>
-  );
-}
-
-function RefCard({ n, item, plan, client, onPick, onSet }: { n: number; item: PlanItem; plan: ContentPlan; client: Client; onPick: () => void; onSet: (p: Partial<PlanItem>) => void }) {
-  const { state } = useStore();
-  const idea = item.ideaId ? state.ideas.find((x) => x.id === item.ideaId) : undefined;
-  const img = useMedia(idea?.thumb ?? idea?.shot);
-  const link = idea?.link ?? item.refUrl;
-  return (
-    <article className="pe-ref">
-      <button type="button" className="pe-ref-img" style={{ background: itemColor(client, item, n, plan.items.length) }} onClick={() => (idea ? openIdea(idea.id) : onPick())} aria-label={idea ? 'Ver la referencia' : 'Elegir de la biblioteca'}>
-        {img ? <img src={img} alt="" /> : <span className="pe-ref-n">{n}</span>}
-        <span className="pe-ref-k">{item.format}</span>
-      </button>
-      <div className="pe-ref-b">
-        <small>Publicación {n}</small>
-        <b>{item.concept || 'Sin título'}</b>
-        {idea ? <span className="pe-ref-from"><Library />{ideaTitle(idea)}</span> : item.refUrl ? <span className="pe-ref-from"><Link2 />Enlace guardado</span> : <span className="pe-ref-from none">Sin referencia</span>}
-        <div className="pe-ref-acts">
-          <button type="button" className="btn sm" onClick={onPick}><Replace />De la biblioteca</button>
-          {link && <a className="btn sm ghost" href={link} target="_blank" rel="noreferrer"><Instagram />Ver en Instagram</a>}
-          {!idea && (
-            <input
-              className="input pe-ref-url"
-              defaultValue={item.refUrl ?? ''}
-              placeholder="o pega un enlace"
-              onBlur={(e) => { const v = e.target.value.trim(); if (v !== (item.refUrl ?? '')) onSet({ refUrl: v || undefined }); }}
-              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-            />
-          )}
-          {(idea || item.refUrl) && <button type="button" className="icon-btn ghost sm" aria-label="Quitar la referencia" onClick={() => onSet({ ideaId: undefined, refUrl: undefined })}><X /></button>}
-        </div>
-      </div>
-    </article>
   );
 }
 
@@ -898,4 +1034,12 @@ function swapLine(how: string, old: string, text: string): string {
     return (/^\s*(\d+[.)]|[-•])\s*/.exec(l)?.[0] ?? '') + text;
   });
   return hit ? lines.join('\n') : how;
+}
+
+/** Quita una línea de «Cómo lo haremos». */
+function dropLine(how: string, old: string): string {
+  const norm = (x: string) => x.replace(/^\s*(\d+[.)]|[-•])\s*/, '').trim().toLowerCase();
+  const o = old.trim().toLowerCase();
+  let hit = false;
+  return how.split('\n').filter((l) => { if (!hit && norm(l) === o) { hit = true; return false; } return true; }).join('\n');
 }

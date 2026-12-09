@@ -209,6 +209,8 @@ export interface PlanItem {
   anchor?: string;
   /** Enlace a un post de Instagram de referencia */
   refUrl?: string;
+  /** Identificador fijo de la publicación (para que el guion la siga aunque se mueva o cambie) */
+  key?: string;
 }
 
 /** Una historia dentro de un pack */
@@ -261,7 +263,14 @@ export interface ContentPlan {
 /** Pieza del plan a la que se refiere el guion: «P3» (publicación 3), «H5» (pack de historias 5) o «H5.2» (historia 2 del pack 5) */
 export type PieceRef = string;
 /** Un plano del guion y las piezas para las que sirve */
-export interface ShootShot { text: string; refs?: PieceRef[] }
+export interface ShootShot {
+  text: string;
+  refs?: PieceRef[];
+  /** Ya grabado (lo ven los dos) */
+  done?: { by: UserId; at: string };
+  /** Plano que ha llegado solo al cambiar el plan (falta por grabar) */
+  fresh?: boolean;
+}
 export interface ShootBlock {
   title: string;
   /** Hora orientativa («9:30», «Cierre») */
@@ -301,8 +310,12 @@ export interface ShootScript {
   edited?: string;
   /** Orden de las secciones y las que se han quitado */
   layout?: { order?: string[]; hidden?: string[] };
-  /** Planos ya grabados (clave «día.bloque.plano»), compartido entre los dos */
+  /** (Antiguo) planos ya grabados por posición; ahora va en cada plano */
   done?: Record<string, { by: UserId; at: string }>;
+  /** Cómo estaba el plan la última vez que se sincronizó: publicaciones (por su clave), sus títulos y sus planos */
+  keys?: string[];
+  concepts?: Record<string, string>;
+  lines?: Record<string, string[]>;
 }
 
 export interface PlanLook {
