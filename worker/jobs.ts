@@ -9,6 +9,8 @@ import {
 import { addDays, capitalize, diffDays, endOfMonth, fmtDayMonth, fmtMonthYear, startOfMonth, startOfWeek, weekday } from '../src/domain/dates';
 import { isHoliday } from '../src/domain/engine';
 import { dayDone, monthDone, poemOfWeek, weekDone } from './messages';
+import { poemText, shortPoems } from '../src/domain/poems';
+import { BIRTHDAYS } from '../src/domain/birthdays';
 import { eur, feeStatus, renewingOn } from '../src/domain/finance';
 import type { Fee, RoutineBlock } from '../src/domain/types';
 
@@ -67,9 +69,33 @@ export function plan(input: PlanInput): Notif[] {
   const weekTo = addDays(weekFrom, 6);
   const hol = isHoliday(today, state.holidays);
 
-  // ---------- Poema del lunes (7:45) ----------
-  if (wd === 1 && due(minutes, hm('07:45'))) {
-    push({ key: `poema:${weekFrom}`, to: users, category: 'poema', title: 'Poema de la semana ☀️', body: poemOfWeek(isoWeekIndex(today)), url: '/#inicio', tag: 'poema' });
+  // ---------- Poema del día (8:30): de la poesía de Alejandra Pizarnik si está en la biblioteca ----------
+  if (due(minutes, hm('08:30'))) {
+    const day = Math.floor(new Date(today + 'T12:00:00Z').getTime() / 86400000);
+    const short = shortPoems(state.library ?? []);
+    if (short.length) {
+      const p = short[((day * 37) % short.length + short.length) % short.length];
+      push({ key: `poema:${today}`, to: users, category: 'poema', title: `${p.title.charAt(0) + p.title.slice(1).toLowerCase()} · ${p.author}`, body: poemText(p), url: '/#inicio', tag: 'poema' });
+    } else {
+      push({ key: `poema:${today}`, to: users, category: 'poema', title: 'Poema del día ☀️', body: poemOfWeek(day), url: '/#inicio', tag: 'poema' });
+    }
+  }
+
+  // ---------- Cumpleaños (9:00) ----------
+  const md = today.slice(5);
+  if (due(minutes, hm('09:00'))) {
+    for (const b of BIRTHDAYS) {
+      if (b.md !== md) continue;
+      for (const u of users) {
+        const mine = b.who === u;
+        push({
+          key: `cumple:${today}:${b.key}:${u}`, to: [u], category: 'felicitaciones',
+          title: mine ? `¡Feliz cumpleaños, ${NAME[u]}! 🎂` : b.who ? `Hoy es el cumple de ${NAME[b.who]} 🎂` : `¡Feliz cumpleaños, ${b.name}! 🎂`,
+          body: mine ? 'Que hoy todo te salga bonito. Sunshine te ha preparado una sorpresa: abre la app ☀️' : b.who ? `No te olvides de felicitar a ${NAME[b.who]} 💛` : b.text,
+          url: '/#inicio', tag: `cumple-${b.key}`,
+        });
+      }
+    }
   }
 
   // ---------- Resumen de la mañana (8:00) ----------

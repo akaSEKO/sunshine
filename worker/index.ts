@@ -251,7 +251,7 @@ async function rows(sb: SupabaseClient, table: string, filter?: (q: any) => any)
 export async function runSchedule(env: Env, when = new Date()) {
   const sb = db(env);
   const { date, minutes } = madridNow(when);
-  const [members, prefs, tasks, clients, holidays, projects, personal, finance] = await Promise.all([
+  const [members, prefs, tasks, clients, holidays, projects, personal, finance, library] = await Promise.all([
     sb.from('members').select('name').then((r) => (r.data ?? []).map((m) => m.name as UserId)),
     getPrefs(sb),
     rows(sb, 'tasks', (q) => q.gte('date', addDays(date, -45)).lte('date', addDays(date, 40))),
@@ -260,6 +260,7 @@ export async function runSchedule(env: Env, when = new Date()) {
     rows(sb, 'projects'),
     rows(sb, 'personal').catch(() => []),
     rows(sb, 'finance').catch(() => []),
+    rows(sb, 'library').catch(() => []),
   ]);
   const state: AppState = {
     ...seedState(),
@@ -268,6 +269,7 @@ export async function runSchedule(env: Env, when = new Date()) {
     projects: projects.map((r) => r.data),
     personal: personal.map((r) => r.data),
     finance: finance.map((r) => r.data),
+    library: library.map((r) => r.data),
     tasks: Object.fromEntries(tasks.map((r) => [r.id, r.data])),
   };
   const notifs = plan({ date, minutes, state, users: members, prefs, now: when.getTime() });
