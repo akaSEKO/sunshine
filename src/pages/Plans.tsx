@@ -348,6 +348,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
     }
   };
   const discard = () => {
+    if (!confirm(hasPlan ? '¿Borrar la propuesta de Banano (el PDF original)? Vuestro plan de publicaciones no se toca.' : '¿Borrar este PDF? Se pierde lo que tiene (podréis deshacerlo justo después).')) return;
     const before = plan;
     api.patchPlan(plan.id, (p) => ({ ...p, draft: undefined }));
     toast('PDF descartado.', () => api.upsertPlan(before));
@@ -441,7 +442,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
               </div>
               <button className={`btn sm${editing === 'doc' ? ' primary' : ''}`} disabled={!!busy} onClick={() => setEditing((v) => (v === 'doc' ? '' : 'doc'))}><PenLine />{editing === 'doc' ? 'Editando' : 'Editar'}</button>
               <button className="btn sm" disabled={!!busy} onClick={() => download('doc')}>{busy === 'pdf-doc' ? <Loader2 className="spin" /> : <Download />}Descargar</button>
-              <button className="icon-btn ghost" aria-label="Descartar este PDF" title="Descartar" disabled={!!busy} onClick={discard}><X /></button>
+              <button className="icon-btn ghost danger" aria-label="Borrar este PDF" title="Borrar este PDF" disabled={!!busy} onClick={discard}><Trash2 /></button>
             </div>
             {editing === 'doc' ? (
               <PlanDocEditor plan={cleanList(withDays(state, draftAsPlan(plan)))} client={client} up={upDoc} onUndo={undo} canUndo={undoN > 0} onDone={() => setEditing('')} />
@@ -591,7 +592,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
                             <span style={{ flex: 1 }} />
                             <button className="icon-btn ghost sm" aria-label="Subir" onClick={() => movePack(i, -1)}><ArrowUp /></button>
                             <button className="icon-btn ghost sm" aria-label="Bajar" onClick={() => movePack(i, 1)}><ArrowDown /></button>
-                            <button className="icon-btn ghost sm" aria-label="Quitar pack" onClick={() => up({ stories: packs.filter((_, k) => k !== i) })}><Trash2 /></button>
+                            <button className="icon-btn ghost sm" aria-label="Quitar pack" onClick={() => { if (!confirm(`¿Quitar el pack ${i + 1}?`)) return; const before = plan; up({ stories: packs.filter((_, k) => k !== i) }); toast(`Pack ${i + 1} quitado.`, () => api.upsertPlan(before)); }}><Trash2 /></button>
                           </div>
                           <input className="input" value={pk.concept} onChange={(e) => setPack(i, { concept: e.target.value })} placeholder="Título del pack" />
                           <input className="input" value={pk.pillar} onChange={(e) => setPack(i, { pillar: e.target.value })} placeholder="Pilar de contenido" />
@@ -615,7 +616,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
                     </div>
                     <div className="chips-row" style={{ marginTop: 10 }}>
                       <button className="btn sm" onClick={() => up({ stories: [...packs, blankPack()] })}><Plus />Añadir pack</button>
-                      <button className="btn sm ghost" onClick={() => { const before = plan; up({ stories: undefined }); toast('Feed de historias quitado del plan.', () => api.upsertPlan(before)); }}><Trash2 />Quitar el feed de historias</button>
+                      <button className="btn sm ghost" onClick={() => { if (!confirm('¿Quitar todos los packs de historias del plan?')) return; const before = plan; up({ stories: undefined }); toast('Feed de historias quitado del plan.', () => api.upsertPlan(before)); }}><Trash2 />Quitar el feed de historias</button>
                     </div>
                   </>
                 )}
