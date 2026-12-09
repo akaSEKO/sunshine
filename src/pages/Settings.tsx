@@ -1,12 +1,15 @@
 import { setUiSound, ui, uiSoundOn } from '../lib/uisound';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Copy, Download, Plus, Trash2 } from 'lucide-react';
 import { uid, useStore } from '../store/store';
-import type { Rule } from '../domain/types';
+import type { Rule, ThemePref } from '../domain/types';
+import { SKINS, isSkin } from '../domain/types';
 import { fmtDayMonth } from '../domain/dates';
 import { DaysPicker, Field, Seg, toast } from '../components/ui';
 import NotificationsCard from '../components/NotificationsCard';
-import { AssistantMemory, CelebrateSettings, ClientTemplates, Connections, Section } from '../components/SettingsParts';
+import { AssistantMemory, CelebrateSettings, ClientTemplates, Connections } from '../components/SettingsParts';
+import { SettingsLayout, type SectionKey } from '../components/SettingsLayout';
+import { PoetryLibrary } from '../components/PoetryLibrary';
 
 export default function Settings() {
   const { state, api, mode, email, sync, signOut } = useStore();
@@ -54,27 +57,26 @@ export default function Settings() {
     }
   };
 
-  return (
-    <>
-      <div className="page-head">
-        <div>
-          <p className="kicker">{mode === 'nube' ? `Sesión iniciada como ${email ?? ''}` : 'Vista previa · datos solo en este navegador'}</p>
-          <h1>Ajustes</h1>
-        </div>
-      </div>
-
-      <div className="sections">
-        <Section title="Notificaciones" sub="Activar en este dispositivo, qué avisos, celebraciones y diagnóstico" defaultOpen>
+  const content: Record<SectionKey, ReactNode> = {
+    poesia: <PoetryLibrary />,
+    avisos: (
+      <>
           <NotificationsCard bare />
           <CelebrateSettings />
-        </Section>
-        <Section title="Ayudante: memoria" sub="Lo que sabe de cada marca y sus copys">
+      </>
+    ),
+    memoria: (
+      <>
           <AssistantMemory />
-        </Section>
-        <Section title="Clientes: plantillas y enlaces" sub="Hashtags, CTAs, Canva, Metricool y ChatGPT">
+      </>
+    ),
+    marcas: (
+      <>
           <ClientTemplates />
-        </Section>
-        <Section title="Automatizaciones" sub="Días de stories, posts y tareas recurrentes">
+      </>
+    ),
+    auto: (
+      <>
             <p className="note" style={{ marginTop: 0 }}>
               Cambiar los días recalcula solo las tareas futuras que no hayáis tocado. Lo hecho, lo quitado con ✕ o lo editado a mano se conserva y nunca se duplica.
             </p>
@@ -106,8 +108,10 @@ export default function Settings() {
                 </div>
               </div>
             ))}
-        </Section>
-        <Section title="Festivos y vacaciones">
+      </>
+    ),
+    festivos: (
+      <>
             <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>Esos días no se generan tareas de producción. Lo que se sube sigue apareciendo para dejarlo programado.</p>
             <div className="list">
               {state.holidays.map((h) => (
@@ -134,10 +138,22 @@ export default function Settings() {
               </div>
               <div><button className="btn" disabled={!from}><Plus />Añadir</button></div>
             </form>
-        </Section>
-        <Section title="Apariencia y cuenta">
-            <Seg value={state.theme} onChange={api.setTheme} options={[{ v: 'system', l: 'Automático' }, { v: 'light', l: 'Claro' }, { v: 'dark', l: 'Oscuro' }]} />
-            <p className="muted" style={{ fontSize: 12.5 }}>El tema se guarda en cada dispositivo.</p>
+      </>
+    ),
+    apariencia: (
+      <>
+            <Seg value={isSkin(state.theme) ? ('' as ThemePref) : state.theme} onChange={api.setTheme} options={[{ v: 'system', l: 'Automático' }, { v: 'light', l: 'Claro' }, { v: 'dark', l: 'Oscuro' }]} />
+            <div className="label" style={{ marginTop: 6 }}>Temas especiales</div>
+            <div className="skin-picks">
+              {SKINS.map((k) => (
+                <button key={k.id} type="button" className={`skin-pick sp-${k.id}`} aria-pressed={state.theme === k.id} onClick={() => api.setTheme(k.id)}>
+                  <span className="sp-sw" aria-hidden="true" />
+                  <b>{k.name}</b>
+                  <small>{k.hint}</small>
+                </button>
+              ))}
+            </div>
+            <p className="muted" style={{ fontSize: 12.5 }}>El tema se guarda en cada dispositivo. Foco mantiene siempre su fondo.</p>
             <UiSoundToggle />
             {mode === 'demo' ? (
               <>
@@ -152,11 +168,15 @@ export default function Settings() {
                 <button className="btn" onClick={() => void signOut()}>Cerrar sesión</button>
               </>
             )}
-        </Section>
-        <Section title="Conexiones" sub="Ayudante (Claude) y Metricool">
+      </>
+    ),
+    conexiones: (
+      <>
           <Connections />
-        </Section>
-        <Section title="Datos y copia de seguridad">
+      </>
+    ),
+    datos: (
+      <>
             <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
               {mode === 'nube'
                 ? 'Todo se guarda automáticamente en la base de datos compartida. Además se hace una copia semanal automática en GitHub. Desde aquí podéis descargar una copia cuando queráis.'
@@ -177,18 +197,21 @@ export default function Settings() {
                 <button className="btn ghost danger" onClick={() => setConfirmReset(true)}>Restablecer datos de prueba</button>
               )}
             </div>}
-        </Section>
-        <Section title="Instalar la app">
+      </>
+    ),
+    instalar: (
+      <>
             <dl className="kv">
               <dt>iPhone</dt><dd>Safari → Compartir → Añadir a pantalla de inicio. Al abrirla desde el icono podréis activar las notificaciones.</dd>
               <dt>Mac</dt><dd>Safari → Archivo → Añadir al Dock.</dd>
               <dt>Windows</dt><dd>Edge o Chrome → icono «Instalar» en la barra de direcciones.</dd>
             </dl>
             <p className="muted" style={{ fontSize: 12.5 }}>Dirección: sunshine.serlordyt.workers.dev</p>
-        </Section>
-      </div>
-    </>
-  );
+      </>
+    ),
+  };
+  const kicker = mode === 'nube' ? `Sesión iniciada como ${email ?? ''}` : 'Vista previa · datos solo en este navegador';
+  return <SettingsLayout content={content} kicker={kicker} />;
 }
 
 function UiSoundToggle() {

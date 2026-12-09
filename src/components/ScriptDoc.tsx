@@ -2,6 +2,7 @@
 // Las piezas se reparten en páginas de 390×844 sin partir ningún bloque.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, LayoutList, PenLine, Undo2 } from 'lucide-react';
+import { ZoomStage } from './ZoomStage';
 import type { Client, ContentPlan, PieceRef, ShootBlock, ShootScript, ShootShot } from '../domain/types';
 import { itemColor, monthUpper, packColor, planMain } from '../domain/plans';
 import { resolveMedia } from '../lib/media';
@@ -386,29 +387,29 @@ const EDITING = { up: () => undefined };
 /** El guion en modo edición: páginas a lo ancho, se toca cualquier texto para cambiarlo. */
 export function ScriptEditor({ script, plan, client, su, onUndo, canUndo, onDone }: { script: ShootScript; plan: ContentPlan; client: Client; su: SU; onUndo?: () => void; canUndo?: boolean; onDone?: () => void }) {
   const imgs = usePlanImgs(client);
-  const ref = useRef<HTMLDivElement>(null);
-  const [k, setK] = useState(1);
   const [secs, setSecs] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setK(Math.min(1.3, el.clientWidth / SW)));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
   return (
     <div className="pd-editor">
-      <div className="pd-etools">
-        <PenLine />
-        <span className="grow">Toca cualquier texto para cambiarlo; un plano o una línea vacíos se quitan. Con «+ pieza» dices para qué es cada plano.</span>
-        <button type="button" className={`btn sm${secs ? ' primary' : ''}`} onClick={() => setSecs((v) => !v)}><LayoutList />Secciones</button>
-        {onUndo && <button type="button" className="btn sm" disabled={!canUndo} onClick={onUndo}><Undo2 />Deshacer</button>}
-        {onDone && <button type="button" className="btn sm primary" onClick={onDone}><Check />Listo</button>}
-      </div>
-      {secs && <Sections script={script} su={su} />}
-      <div className="sd-edit" ref={ref}>
-        <ScriptPages script={script} plan={plan} client={client} logo={imgs.logo} k={k} su={su} framed />
-      </div>
+      <ZoomStage
+        baseW={SW}
+        maxFit={1.3}
+        tools={
+          <>
+            <PenLine />
+            <span className="grow">Toca cualquier texto para cambiarlo; un plano o una línea vacíos se quitan. Con «+ pieza» dices para qué es cada plano.</span>
+            <button type="button" className={`btn sm${secs ? ' primary' : ''}`} onClick={() => setSecs((v) => !v)}><LayoutList />Secciones</button>
+            {onUndo && <button type="button" className="btn sm" disabled={!canUndo} onClick={onUndo}><Undo2 />Deshacer</button>}
+            {onDone && <button type="button" className="btn sm primary" onClick={onDone}><Check />Listo</button>}
+            {secs && <div className="zs-under"><Sections script={script} su={su} /></div>}
+          </>
+        }
+      >
+        {(k) => (
+          <div className="sd-edit">
+            <ScriptPages script={script} plan={plan} client={client} logo={imgs.logo} k={k} su={su} framed />
+          </div>
+        )}
+      </ZoomStage>
     </div>
   );
 }

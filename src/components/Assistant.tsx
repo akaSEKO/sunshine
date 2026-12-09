@@ -12,6 +12,7 @@ import { notifyPartner } from '../lib/notify';
 import { cloudEnabled } from '../lib/supabase';
 import { go, href, useRoute, type Route } from '../router';
 import { openTask } from './tasks';
+import { openShootDay } from './ShootDay';
 import { openPublisher } from './Publisher';
 import { SWATCHES, toast } from './ui';
 
@@ -25,7 +26,7 @@ type Card =
 
 interface Item { id: string; who: 'yo' | 'ia'; text?: string; card?: Card; error?: boolean }
 
-const DISPLAY_ONLY = new Set(['show_tasks', 'search', 'navigate', 'propose_copies', 'propose_hashtags', 'open_publisher']);
+const DISPLAY_ONLY = new Set(['show_tasks', 'search', 'navigate', 'propose_copies', 'propose_hashtags', 'open_publisher', 'shoot_day']);
 const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'marca';
 const tag = (h: string) => (h.trim().startsWith('#') ? h.trim() : '#' + h.trim()).replace(/\s+/g, '');
 
@@ -205,6 +206,18 @@ export function Assistant({ onFlash }: { onFlash: () => void }) {
         return { result: 'Propuestas enseñadas; el usuario elegirá.', card: { kind: 'copies', clientId: inp.clientId, options: inp.options ?? [] } };
       case 'propose_hashtags':
         return { result: 'Combinaciones enseñadas.', card: { kind: 'hashtags', clientId: inp.clientId, sets: inp.sets ?? [] } };
+      case 'shoot_day': {
+        if (!client(inp.clientId)) return { result: 'No encuentro esa marca.' };
+        const hhmm = (x: any) => (/^\d{1,2}:\d{2}$/.test(String(x ?? '')) ? String(x).padStart(5, '0') : undefined);
+        openShootDay({
+          clientId: inp.clientId,
+          date: /^\d{4}-\d{2}-\d{2}$/.test(inp.date ?? '') ? inp.date : today,
+          time: hhmm(inp.time),
+          until: hhmm(inp.until),
+          location: inp.location || undefined,
+        });
+        return { result: 'Abierto «Hoy toca grabación»: revisan los cambios y confirman.', close: true };
+      }
       case 'open_publisher':
         openPublisher({ clientId: inp.clientId, taskId: inp.taskId && s.tasks[inp.taskId] ? inp.taskId : undefined, type: inp.type, copy: inp.copy });
         return { result: 'Programador abierto.', close: true };

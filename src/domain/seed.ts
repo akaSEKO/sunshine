@@ -145,5 +145,6 @@ export function seedState(): AppState {
     personal: [],
     finance: [],
     plans: [],
+    library: [],
   };
 }

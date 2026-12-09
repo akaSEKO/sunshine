@@ -4,7 +4,8 @@ import { createContext, useContext, useEffect, useRef, useState, type CSSPropert
 import type { Client, ContentPlan } from '../domain/types';
 import { itemColor, monthUpper, packColor, packSummary, planImgRefs, planMain, planPalette, readable } from '../domain/plans';
 import type { PlanItem, StoryPack, StoryPiece } from '../domain/types';
-import { ArrowDown, ArrowUp, Check, Copy, PenLine, Plus, Trash2, Undo2, ZoomIn } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Copy, PenLine, Plus, Trash2, Undo2 } from 'lucide-react';
+import { ZoomStage } from './ZoomStage';
 import { resolveMedia, useMedia } from '../lib/media';
 
 export interface Imgs { logo?: string; parrilla?: string; rodaje1?: string; rodaje2?: string }
@@ -538,19 +539,7 @@ const move = <X,>(arr: X[], i: number, d: -1 | 1) => {
 /** El documento en modo edición: se toca cualquier texto para cambiarlo; cada página tiene su barra. */
 export function PlanDocEditor({ plan, client, up, onUndo, canUndo, onDone }: { plan: ContentPlan; client: Client; up: DocEdit['up']; onUndo?: () => void; canUndo?: boolean; onDone?: () => void }) {
   const imgs = usePlanImgs(client);
-  const ref = useRef<HTMLDivElement>(null);
   const frames = useRef<(HTMLDivElement | null)[]>([]);
-  const [fitK, setK] = useState(0.5);
-  const [zoom, setZoom] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setK(el.clientWidth / W));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  // En el móvil la página sale muy pequeña: «Ampliar» la deja más grande y se desliza de lado
-  const k = zoom ? Math.max(fitK, 0.5) : fitK;
   const list = planPageList(plan);
   const goTo = (i: number) => frames.current[i]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   const edit: DocEdit = { up, goTo };
@@ -679,24 +668,31 @@ export function PlanDocEditor({ plan, client, up, onUndo, canUndo, onDone }: { p
 
   return (
     <div className="pd-editor">
-      <div className="pd-etools">
-        <PenLine />
-        <span className="grow">Toca cualquier texto para cambiarlo. Se guarda al salir del texto.</span>
-        {fitK < 0.48 && <button type="button" className={`btn sm${zoom ? ' primary' : ''}`} onClick={() => setZoom((v) => !v)}><ZoomIn />{zoom ? 'Ajustar' : 'Ampliar'}</button>}
-        {onUndo && <button type="button" className="btn sm" disabled={!canUndo} onClick={onUndo}><Undo2 />Deshacer</button>}
-        {onDone && <button type="button" className="btn sm primary" onClick={onDone}><Check />Listo</button>}
-      </div>
-      <div className={`pd-preview${zoom ? ' pd-zoom' : ''}`} ref={ref}>
-        {list.map((d, i) => (
-          <div key={`${d.kind}${d.i ?? ''}-${i}`}>
-            {bar(d, i)}
-            <div className={`pd-frame editing${zoom ? ' zoom' : ''}`} style={{ height: H * k, width: zoom ? W * k : undefined }} ref={(el) => { frames.current[i] = el; }}>
-              <PlanPages plan={plan} client={client} imgs={imgs} k={k} only={i} edit={edit} />
-            </div>
-            {between(d)}
+      <ZoomStage
+        baseW={W}
+        tools={
+          <>
+            <PenLine />
+            <span className="grow">Toca cualquier texto para cambiarlo. Con dos dedos, acercas o alejas.</span>
+            {onUndo && <button type="button" className="btn sm" disabled={!canUndo} onClick={onUndo}><Undo2 />Deshacer</button>}
+            {onDone && <button type="button" className="btn sm primary" onClick={onDone}><Check />Listo</button>}
+          </>
+        }
+      >
+        {(k) => (
+          <div className="pd-preview pd-epages">
+            {list.map((d, i) => (
+              <div key={`${d.kind}${d.i ?? ''}-${i}`} className="pd-epage" style={{ width: W * k }}>
+                {bar(d, i)}
+                <div className="pd-frame editing" style={{ height: H * k, width: W * k }} ref={(el) => { frames.current[i] = el; }}>
+                  <PlanPages plan={plan} client={client} imgs={imgs} k={k} only={i} edit={edit} />
+                </div>
+                {between(d)}
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        )}
+      </ZoomStage>
     </div>
   );
 }

@@ -17,6 +17,8 @@ import { ui } from '../lib/uisound';
 import { toast } from '../components/ui';
 import { Field, Modal, Seg } from '../components/ui';
 import { go } from '../router';
+import { phrasesOf } from '../domain/poems';
+import { PIZARNIK } from '../components/PoetryLibrary';
 
 interface Pomo { work: number; short: number; long: number; rounds: number }
 /** «Oscuro»: el fondo negro con brillo morado, sin paisaje. */
@@ -37,6 +39,8 @@ interface Cfg {
   phrasesOn: boolean;
   phraseMin: number;
   phrases: string[];
+  /** De dónde salen las frases: la poesía de Alejandra Pizarnik (si se ha subido el PDF) o las vuestras */
+  phraseSource: 'pizarnik' | 'mias';
 }
 const PKEY = 'sunshine.foco';
 const SKEY = 'sunshine.foco.sesion';
@@ -56,7 +60,7 @@ export const DEFAULT_PHRASES = [
 const DEFAULTS: Cfg = {
   theme: 'poesia', soundTheme: 'auto', variants: { poesia: 0, noche: 0, tormenta: 0 }, volume: 0.6, sound: true,
   pomo: { work: 25, short: 5, long: 15, rounds: 4 }, autoNext: false, bell: true, advance: true, overdue: true, onlyPieces: false,
-  phrasesOn: true, phraseMin: 2, phrases: DEFAULT_PHRASES,
+  phrasesOn: true, phraseMin: 2, phrases: DEFAULT_PHRASES, phraseSource: 'pizarnik',
 };
 
 function loadCfg(): Cfg {
@@ -187,7 +191,19 @@ export default function Focus() {
     const v = setInterval(() => setVerse((x) => x + 1), Math.max(1, cfg.phraseMin) * 60000);
     return () => clearInterval(v);
   }, [cfg.phraseMin]);
-  const phrases = cfg.phrases.filter((p) => p.trim());
+  // Frases de Alejandra Pizarnik (leídas de vuestro PDF), en un orden mezclado fijo
+  const poet = useMemo(() => {
+    const list = phrasesOf(state.library.filter((p) => p.author === PIZARNIK));
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+  }, [state.library]);
+  const usePoet = cfg.phraseSource !== 'mias' && poet.length > 0;
+  const phrases = usePoet ? poet.map((p) => p.text) : cfg.phrases.filter((p) => p.trim());
 
   const cardRef = useRef<HTMLDivElement>(null);
   const goto = (i: number) => {
@@ -299,7 +315,12 @@ export default function Focus() {
           </label>
         )}
 
-        {cfg.phrasesOn && phrases.length > 0 && <p className="fx-verse" key={verse}>{phrases[verse % phrases.length]}</p>}
+        {cfg.phrasesOn && phrases.length > 0 && (
+          <p className="fx-verse" key={verse}>
+            {phrases[verse % phrases.length].split('\n').map((l, i) => <span key={i} style={{ display: 'block' }}>{l}</span>)}
+            {usePoet && <em className="fx-by">Alejandra Pizarnik</em>}
+          </p>
+        )}
 
         <button className="fx-down" onClick={() => workRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
           Lo que toca hoy
@@ -402,6 +423,8 @@ export default function Focus() {
 
 function FocusSettings({ cfg, onClose }: { cfg: Cfg; onClose: (c: Cfg) => void }) {
   const [c, setC] = useState(cfg);
+  const { state } = useStore();
+  const hasPoet = state.library.some((p) => p.author === PIZARNIK);
   const [phrase, setPhrase] = useState('');
   const num = (v: string, d: number, max: number) => Math.max(1, Math.min(max, Number(v) || d));
   const Toggle = ({ k, label }: { k: 'autoNext' | 'bell' | 'advance' | 'overdue' | 'onlyPieces' | 'phrasesOn'; label: string }) => (
@@ -447,6 +470,14 @@ function FocusSettings({ cfg, onClose }: { cfg: Cfg; onClose: (c: Cfg) => void }
         <Toggle k="phrasesOn" label="Mostrar frases" />
         {c.phrasesOn && (
           <>
+            <Field label="Frases de">
+              <Seg value={c.phraseSource ?? 'pizarnik'} onChange={(v) => setC({ ...c, phraseSource: v })} options={[{ v: 'pizarnik', l: 'Alejandra Pizarnik' }, { v: 'mias', l: 'Las nuestras' }]} />
+            </Field>
+            {(c.phraseSource ?? 'pizarnik') === 'pizarnik' && (
+              <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>
+                {hasPoet ? 'Frases completas sacadas de sus poemas.' : 'Primero subid el PDF de su poesía en Ajustes → Poesía. Mientras tanto salen las vuestras.'}
+              </p>
+            )}
             <Field label="Cambiar de frase cada (min)"><input className="input" type="number" min={1} max={60} value={c.phraseMin} onChange={(e) => setC({ ...c, phraseMin: num(e.target.value, 2, 60) })} /></Field>
             <div className="list">
               {c.phrases.map((p, i) => (

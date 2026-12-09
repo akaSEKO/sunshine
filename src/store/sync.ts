@@ -3,13 +3,13 @@
 
 import type { AppState } from '../domain/types';
 
-export const TABLES = ['clients', 'rules', 'tasks', 'posts', 'ideas', 'flash', 'shoots', 'meetings', 'projects', 'holidays', 'notes', 'personal', 'finance', 'plans', 'deleted'] as const;
+export const TABLES = ['clients', 'rules', 'tasks', 'posts', 'ideas', 'flash', 'shoots', 'meetings', 'projects', 'holidays', 'notes', 'personal', 'finance', 'plans', 'library', 'deleted'] as const;
 export type Table = (typeof TABLES)[number];
 
 export type Row = { id: string; data: unknown; date?: string; client_id?: string | null; owner?: string };
 export type Snapshot = Record<Table, Map<string, unknown>>;
 
-const ARRAYS: Table[] = ['clients', 'rules', 'ideas', 'flash', 'shoots', 'meetings', 'projects', 'holidays', 'notes', 'personal', 'finance', 'plans'];
+const ARRAYS: Table[] = ['clients', 'rules', 'ideas', 'flash', 'shoots', 'meetings', 'projects', 'holidays', 'notes', 'personal', 'finance', 'plans', 'library'];
 const RECORDS: Table[] = ['tasks', 'posts'];
 
 /** Entradas (id → objeto) de una colección del estado. */
@@ -87,6 +87,7 @@ const coll = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
 const SORTERS: Partial<Record<Table, (a: any, b: any) => number>> = {
   clients: (a, b) => coll.compare(a.name ?? '', b.name ?? ''),
   rules: (a, b) => a.id.localeCompare(b.id),
+  library: (a, b) => a.id.localeCompare(b.id),
   projects: (a, b) => coll.compare(a.name ?? '', b.name ?? ''),
   ideas: (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)),
   flash: (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)),

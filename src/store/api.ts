@@ -7,7 +7,9 @@ import { syncTasks } from '../domain/engine';
 import type { ISODate } from '../domain/dates';
 import { isPiece, isUnread, itemsOf, noteTarget, notesOf, slotOf } from '../domain/selectors';
 import { sorted } from './sync';
-import { resyncPlans, syncPlanToFeed, unsyncPlan } from '../domain/plans';
+import type { Move } from '../domain/shootDay';
+import type { LibraryPoem } from '../domain/poems';
+import { anchorPlan, resyncPlans, syncPlanToFeed, unanchorPlan, unsyncPlan } from '../domain/plans';
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -24,6 +26,37 @@ function stateForPrep(prep: Prep, status: TaskStatus, current?: PostState): Post
   if (prep === 'hecha') return 'Aprobado';
   if (current && ['Aprobado', 'Programado', 'Publicado'].includes(current)) return 'Planificado';
   return current ?? 'Idea';
+}
+
+function putShoot(s: AppState, sh: Shoot): AppState {
+  const tid = `rodaje:${sh.id}`;
+  const prev = s.tasks[tid];
+  const note = [sh.until ? `${sh.time ? `${sh.time} – ` : 'Hasta las '}${sh.until}` : '', sh.location ?? ''].filter(Boolean).join(' · ');
+  const task: Task = {
+    ...(prev ?? { status: 'pendiente' as TaskStatus }),
+    id: tid, kind: 'rodaje', action: null, title: sh.title || 'Rodaje', clientId: sh.clientId, shootId: sh.id,
+    date: sh.date, time: sh.time, timeMode: sh.time ? 'a las' : undefined, assignee: sh.responsible, note: note || undefined, modified: true,
+  };
+  const exists = s.shoots.some((x) => x.id === sh.id);
+  return { ...s, shoots: sorted('shoots', exists ? s.shoots.map((x) => (x.id === sh.id ? sh : x)) : [...s.shoots, sh]), tasks: { ...s.tasks, [tid]: task } };
+}
+/** Cambiar de día a mano: la regla ya no la vuelve a mover. */
+function applyMoves(s: AppState, moves: Move[]): AppState {
+  if (!moves.length) return s;
+  const tasks = { ...s.tasks };
+  for (const m of moves) if (tasks[m.id]) tasks[m.id] = { ...tasks[m.id], date: m.to, modified: true };
+  return { ...s, tasks };
+}
+/** Deshacer: vuelven a su día (solo las que siguen pendientes). */
+function restoreMoved(s: AppState, moved?: { id: string; from: ISODate; modified?: boolean }[]): AppState {
+  if (!moved?.length) return s;
+  const tasks = { ...s.tasks };
+  for (const m of moved) {
+    const t = tasks[m.id];
+    if (!t || t.status !== 'pendiente') continue;
+    tasks[m.id] = { ...t, date: m.from, modified: m.modified || undefined };
+  }
+  return { ...s, tasks };
 }
 
 export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () => AppState) {
@@ -205,24 +238,62 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
       }),
 
     // Rodajes y reuniones (crean su tarea en el calendario)
-    upsertShoot: (sh: Shoot) =>
-      set((s) => {
-        const tid = `rodaje:${sh.id}`;
-        const prev = s.tasks[tid];
-        const task: Task = {
-          ...(prev ?? { status: 'pendiente' as TaskStatus }),
-          id: tid, kind: 'rodaje', action: null, title: sh.title || 'Rodaje', clientId: sh.clientId, shootId: sh.id,
-          date: sh.date, time: sh.time, timeMode: sh.time ? 'a las' : undefined, assignee: sh.responsible, note: sh.location, modified: true,
-        };
-        const exists = s.shoots.some((x) => x.id === sh.id);
-        return { ...s, shoots: sorted('shoots', exists ? s.shoots.map((x) => (x.id === sh.id ? sh : x)) : [...s.shoots, sh]), tasks: { ...s.tasks, [tid]: task } };
-      }),
+    upsertShoot: (sh: Shoot) => set((s) => putShoot(s, sh)),
     deleteShoot: (id: string) =>
       set((s) => {
-        const tasks = { ...s.tasks };
+        const sh = s.shoots.find((x) => x.id === id);
+        const tasks = { ...restoreMoved(s, sh?.moved).tasks };
         delete tasks[`rodaje:${id}`];
         return { ...s, shoots: s.shoots.filter((x) => x.id !== id), tasks };
       }),
+
+    /** Biblioteca de poesía: sustituye los poemas de ese autor por los recién leídos del PDF */
+    setLibrary: (author: string, poems: LibraryPoem[]) =>
+      set((s) => ({ ...s, library: [...s.library.filter((p) => p.author !== author), ...poems].sort((a, b) => a.id.localeCompare(b.id)) })),
+    clearLibrary: (author: string) => set((s) => ({ ...s, library: s.library.filter((p) => p.author !== author) })),
+
+    /** «Hoy toca grabación»: guarda la grabación, libera el día y deja la producción del plan para después. */
+    startShoot: (sh: Shoot, moves: Move[], pieceIds: string[]) =>
+      set((s) => {
+        let n = putShoot(s, { ...sh, moved: [...(sh.moved ?? []), ...moves.map((m) => ({ id: m.id, from: m.from, modified: s.tasks[m.id]?.modified }))] });
+        n = applyMoves(n, moves);
+        // Las fichas de las piezas a grabar: «Pendiente de grabación»
+        const posts = { ...n.posts };
+        for (const id of pieceIds) {
+          const c = posts[id];
+          if (c && (c.state === 'Idea' || c.state === 'Planificado')) posts[id] = { ...c, state: 'Pendiente de grabación' };
+        }
+        return { ...n, posts };
+      }),
+    /** Devuelve a su día las tareas que se movieron por la grabación. */
+    undoShootMoves: (id: string) =>
+      set((s) => {
+        const sh = s.shoots.find((x) => x.id === id);
+        if (!sh?.moved?.length) return s;
+        const n = restoreMoved(s, sh.moved);
+        return { ...n, shoots: n.shoots.map((x) => (x.id === id ? { ...x, moved: undefined } : x)) };
+      }),
+    /** «¿Qué se grabó?»: lo grabado pasa a «En producción»; lo que no, se queda «Pendiente de grabación». */
+    closeShoot: (id: string, filmed: string[], pieces: { ref: string; taskId?: string }[]) =>
+      set((s) => {
+        const posts = { ...s.posts };
+        for (const p of pieces) {
+          if (!p.taskId) continue;
+          const c = posts[p.taskId] ?? { id: p.taskId, state: 'Idea' as PostState };
+          const early = ['Idea', 'Planificado', 'Pendiente de grabación', 'En producción'].includes(c.state);
+          if (early) posts[p.taskId] = { ...c, state: filmed.includes(p.ref) ? 'En producción' : 'Pendiente de grabación' };
+        }
+        const tid = `rodaje:${id}`;
+        const tasks = s.tasks[tid] && s.tasks[tid].status === 'pendiente' ? { ...s.tasks, [tid]: { ...s.tasks[tid], status: 'hecha' as TaskStatus, completedBy: s.currentUser, completedAt: now() } } : s.tasks;
+        return { ...s, posts, tasks, shoots: s.shoots.map((x) => (x.id === id ? { ...x, status: 'cerrada' as const, filmed } : x)) };
+      }),
+    /** Cambia de día varias tareas a la vez (repartir lo atrasado). Devuelve cómo estaban, para deshacer. */
+    moveTasks: (moves: Move[]) => {
+      const before = moves.map((m) => ({ id: m.id, from: m.from, modified: get().tasks[m.id]?.modified }));
+      set((s) => applyMoves(s, moves));
+      return before;
+    },
+    restoreTasks: (prev: { id: string; from: ISODate; modified?: boolean }[]) => set((s) => restoreMoved(s, prev)),
     upsertMeeting: (m: Meeting) =>
       set((s) => {
         const tid = `reunion:${m.id}`;
@@ -305,7 +376,7 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
       set((s) => {
         const plan = s.plans.find((p) => p.id === id);
         if (!plan) return s;
-        const approved: ContentPlan = { ...plan, status: 'aprobado', approvedAt: now() };
+        const approved: ContentPlan = anchorPlan(s, { ...plan, status: 'aprobado', approvedAt: now() });
         const r = syncPlanToFeed(s, approved);
         result = { placed: r.placed, unplaced: r.unplaced, storiesPlaced: r.storiesPlaced, storiesUnplaced: r.storiesUnplaced };
         return { ...s, posts: r.posts, plans: s.plans.map((p) => (p.id === id ? approved : p)) };
@@ -314,7 +385,7 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
     },
     /** Quita el plan del feed (las fichas vuelven a como estaban) y lo deja en borrador. */
     unapprovePlan: (id: string) =>
-      set((s) => ({ ...s, posts: unsyncPlan(s, id), plans: s.plans.map((p) => (p.id === id ? { ...p, status: 'borrador' as const, approvedAt: undefined } : p)) })),
+      set((s) => ({ ...s, posts: unsyncPlan(s, id), plans: s.plans.map((p) => (p.id === id ? { ...unanchorPlan(p), status: 'borrador' as const, approvedAt: undefined } : p)) })),
 
     // Cobros y gastos
     upsertFinance: (doc: FinanceDoc) =>

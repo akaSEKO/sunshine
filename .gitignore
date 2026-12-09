@@ -1,0 +1,8 @@
+node_modules
+dist
+.env.local
+.env
+*.log
+public/sol-180.png
+public/sol-192.png
+public/sol-512.png

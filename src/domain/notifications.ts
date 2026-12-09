@@ -17,7 +17,7 @@ export const CATEGORIES: { id: Category; label: string; hint: string }[] = [
   { id: 'rutina', label: 'Mi rutina (Journal)', hint: 'Los bloques de tu rutina que tengan aviso' },
   { id: 'cobros', label: 'Cobros y renovaciones', hint: 'Cobros pendientes y gastos que se renuevan mañana (10:00)' },
   { id: 'felicitaciones', label: 'Felicitaciones', hint: 'Al completar el día, la semana y el mes' },
-  { id: 'poema', label: 'Poema de los lunes', hint: 'Lunes a las 7:45' },
+  { id: 'poema', label: 'Poema del día', hint: 'Todos los días a las 8:30 · Alejandra Pizarnik' },
   { id: 'vacaciones', label: 'Antes de vacaciones y festivos', hint: 'Los 3 días anteriores, a las 10:00' },
   { id: 'rodajes', label: 'Rodajes y reuniones', hint: '1 hora antes' },
 ];

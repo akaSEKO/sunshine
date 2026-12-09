@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, Plus } from 'lucide-react';
+import { ArrowUpRight, Camera, Plus, Shuffle } from 'lucide-react';
 import { useStore } from '../store/store';
 import {
   forUser, isDone, isPiece, madeNotScheduled, missedStories, monthRange, overdue, pieceState, progress, weekRange, workFor, byKind,
@@ -12,6 +12,8 @@ import { unreadNotes, taskLabel } from '../domain/selectors';
 import { Linkified } from '../components/Notes';
 import { Avatar } from '../components/ui';
 import { isHoliday } from '../domain/engine';
+import { FilmedCards, SpreadLateSheet, openShootDay } from '../components/ShootDay';
+import { isMovable } from '../domain/shootDay';
 
 function greeting() {
   const h = new Date().getHours();
@@ -49,6 +51,7 @@ function Bar({ label, a, b }: { label: string; a: number; b: number }) {
 export default function Home() {
   const { state, today } = useStore();
   const [newTask, setNewTask] = useState(false);
+  const [spread, setSpread] = useState(false);
   const me = state.currentUser;
   const clients = state.clients.filter((c) => !c.archived);
   const all = Object.values(state.tasks);
@@ -70,6 +73,7 @@ export default function Home() {
 
   // Bloques de trabajo de hoy
   const lateWork = late.filter((t) => !isPiece(t));
+  const movableLate = lateWork.filter((t) => isMovable(state, t));
   const block = (who: UserId | 'ambos'): Task[] => {
     const pick = (t: Task) => t.assignee === who;
     const todays = all.filter((t) => !isPiece(t) && t.date === today && pick(t)).sort(byKind);
@@ -118,6 +122,7 @@ export default function Home() {
           <h1>{greeting()}, {me === 'jenni' ? 'Jenni' : 'Sergio'}</h1>
         </div>
         <div className="actions">
+          <button className="btn" onClick={() => openShootDay({})}><Camera />Hoy toca grabación</button>
           <button className="btn primary" onClick={() => setNewTask(true)}><Plus />Nueva tarea</button>
         </div>
       </div>
@@ -160,6 +165,12 @@ export default function Home() {
               <h2>Tareas de hoy</h2>
               <a className="sub" href={`#tareas-${me}`}>Ver todas las mías</a>
             </div>
+            {movableLate.length >= 2 && (
+              <div className="gd-late">
+                <span>{movableLate.length} tareas atrasadas. Mejor repartirlas que hacerlas todas hoy.</span>
+                <button className="btn sm" onClick={() => setSpread(true)}><Shuffle />Repartir lo atrasado</button>
+              </div>
+            )}
             {blocks.map((b) => {
               const list = block(b.who);
               return (
@@ -200,6 +211,7 @@ export default function Home() {
         </div>
 
         <div>
+          <FilmedCards />
           {unread.length > 0 && (
             <section className="card sw-pink" style={{ boxShadow: 'none' }}>
               <div className="card-h"><h3>Notas nuevas</h3><span className="sub">{unread.length}</span></div>
@@ -292,6 +304,7 @@ export default function Home() {
         </div>
       </div>
       {newTask && <NewTaskSheet onClose={() => setNewTask(false)} />}
+      {spread && <SpreadLateSheet late={movableLate} onClose={() => setSpread(false)} />}
     </>
   );
 }

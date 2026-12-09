@@ -19,7 +19,27 @@ import '@fontsource/fraunces/latin-700-italic.css';
 import '@fontsource/outfit/latin-300.css';
 import '@fontsource/outfit/latin-400.css';
 import '@fontsource/montserrat/latin-800.css';
+// Temas especiales (Ajustes → Temas especiales)
+import '@fontsource/fredoka/latin-500.css';
+import '@fontsource/fredoka/latin-600.css';
+import '@fontsource/nunito/latin-400.css';
+import '@fontsource/nunito/latin-600.css';
+import '@fontsource/nunito/latin-700.css';
+import '@fontsource/im-fell-english/latin-400.css';
+import '@fontsource/im-fell-english/latin-400-italic.css';
+import '@fontsource/eb-garamond/latin-400.css';
+import '@fontsource/eb-garamond/latin-500.css';
+import '@fontsource/eb-garamond/latin-600.css';
+import '@fontsource/pinyon-script/latin-400.css';
+import '@fontsource/mrs-saint-delafield/latin-400.css';
+import '@fontsource/cormorant-garamond/latin-500.css';
+import '@fontsource/cormorant-garamond/latin-600.css';
+import '@fontsource/cormorant-garamond/latin-600-italic.css';
+import '@fontsource/jost/latin-400.css';
+import '@fontsource/jost/latin-500.css';
+import '@fontsource/jost/latin-600.css';
 import './styles.css';
+import './skins.css';
 import App from './App';
 import { StoreProvider } from './store/store';
 

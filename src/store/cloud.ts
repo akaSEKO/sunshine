@@ -12,7 +12,7 @@ import {
 } from './sync';
 
 /** Tablas nuevas que pueden no existir todavía si no se ha ejecutado su SQL. */
-const OPTIONAL = new Set<string>(['plans']);
+const OPTIONAL = new Set<string>(['plans', 'library']);
 export const missingTables = new Set<string>();
 const isMissing = (e: { code?: string; message?: string }) =>
   e.code === '42P01' || e.code === 'PGRST205' || /does not exist|could not find the table/i.test(e.message ?? '');

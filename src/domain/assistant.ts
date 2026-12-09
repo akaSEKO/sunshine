@@ -137,6 +137,21 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'shoot_day',
+    description: 'Día de grabación («hoy/mañana tenemos grabación de BIG»): abre «Hoy toca grabación» con la marca y el día. Allí ven qué tareas se mueven a otros días para dejar el día libre (a los dos; en marcas de una sola persona, solo a esa persona) y la producción del plan pasa a después de grabar. No mueve nada hasta que lo confirman.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        clientId: str('id de la marca'),
+        date,
+        time: str('hora de inicio HH:MM (por defecto 10:30)'),
+        until: str('hora de fin aproximada HH:MM (por defecto 15:00)'),
+        location: str('dónde se graba'),
+      },
+      required: ['clientId'],
+    },
+  },
+  {
     name: 'open_publisher',
     description: 'Abre el programador de Metricool dentro de Sunshine para una pieza.',
     input_schema: {
@@ -252,6 +267,7 @@ Cómo trabajas:
 - Copys: siempre 3 propuestas con propose_copies, con el tono de la marca (fíjate en sus copys guardados: estilo, longitud, emojis), usando lo que sabes de ella, y sin repetir esos copys. Después ofrece hashtags con propose_hashtags (1ª con los guardados de la marca + 2 variaciones).
 - Si te enseñan algo de una marca ("las masas de BIG se hacen así…"), guárdalo con remember_fact.
 - Programar en Metricool: abre el programador con open_publisher.
+- Si dicen que hoy/mañana/el jueves tienen grabación o rodaje de una marca, usa shoot_day (no create_task): les enseña qué tareas se mueven para dejar el día libre.
 - Nunca inventes ids: usa los de esta lista.
 
 Marcas (id · nombre · tipo · responsable · datos):

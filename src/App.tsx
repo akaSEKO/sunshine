@@ -1,6 +1,9 @@
+import { BirthdaySurprise } from './components/Birthday';
+import { ShootDayHost } from './components/ShootDay';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from './store/store';
 import { useRoute, type Route } from './router';
+import { SKINS } from './domain/types';
 import { ToastHost } from './components/ui';
 import { TaskSheetHost } from './components/TaskSheet';
 import { FlashSheet } from './components/Flash';
@@ -31,19 +34,25 @@ import { setBadge } from './lib/push';
 import { anim, SOFT } from './lib/motion';
 import { ui } from './lib/uisound';
 
-function useTheme() {
+function useTheme(inFocus: boolean) {
   const { state } = useStore();
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
-      const dark = state.theme === 'dark' || (state.theme === 'system' && mq.matches);
-      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#0f0f0f' : '#ffffff'));
+      const skin = SKINS.find((s) => s.id === state.theme);
+      const dark = skin ? skin.base === 'dark' : state.theme === 'dark' || (state.theme === 'system' && mq.matches);
+      const root = document.documentElement;
+      root.dataset.theme = dark ? 'dark' : 'light';
+      // Foco se queda como siempre (su fondo propio): el tema solo se aplica fuera de Foco
+      if (skin && !inFocus) root.dataset.skin = skin.id;
+      else delete root.dataset.skin;
+      const color = skin && !inFocus ? skin.color : dark ? '#0f0f0f' : '#ffffff';
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', color));
     };
     apply();
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
-  }, [state.theme]);
+  }, [state.theme, inFocus]);
 }
 
 const pageKey = (r: Route) => (r.name === 'tareas' ? `tareas-${r.user}` : r.name === 'cliente' || r.name === 'plan' ? `${r.name}-${r.id}` : r.name === 'creador' ? `creador-${r.id ?? ''}-${r.tool ?? ''}` : r.name);
@@ -58,11 +67,13 @@ export default function App() {
   const [splashOn, setSplashOn] = useState(true);
   const [hubFirst, setHubFirst] = useState(true);
   const skipHub = useRef(route.name === 'tarea');
-  useTheme();
+  useTheme(route.name === 'foco');
 
   // Al tocar una notificación: #tarea-<id> abre esa tarea sobre el inicio
+  const openedFromLink = useRef<Route | null>(null);
   useEffect(() => {
-    if (route.name !== 'tarea' || !state.tasks[route.id]) return;
+    if (route.name !== 'tarea' || !state.tasks[route.id] || openedFromLink.current === route) return;
+    openedFromLink.current = route; // solo una vez por enlace (si no, al guardar se volvía a abrir)
     openTask(route.id);
     history.replaceState(null, '', '#inicio');
   }, [route, state.tasks]);
@@ -188,6 +199,8 @@ export default function App() {
       {flash && <FlashSheet onClose={() => setFlash(false)} />}
       <TaskSheetHost />
       <PublisherHost />
+      <ShootDayHost />
+      <BirthdaySurprise ready={boot === 'app' && !splashOn} />
       <RowMenuHost />
       {boot === 'hub' && <Hub first={hubFirst} onClose={() => setBoot('app')} />}
       {splash}

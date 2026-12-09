@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppState, ThemePref, UserId } from '../domain/types';
+import { isSkin } from '../domain/types';
 import { seedState } from '../domain/seed';
 import { migrateRules, syncTasks } from '../domain/engine';
 import { migrateClients } from '../lib/metricool';
@@ -22,7 +23,7 @@ function load(): AppState {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw) as AppState;
-      if (s && s.version === 1) return { ...s, notes: s.notes ?? [], personal: s.personal ?? [], finance: s.finance ?? [], plans: s.plans ?? [], rules: migrateRules(s.rules), clients: migrateClients(s.clients) };
+      if (s && s.version === 1) return { ...s, notes: s.notes ?? [], personal: s.personal ?? [], finance: s.finance ?? [], plans: s.plans ?? [], library: s.library ?? [], rules: migrateRules(s.rules), clients: migrateClients(s.clients) };
     }
   } catch {
     /* sin almacenamiento: se trabaja en memoria */
@@ -172,7 +173,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       const raw = localStorage.getItem(CACHE);
       const cached = raw ? (JSON.parse(raw) as { uid: string; state: AppState }) : null;
-      if (cached?.uid === uid && cached.state?.version === 1) commit({ ...cached.state, notes: cached.state.notes ?? [], personal: cached.state.personal ?? [], finance: cached.state.finance ?? [], plans: cached.state.plans ?? [], theme: readTheme() });
+      if (cached?.uid === uid && cached.state?.version === 1) commit({ ...cached.state, notes: cached.state.notes ?? [], personal: cached.state.personal ?? [], finance: cached.state.finance ?? [], plans: cached.state.plans ?? [], library: cached.state.library ?? [], theme: readTheme() });
     } catch {
       /* sin caché */
     }
@@ -285,7 +286,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 function readTheme(): ThemePref {
   try {
     const t = localStorage.getItem(THEME);
-    if (t === 'light' || t === 'dark' || t === 'system') return t;
+    if (t === 'light' || t === 'dark' || t === 'system' || (t && isSkin(t))) return t as ThemePref;
   } catch {
     /* nada */
   }

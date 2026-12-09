@@ -1,3 +1,4 @@
+import type { LibraryPoem } from './poems';
 import type { ISODate } from './dates';
 
 export type UserId = 'jenni' | 'sergio';
@@ -184,6 +185,8 @@ export interface PlanItem {
   slot?: string;
   /** Idea de la caja de ideas de la que sale */
   ideaId?: string;
+  /** Post del calendario al que quedó pegada al aprobar el plan (si se borra u omite, busca otro hueco) */
+  anchor?: string;
 }
 
 /** Una historia dentro de un pack */
@@ -203,6 +206,7 @@ export interface StoryPack {
   color?: string;
   slot?: string;
   ideaId?: string;
+  anchor?: string;
 }
 export interface ContentPlan {
   id: string;
@@ -356,6 +360,16 @@ export interface Shoot {
   onSet: CheckItem[];
   refs?: string;
   notes?: string;
+  /** Hora aproximada de fin («15:00») */
+  until?: string;
+  /** Plan de contenido que se graba */
+  planId?: string;
+  /** Al acabar: «¿qué se grabó?» ya contestado */
+  status?: 'cerrada';
+  /** Piezas del plan grabadas (P3, H2…) */
+  filmed?: PieceRef[];
+  /** Tareas que se movieron para liberar el día (para poder deshacerlo) */
+  moved?: { id: string; from: ISODate; modified?: boolean }[];
 }
 
 export interface Meeting {
@@ -480,10 +494,22 @@ export interface Holiday {
   label: string;
 }
 
-export type ThemePref = 'system' | 'light' | 'dark';
+export type ThemePref = 'system' | 'light' | 'dark' | Skin;
+/** Temas con estilo propio (tela bordada, poesía romántica…) */
+export type Skin = 'cozy-cream' | 'cozy-brown' | 'poet-brown' | 'poet-blue' | 'siete-nodos';
+export const SKINS: { id: Skin; name: string; base: 'light' | 'dark'; color: string; hint: string }[] = [
+  { id: 'siete-nodos', name: 'Siete Nodos', base: 'light', color: '#1f3a78', hint: 'Mar pintado al óleo, luz dorada y la letra de Siete Nodos' },
+  { id: 'cozy-cream', name: 'Cozy Cream Magic Halloween', base: 'light', color: '#efe5d2', hint: 'Tela crema bordada a punto de cruz' },
+  { id: 'cozy-brown', name: 'Cozy Brown Magic Halloween', base: 'dark', color: '#3a2e26', hint: 'Pana marrón con bordados de otoño' },
+  { id: 'poet-brown', name: "I'm a poet brown", base: 'light', color: '#e8dcc5', hint: 'Papel antiguo, terciopelo granate y sonetos' },
+  { id: 'poet-blue', name: "I'm a poet blue", base: 'light', color: '#dfe5ea', hint: 'Collage azul de porcelana, nubes y cartas' },
+];
+export const isSkin = (t: string): t is Skin => SKINS.some((s) => s.id === t);
 
 export interface AppState {
   version: number;
+  /** Biblioteca: poemas leídos de vuestro PDF (Ajustes → Poesía) */
+  library: LibraryPoem[];
   currentUser: UserId;
   theme: ThemePref;
   clients: Client[];

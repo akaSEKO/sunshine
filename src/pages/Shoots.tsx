@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { Camera, Plus, Trash2, Undo2, X } from 'lucide-react';
+import { openShootDay } from '../components/ShootDay';
 import { uid, useStore } from '../store/store';
 import type { CheckItem, Meeting, Shoot } from '../domain/types';
 import { fmtShort, todayISO } from '../domain/dates';
@@ -83,6 +84,13 @@ export function ShootSheet({ id, clientId, onClose }: { id?: string; clientId?: 
             <Field label="Fecha"><input className="input" type="date" value={s.date} onChange={(e) => e.target.value && set({ date: e.target.value })} /></Field>
             <Field label="Hora"><input className="input" type="time" value={s.time ?? ''} onChange={(e) => set({ time: e.target.value || undefined })} /></Field>
           </div>
+          <Field label="Hasta (más o menos)"><input className="input" type="time" value={s.until ?? ''} onChange={(e) => set({ until: e.target.value || undefined })} /></Field>
+          {existing?.moved?.length ? (
+            <div className="callout">
+              <span>Para dejar libre este día se movieron {existing.moved.length} {existing.moved.length === 1 ? 'tarea' : 'tareas'}.</span>
+              <button className="btn sm" type="button" onClick={() => { api.undoShootMoves(existing.id); setS({ ...s, moved: undefined }); toast('Las tareas han vuelto a su día'); }}><Undo2 />Devolverlas a su día</button>
+            </div>
+          ) : null}
           <Field label="Localización"><input className="input" value={s.location ?? ''} onChange={(e) => set({ location: e.target.value })} /></Field>
           <Field label="Responsable"><AssigneeSeg value={s.responsible} onChange={(r) => set({ responsible: r })} /></Field>
           {area('goal', 'Objetivo')}
@@ -163,7 +171,8 @@ export default function Shoots() {
         <div className="actions">
           <button className="btn" onClick={() => setPast(!past)}>{past ? 'Ver próximos' : 'Ver anteriores'}</button>
           <button className="btn" onClick={() => setMeeting('new')}><Plus />Reunión</button>
-          <button className="btn primary" onClick={() => setShoot('new')}><Plus />Rodaje</button>
+          <button className="btn" onClick={() => setShoot('new')}><Plus />Rodaje</button>
+          <button className="btn primary" onClick={() => openShootDay({})}><Camera />Hoy toca grabación</button>
         </div>
       </div>
       <div className="grid g2" style={{ alignItems: 'start' }}>
@@ -179,7 +188,7 @@ export default function Shoots() {
                     <div className="title">{s.title}</div>
                     <div className="meta">
                       {c && <span className={`chip sw-${c.swatch}`}>{c.name}</span>}
-                      <span className="tag">{fmtShort(s.date)}{s.time ? ` · ${s.time}` : ''}{s.location ? ` · ${s.location}` : ''}</span>
+                      <span className="tag">{fmtShort(s.date)}{s.time ? ` · ${s.time}${s.until ? `–${s.until}` : ''}` : ''}{s.location ? ` · ${s.location}` : ''}</span>
                       <span className="tag">{done(s)} · {s.shots.length} planos</span>
                     </div>
                   </div>

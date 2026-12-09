@@ -90,8 +90,8 @@ const FIELDS = ['title', 'format', 'pillar', 'idea'] as const;
 /** Posts de la marca desde el inicio del plan (sin límite de mes: el plan ocupa los N siguientes). */
 export function planSlotsAll(state: AppState, plan: ContentPlan, kind: 'post' | 'story' = 'post'): Task[] {
   const from = planStart(plan);
-  const list: { slot?: string }[] = kind === 'post' ? plan.items : plan.stories ?? [];
-  const manual = new Set(list.map((i) => i.slot).filter(Boolean) as string[]);
+  const list: { slot?: string; anchor?: string }[] = kind === 'post' ? plan.items : plan.stories ?? [];
+  const manual = new Set(list.map((i) => i.slot ?? i.anchor).filter(Boolean) as string[]);
   return Object.values(state.tasks)
     .filter((t) => t.clientId === plan.clientId && t.kind === kind && t.action === 'subir' && t.status !== 'omitida' && (t.date >= from || manual.has(t.id)))
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
@@ -104,7 +104,7 @@ export function planSlotsAll(state: AppState, plan: ContentPlan, kind: 'post' | 
  * Nunca usa uno que ya tenga otro plan.
  */
 export function planAssignment(state: AppState, plan: ContentPlan, kind: 'post' | 'story' = 'post'): (Task | undefined)[] {
-  const list: { slot?: string }[] = kind === 'post' ? plan.items : plan.stories ?? [];
+  const list: { slot?: string; anchor?: string }[] = kind === 'post' ? plan.items : plan.stories ?? [];
   const all = planSlotsAll(state, plan, kind);
   const takenByOther = (t: Task) => {
     const fp = state.posts[t.id]?.fromPlan;
@@ -112,8 +112,10 @@ export function planAssignment(state: AppState, plan: ContentPlan, kind: 'post' 
   };
   const free = all.filter((t) => !takenByOther(t));
   const used = new Set<string>();
+  // Primero las elegidas a mano y las ancladas al aprobar (su post de siempre, aunque cambien los de alrededor)
   const out: (Task | undefined)[] = list.map((it) => {
-    const t = it.slot ? free.find((x) => x.id === it.slot) : undefined;
+    const want = it.slot ?? it.anchor;
+    const t = want ? free.find((x) => x.id === want) : undefined;
     if (t && !used.has(t.id)) {
       used.add(t.id);
       return t;
@@ -122,7 +124,7 @@ export function planAssignment(state: AppState, plan: ContentPlan, kind: 'post' 
   });
   const queue = free.filter((t) => t.date >= planStart(plan) && !used.has(t.id));
   return out.map((t, i) => {
-    if (t || list[i].slot) return t; // elegida a mano (si ya no existe, se queda sin colocar)
+    if (t || list[i].slot) return t; // elegida a mano (si ya no existe, se queda sin colocar); una anclada cuyo post ya no está busca otro hueco
     const next = queue.shift();
     if (next) used.add(next.id);
     return next;
@@ -226,11 +228,35 @@ export function pieceTitle(state: AppState, t: Task): string {
   return t.title;
 }
 
-/** Vuelve a colocar los planes aprobados (p. ej. cuando el calendario ya tiene posts nuevos). */
+/** Pega cada pieza colocada a su post (salvo las elegidas a mano). Devuelve el mismo plan si no cambia nada. */
+export function anchorPlan(state: AppState, plan: ContentPlan): ContentPlan {
+  if (plan.status !== 'aprobado') return plan;
+  const a = planAssignment(state, plan);
+  const sa = plan.stories?.length ? planAssignment(state, plan, 'story') : [];
+  let changed = false;
+  const fix = <X extends { slot?: string; anchor?: string }>(it: X, t?: Task): X => {
+    if (it.slot || !t || it.anchor === t.id) return it;
+    changed = true;
+    return { ...it, anchor: t.id };
+  };
+  const items = plan.items.map((it, i) => fix(it, a[i]));
+  const stories = plan.stories?.map((p, i) => fix(p, sa[i]));
+  return changed ? { ...plan, items, stories } : plan;
+}
+/** Quita los anclajes (al sacar el plan del calendario). */
+export const unanchorPlan = (plan: ContentPlan): ContentPlan => ({
+  ...plan,
+  items: plan.items.map(({ anchor: _a, ...it }) => it),
+  stories: plan.stories?.map(({ anchor: _a, ...p }) => p),
+});
+
+/** Vuelve a colocar los planes aprobados (p. ej. cuando el calendario ya tiene posts nuevos) y ancla lo que se coloca. */
 export function resyncPlans(state: AppState): AppState {
   let s = state;
-  for (const p of state.plans) {
-    if (p.status !== 'aprobado') continue;
+  for (const p0 of state.plans) {
+    if (p0.status !== 'aprobado') continue;
+    const p = anchorPlan(s, p0);
+    if (p !== p0) s = { ...s, plans: s.plans.map((x) => (x.id === p.id ? p : x)) };
     const posts = syncPlanToFeed(s, p).posts;
     const changed = Object.keys(posts).some((k) => posts[k] !== s.posts[k]) || Object.keys(s.posts).length !== Object.keys(posts).length;
     if (changed) s = { ...s, posts };
