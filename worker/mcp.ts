@@ -235,47 +235,118 @@ export class Metricool {
 
 /* ───────── Lo que usa Sunshine ───────── */
 
+/* ---------- Herramientas: Metricool cambia sus nombres según la versión, así que se buscan por lo que hacen ---------- */
+type Tool = { name: string; description?: string; inputSchema?: any };
+const low = (x: string) => x.toLowerCase().replace(/[^a-z]/g, '');
+type Want = 'brands' | 'schedule' | 'best' | 'igPosts' | 'igReels';
+export function findTool(tools: Tool[], want: Want): Tool | undefined {
+  const by = (f: (n: string) => boolean) => tools.find((t) => f(low(t.name)));
+  switch (want) {
+    case 'brands':
+      return by((n) => /brand/.test(n) && /(get|list)/.test(n) && !/post|reel|stor/.test(n)) ?? by((n) => /brands$/.test(n));
+    case 'schedule':
+      return (
+        by((n) => /create/.test(n) && /schedul/.test(n) && !/update|delete/.test(n)) ??
+        by((n) => /schedul/.test(n) && /post/.test(n) && !/(get|list|update|delete|best)/.test(n))
+      );
+    case 'best':
+      return by((n) => /best/.test(n) && /time/.test(n));
+    case 'igPosts':
+      return by((n) => /instagram/.test(n) && /post/.test(n) && /(get|list)/.test(n)) ?? by((n) => /(get|list)posts$/.test(n) && !/schedul|brand/.test(n));
+    case 'igReels':
+      return by((n) => /instagram/.test(n) && /reel/.test(n) && /(get|list)/.test(n)) ?? by((n) => /(get|list)reels$/.test(n));
+  }
+}
+type Sem = Partial<Record<'brand' | 'start' | 'end' | 'network' | 'timezone' | 'date', string | number>>;
+const SEM: [keyof Sem, RegExp][] = [
+  ['brand', /blog|brand/],
+  ['timezone', /timezone|^tz$/],
+  ['network', /provider|network|social|platform/],
+  ['start', /start|init|from|since|begin/],
+  ['end', /^end|enddate|until|^to$|finish/],
+  ['date', /^date$|datetime|publicationdate|scheduledat|scheduledate/],
+];
+/** Rellena los parámetros de una herramienta según su esquema (o con los nombres de siempre si no lo da). */
+export function fill(tool: Tool, sem: Sem, fallback: Record<string, unknown>): Record<string, unknown> {
+  const props: Record<string, any> = tool.inputSchema?.properties ?? {};
+  const keys = Object.keys(props);
+  if (!keys.length) return fallback;
+  const out: Record<string, unknown> = {};
+  for (const k of keys) {
+    const hit = SEM.find(([, re]) => re.test(low(k)));
+    if (!hit || sem[hit[0]] === undefined) continue;
+    const v = sem[hit[0]]!;
+    const t = props[k]?.type;
+    out[k] = t === 'integer' || t === 'number' ? Number(v) : t === 'string' ? String(v) : v;
+  }
+  return out;
+}
+function missing(tool: Tool, args: Record<string, unknown>) {
+  const req: string[] = tool.inputSchema?.required ?? [];
+  return req.filter((r) => args[r] === undefined);
+}
+
+async function toolFor(m: Metricool, want: Want, what: string) {
+  const tools = await m.tools();
+  const t = findTool(tools, want);
+  if (!t) throw new Error(`Metricool no tiene la herramienta para ${what}. Herramientas que ofrece: ${tools.map((x) => x.name).join(', ') || 'ninguna'}.`);
+  return t;
+}
+
 export async function mcpBrands(sb: SupabaseClient) {
   const m = new Metricool(sb);
-  const res = await m.call('get_brands', {});
-  const list: any[] = Array.isArray(res) ? res : res?.data ?? res?.brands ?? [];
+  const t = await toolFor(m, 'brands', 'leer las marcas');
+  const res = await m.call(t.name, {});
+  const list: any[] = Array.isArray(res) ? res : res?.data ?? res?.brands ?? res?.items ?? [];
   return list.map((b) => ({
-    blogId: String(b.id ?? b.blogId ?? b.blog_id),
+    blogId: String(b.id ?? b.blogId ?? b.blog_id ?? b.brandId),
     name: b.label ?? b.title ?? b.name ?? String(b.id),
     instagram: b.instagram ?? b.instagramUsername ?? undefined,
     timezone: b.timezone ?? b.timeZone ?? 'Europe/Madrid',
   }));
 }
 
-/** Programa una publicación con el mismo cuerpo que la API (lo prepara metricool.ts). */
+/** Programa una publicación con el mismo cuerpo que la API (lo prepara metricool.ts), adaptado a la herramienta de Metricool. */
 export async function mcpSchedule(sb: SupabaseClient, blogId: string, body: Record<string, unknown>) {
   const m = new Metricool(sb);
-  const pd = body.publicationDate as { dateTime: string };
-  const info = {
+  const t = await toolFor(m, 'schedule', 'programar');
+  const pd = body.publicationDate as { dateTime: string; timezone?: string };
+  const info: Record<string, unknown> = {
     autoPublish: true, descendants: [], draft: false, firstCommentText: '', hasNotReadNotes: false, mediaAltText: [], shortener: false, smartLinkData: { ids: [] },
     ...body,
   };
-  let res: any;
-  try {
-    res = await m.call('post_schedule_post', { date: pd.dateTime, blog_id: Number(blogId), info });
-  } catch (e) {
-    // Algunas versiones esperan «info» como texto
-    if (/info|json|string/i.test((e as Error).message)) res = await m.call('post_schedule_post', { date: pd.dateTime, blog_id: Number(blogId), info: JSON.stringify(info) });
-    else throw e;
+  const props: Record<string, any> = t.inputSchema?.properties ?? {};
+  const base = fill(t, { brand: blogId, date: pd.dateTime, timezone: pd.timezone ?? 'Europe/Madrid' }, { date: pd.dateTime, blog_id: Number(blogId) });
+  const wrapKey = Object.keys(props).find((k) => /^(info|post|data|body|payload|publication)$/i.test(k));
+  let args: Record<string, unknown>;
+  if (!Object.keys(props).length) args = { ...base, info };
+  else if (wrapKey) args = { ...base, [wrapKey]: props[wrapKey]?.type === 'string' ? JSON.stringify(info) : info };
+  else {
+    // Herramienta «plana»: los campos de la publicación van sueltos; solo se mandan los que acepta
+    const flat: Record<string, unknown> = { ...info, ...base };
+    args = props && Object.keys(props).length ? Object.fromEntries(Object.entries(flat).filter(([k]) => k in props)) : flat;
+    for (const k of Object.keys(props)) if (args[k] === undefined && k in flat) args[k] = flat[k];
   }
-  const id = String(res?.data?.id ?? res?.id ?? '') || undefined;
+  const lack = missing(t, args);
+  if (lack.length) throw new Error(`No sé rellenar «${lack.join(', ')}» de la herramienta ${t.name} de Metricool. En Ajustes → Conexiones, copiad los datos técnicos de Metricool y mandádmelos.`);
+  const res = await m.call(t.name, args);
+  const id = String(res?.data?.id ?? res?.id ?? res?.post?.id ?? '') || undefined;
   return { ok: true, id };
 }
 
 /** La mejor hora de ese día para publicar (según los datos de Metricool), entre las 9 y las 22. */
 export async function mcpBestHour(sb: SupabaseClient, blogId: string, date: string): Promise<string | null> {
   const m = new Metricool(sb);
-  const res = await m.call('get_best_time_to_post', { start: date, end: date, blog_id: Number(blogId), provider: 'instagram', timezone: 'Europe%2FMadrid' });
-  const rows: any[] = res?.data ?? (Array.isArray(res) ? res : []);
+  const tools = await m.tools();
+  const t = findTool(tools, 'best');
+  if (!t) return null;
+  const args = fill(t, { brand: blogId, start: date, end: date, network: 'instagram', timezone: 'Europe/Madrid' }, { start: date, end: date, blog_id: Number(blogId), provider: 'instagram', timezone: 'Europe%2FMadrid' });
+  const res = await m.call(t.name, args);
+  const rows: any[] = res?.data ?? res?.items ?? (Array.isArray(res) ? res : []);
   let best: { h: number; v: number } | null = null;
   for (const r of rows) {
-    const h = Number(r.hour ?? r.hourOfDay);
-    const v = Number(r.value ?? r.score ?? 0);
+    const h = Number(r.hour ?? r.hourOfDay ?? String(r.dateTime ?? r.time ?? '').slice(11, 13));
+    const v = Number(r.value ?? r.score ?? r.engagement ?? 0);
     if (!Number.isFinite(h) || h < 9 || h > 22) continue;
     if (!best || v > best.v) best = { h, v };
   }
@@ -287,11 +358,15 @@ export interface RealPost { id: string; date: string; type: 'POST' | 'REEL' | 'C
 /** Lo publicado en Instagram (posts y reels) entre dos fechas, con sus números. */
 export async function mcpInstagram(sb: SupabaseClient, blogId: string, from: string, to: string): Promise<RealPost[]> {
   const m = new Metricool(sb);
-  const pick = (res: any) => (Array.isArray(res) ? res : res?.data ?? []) as any[];
-  const [posts, reels] = await Promise.all([
-    m.call('get_instagram_posts', { init_date: from, end_date: to, blog_id: Number(blogId) }).then(pick).catch(() => []),
-    m.call('get_instagram_reels', { init_date: from, end_date: to, blog_id: Number(blogId) }).then(pick).catch(() => []),
-  ]);
+  const pick = (res: any) => (Array.isArray(res) ? res : res?.data ?? res?.items ?? res?.posts ?? []) as any[];
+  const tools = await m.tools();
+  const get = (want: 'igPosts' | 'igReels', fb: string) => {
+    const t = findTool(tools, want);
+    if (!t) return Promise.resolve([] as any[]);
+    return m.call(t.name, fill(t, { brand: blogId, start: from, end: to, network: 'instagram', timezone: 'Europe/Madrid' }, { init_date: from, end_date: to, blog_id: Number(blogId) })).then(pick).catch(() => []);
+  };
+  const posts = await get('igPosts', 'get_instagram_posts');
+  const reels = await get('igReels', 'get_instagram_reels');
   const num = (...xs: unknown[]) => { for (const x of xs) { const n = Number(x); if (Number.isFinite(n)) return n; } return undefined; };
   const norm = (p: any, reel: boolean): RealPost => ({
     id: String(p.postId ?? p.id ?? p.reelId ?? p.url ?? Math.random()),
@@ -314,7 +389,7 @@ export async function mcpInstagram(sb: SupabaseClient, blogId: string, from: str
 export async function mcpCapabilities(sb: SupabaseClient) {
   const m = new Metricool(sb);
   const tools = await m.tools();
-  const sched = tools.find((t) => t.name === 'post_schedule_post');
+  const sched = findTool(tools, 'schedule');
   const txt = JSON.stringify(sched ?? {}).toLowerCase();
   const has = (re: RegExp) => re.test(txt);
   return {
@@ -330,7 +405,9 @@ export async function mcpCapabilities(sb: SupabaseClient) {
       firstComment: has(/firstcomment/),
       collaborators: has(/collaborator/),
     },
-    canUpdate: tools.some((t) => t.name === 'update_schedule_post'),
-    canDelete: tools.some((t) => /delete/.test(t.name)),
+    canUpdate: tools.some((t) => /update/i.test(t.name) && /schedul/i.test(t.name)),
+    canDelete: tools.some((t) => /delete/i.test(t.name)),
+    // Para mandárselo a Claude si algo falla
+    technical: tools.map((t) => ({ name: t.name, description: (t.description ?? '').slice(0, 400), inputSchema: t.inputSchema })),
   };
 }

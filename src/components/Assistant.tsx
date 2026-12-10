@@ -290,7 +290,16 @@ export function Assistant({ onFlash }: { onFlash: () => void }) {
         const said = r.content.filter((b): b is Extract<Block, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n').trim();
         if (said) add({ who: 'ia', text: said });
         const uses = r.content.filter((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
-        if (!uses.length) break;
+        if (r.stop_reason === 'max_tokens') {
+          // Respuesta cortada a medias: mejor decirlo que enseñar algo incompleto o quedarse callado
+          history.current = history.current.slice(0, mark);
+          add({ who: 'ia', text: 'Me he quedado sin espacio a mitad de la respuesta. Pídemelo por partes (por ejemplo, una marca o menos publicaciones cada vez).', error: true });
+          break;
+        }
+        if (!uses.length) {
+          if (!said) add({ who: 'ia', text: 'No me ha salido nada. ¿Me lo dices de otra forma?', error: true });
+          break;
+        }
         const results: Block[] = [];
         let close = false;
         for (const u of uses) {

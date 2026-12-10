@@ -143,6 +143,13 @@ function loadSaved(): Saved | null {
 }
 
 /* ---------- Arrastre ---------- */
+// Una sola función (siempre la misma) para bloquear el scroll mientras se arrastra con el dedo:
+// así siempre se puede quitar. Antes cada pantalla creaba una nueva, no se quitaba y la app
+// se quedaba sin poder bajar hasta cerrarla.
+const noScroll = (e: TouchEvent) => {
+  if (e.cancelable) e.preventDefault();
+};
+const unlockScroll = () => document.removeEventListener('touchmove', noScroll);
 interface Drag { id: string; x: number; y: number; over?: string; before?: string }
 
 function Uploader({ onClose }: { onClose: () => void }) {
@@ -487,7 +494,6 @@ function Uploader({ onClose }: { onClose: () => void }) {
     const th = el?.closest('[data-item]') as HTMLElement | null;
     return { over: drop?.dataset.drop, before: th && drop?.contains(th) ? th.dataset.item : undefined };
   };
-  const noScroll = (e: TouchEvent) => e.cancelable && e.preventDefault();
   const startDrag = (x: number, y: number) => {
     const p = press.current;
     if (!p) return;
@@ -539,7 +545,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
     const up = (e: PointerEvent) => {
       const p = press.current;
       press.current = null;
-      document.removeEventListener('touchmove', noScroll);
+      unlockScroll();
       if (!p) return;
       clearTimeout(p.timer);
       if (!p.started) return setSel((s) => (s === p.id ? null : p.id));
@@ -550,7 +556,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
     const cancel = () => {
       if (press.current) clearTimeout(press.current.timer);
       press.current = null;
-      document.removeEventListener('touchmove', noScroll);
+      unlockScroll();
       setDrag(null);
     };
     window.addEventListener('pointermove', mv);
@@ -561,7 +567,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
       window.removeEventListener('pointermove', mv);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', cancel);
-      document.removeEventListener('touchmove', noScroll);
+      unlockScroll();
     };
   }, []);
   const tapTarget = (to: string) => {
