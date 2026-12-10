@@ -5,6 +5,18 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.6',
+    date: '2026-12-10',
+    title: 'Creador en directo, Canva y Meta Ads',
+    items: [
+      { e: '🎨', t: 'Creador en directo', d: 'La historia se ve siempre mientras la cambiáis: tocad un texto para escribirlo, arrastradlo arriba o abajo y cambiad el tamaño con el deslizador. En la plantilla se arrastran las líneas del perfil y de «Enviar mensaje».' },
+      { e: '🖼️', t: 'Coger de Canva', d: 'Traed el diseño de historias (o subid lo exportado de Canva): las fotos sin usar van a crear y las ya hechas se guardan como ejemplos, sin repetir las que ya conocía. Si hay páginas nuevas en Canva, avisa.' },
+      { e: '👍', t: 'OK en cada historia', d: 'Las que os gustan se guardan como ejemplo para que Banano acierte cada vez más.' },
+      { e: '📣', t: 'Meta Ads desde el plan', d: 'Al exportar un plan con campaña salen solas las tareas: crear cada anuncio, subirlos el día que empieza, revisarlos los miércoles y cerrar la campaña.' },
+      { e: '🎬', t: 'Vídeos', d: 'Los vídeos de lo ya publicado se borran solos 7 días después (Metricool tiene su copia), y está todo listo para vídeos grandes en cuanto elijáis dónde guardarlos.' },
+    ],
+  },
+  {
     v: '1.5',
     date: '2026-12-10',
     title: 'Packs de historias, copys y planes a medida',

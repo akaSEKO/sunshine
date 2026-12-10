@@ -13,6 +13,9 @@
   "vars": {
     "SUPABASE_URL": "https://pkeupxcoiacirfneiftw.supabase.co",
     "SITE_URL": "https://sunshine.serlordyt.workers.dev"
+    // Con Supabase Pro: subir el límite de Storage y poner aquí "MEDIA_MAX_MB": "500"
   },
+  // Vídeos grandes en Cloudflare R2: crear el cubo «sunshine-media» y quitar las dos barras de la línea de abajo
+  // "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "sunshine-media" }],
   "observability": { "enabled": true }
 }

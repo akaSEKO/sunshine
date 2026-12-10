@@ -63,7 +63,7 @@ export async function brands(env: McEnv) {
 }
 
 /** Comprueba y prepara la publicación (archivos firmados incluidos); lo usan la API y el MCP. */
-export async function scheduleBody(sb: SupabaseClient, inp: ScheduleInput): Promise<{ error: string } | { body: Record<string, unknown> }> {
+export async function scheduleBody(sb: SupabaseClient, inp: ScheduleInput, r2Sign?: (key: string) => Promise<string>): Promise<{ error: string } | { body: Record<string, unknown> }> {
   if (!inp.blogId) return { error: 'Esta marca no tiene su marca de Metricool asociada (Ajustes → Marcas).' };
   if (!inp.networks?.length) return { error: 'Elige al menos una red.' };
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(inp.dateTime ?? '')) return { error: 'Fecha y hora no válidas.' };
@@ -73,6 +73,9 @@ export async function scheduleBody(sb: SupabaseClient, inp: ScheduleInput): Prom
       const { data, error } = await sb.storage.from('media').createSignedUrl(m.slice(3), 7 * 86400);
       if (error || !data) return { error: 'No se ha podido preparar un archivo: ' + (error?.message ?? '') };
       media.push(data.signedUrl);
+    } else if (m.startsWith('r2:')) {
+      if (!r2Sign) return { error: 'Este vídeo está en el almacén de vídeos grandes, que no está activado.' };
+      media.push(await r2Sign(m.slice(3)));
     } else if (/^https:\/\//.test(m)) media.push(m);
   }
   if (inp.networks.includes('tiktok') && !media.length) return { error: 'TikTok necesita un vídeo.' };
@@ -102,9 +105,9 @@ export async function scheduleBody(sb: SupabaseClient, inp: ScheduleInput): Prom
   return { body };
 }
 
-export async function schedule(env: McEnv, sb: SupabaseClient, inp: ScheduleInput) {
+export async function schedule(env: McEnv, sb: SupabaseClient, inp: ScheduleInput, r2Sign?: (key: string) => Promise<string>) {
   if (!env.METRICOOL_TOKEN || !env.METRICOOL_USER_ID) return { status: 503, data: { error: 'Falta conectar Metricool (secretos METRICOOL_TOKEN y METRICOOL_USER_ID).' } };
-  const prep = await scheduleBody(sb, inp);
+  const prep = await scheduleBody(sb, inp, r2Sign);
   if ('error' in prep) return { status: 400, data: { error: prep.error } };
   const body = prep.body;
   const url = `${BASE}/v2/scheduler/posts?blogId=${encodeURIComponent(inp.blogId)}&userId=${encodeURIComponent(env.METRICOOL_USER_ID)}`;

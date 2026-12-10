@@ -1,8 +1,8 @@
 // Creador: herramientas por marca. De momento, «Historias»: fotos con texto arriba y abajo, como las nuestras.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Brain, Download, ImagePlus, Images, Loader2, RefreshCw, Sparkles, Trash2, Wand2, X } from 'lucide-react';
+import { ArrowLeft, Brain, Check, Download, ImagePlus, Images, Loader2, Palette, RefreshCw, Sparkles, Trash2, Undo2, Wand2, X } from 'lucide-react';
 import { useStore } from '../store/store';
-import type { Client, StoryDesign, StoryFont, StoryKit, StoryTemplate } from '../domain/types';
+import type { Client, StoryBlock, StoryDesign, StoryFont, StoryKit, StoryTemplate } from '../domain/types';
 import { planImgRefs, planMain } from '../domain/plans';
 import { assignTopics, breakfastHours, finishDesign, hasMeals, pickExamples, storyKitOf, WD } from '../domain/storyKits';
 import { addDays, fmtShort, weekday } from '../domain/dates';
@@ -15,6 +15,8 @@ import { learnStoryStyle, storyTexts } from '../lib/assistant';
 import { canvasBlob, drawStory, fixTemplate, loadStoryFonts, openImage, STORY_FONTS, thumbB64 } from '../lib/storyRender';
 import { anim, buzz, POP } from '../lib/motion';
 import { ui } from '../lib/uisound';
+import { StoryCanvas, useStoryImage, type Role, type Side } from '../components/StoryCanvas';
+import { CanvaImport, canvaDesignInfo, canvaStatus } from '../components/CanvaImport';
 
 /** Marcas que ya tienen el creador preparado (el resto sale en blanco y negro hasta configurarlo). */
 const READY = ['sabor'];
@@ -97,7 +99,7 @@ function BrandTools({ client }: { client: Client }) {
 
 /* ---------- Historias ---------- */
 type Topic = NonNullable<StoryDesign['topic']>;
-interface Item { id: string; file: File; date: string; topic: Topic; design: StoryDesign; src?: 'vuestra' | 'nueva'; edited?: boolean; thumb?: string; thumbKey?: string }
+interface Item { id: string; file: File; date: string; topic: Topic; design: StoryDesign; src?: 'vuestra' | 'nueva'; edited?: boolean; thumb?: string; thumbKey?: string; ok?: boolean }
 type Mode = 'vuestras' | 'mitad' | 'nuevas';
 
 /** Logo de la marca listo para dibujar. */
@@ -135,7 +137,7 @@ function StoryCreator({ client }: { client: Client }) {
         <Seg value={tab} onChange={(v) => { ui('tab'); setTab(v); }} options={[{ v: 'crear', l: 'Crear' }, { v: 'estilo', l: 'Estilo y ejemplos' }]} />
       </div>
       {tab === 'crear'
-        ? <Create client={client} kit={kit} t={t} logo={logo} onStyle={() => setTab('estilo')} />
+        ? <Create client={client} kit={kit} t={t} logo={logo} onStyle={() => setTab('estilo')} setKit={setKit} />
         : <StyleTab client={client} kit={kit} saved={saved} t={t} logo={logo} setKit={setKit} today={today} state={state} />}
     </>
   );
@@ -204,6 +206,7 @@ function StyleTab({ client, kit, saved, t, logo, setKit, today, state }: { clien
         rules: saved?.rules?.trim() ? saved.rules : r.rules,
         summary: r.summary,
         learnedAt: new Date().toISOString(),
+        fresh: 0,
       });
       ui('pick');
       toast('¡Aprendido! Revisa la plantilla y los textos.');
@@ -223,7 +226,10 @@ function StyleTab({ client, kit, saved, t, logo, setKit, today, state }: { clien
       <section className="card">
         <div className="card-h"><h2>Plantilla</h2><button className="btn sm ghost" onClick={() => setKit({ template: undefined })}><RefreshCw />{saved?.template ? 'Volver a la de serie' : 'De serie'}</button></div>
         <div className="cr-design">
-          <Preview client={client} kit={kit} t={t} logo={logo} design={sample} />
+          <div className="sc-stage">
+            <TemplateCanvas client={client} kit={kit} t={t} logo={logo} design={sample} onGuide={(w, y) => setT(w === 'top' ? { top: Math.max(120, Math.min(420, y)) } : { bottom: Math.max(1500, Math.min(1860, y)) })} />
+            <p className="sc-tip">Arrastra las líneas discontinuas: el texto nunca pasa de ahí</p>
+          </div>
           <div className="form">
             {([['intro', 'Frase de entrada'], ['title', 'Titular'], ['info', 'Línea pequeña (horario)']] as const).map(([k, l]) => (
               <div key={k} className="row2">
@@ -239,9 +245,7 @@ function StyleTab({ client, kit, saved, t, logo, setKit, today, state }: { clien
               <label>Texto <input type="color" value={t.color} onChange={(e) => setT({ color: e.target.value })} /></label>
               <label>Círculos y líneas <input type="color" value={t.accent} onChange={(e) => setT({ accent: e.target.value })} /></label>
             </div>
-            <label className="cr-range">Línea de arriba · {t.top}px <input type="range" min={120} max={420} value={t.top} onChange={(e) => setT({ top: Number(e.target.value) })} /></label>
-            <label className="cr-range">Línea de abajo · {t.bottom}px <input type="range" min={1500} max={1860} value={t.bottom} onChange={(e) => setT({ bottom: Number(e.target.value) })} /></label>
-            <label className="cr-range">Ancho del logo · {t.logoW}px <input type="range" min={120} max={480} value={t.logoW} onChange={(e) => setT({ logoW: Number(e.target.value) })} /></label>
+            <label className="sc-range"><span>Tamaño del logo</span><input type="range" min={120} max={480} value={t.logoW} onChange={(e) => setT({ logoW: Number(e.target.value) })} /><b>{Math.round((t.logoW / 1080) * 100)}%</b></label>
             <Field label="Foto"><Seg value={t.shade} onChange={(v) => setT({ shade: v })} options={[{ v: 'ninguno', l: 'Tal cual' }, { v: 'bordes', l: 'Sombra arriba y abajo' }, { v: 'oscurecer', l: 'Más oscura' }]} /></Field>
           </div>
         </div>
@@ -285,44 +289,83 @@ function StyleTab({ client, kit, saved, t, logo, setKit, today, state }: { clien
           {!cloudEnabled && <span className="muted" style={{ fontSize: 12.5 }}>En la vista previa Banano no puede mirar fotos.</span>}
         </div>
         {busy === 'learn' && <p className="note" style={{ margin: '10px 0 0' }}><Loader2 className="spin" /> Banano está mirando vuestras historias…</p>}
+        {!!kit.fresh && <p className="note warn" style={{ margin: '12px 0 0' }}>{kit.fresh} {kit.fresh === 1 ? 'ejemplo nuevo' : 'ejemplos nuevos'} (de Canva o aprobados con OK) desde la última vez: dadle a «Volver a aprender».</p>}
         {kit.learnedAt && kit.summary && <p className="note" style={{ margin: '12px 0 0' }}>{kit.summary}</p>}
       </section>
     </div>
   );
 }
 
-/** Vista previa de la plantilla con una foto de ejemplo (o un degradado). */
-function Preview({ client, kit, t, logo, design }: { client: Client; kit: StoryKit; t: StoryTemplate; logo: ImageBitmap | HTMLImageElement | null; design: StoryDesign }) {
-  const c = useRef<HTMLCanvasElement>(null);
+/** Plantilla en directo con una foto de ejemplo (o un degradado), con las líneas de arriba y abajo para arrastrar. */
+function TemplateCanvas({ client, kit, t, logo, design, onGuide }: { client: Client; kit: StoryKit; t: StoryTemplate; logo: ImageBitmap | HTMLImageElement | null; design: StoryDesign; onGuide: (w: Side, y: number) => void }) {
   const sample = useMedia(kit.refs[0] ?? planImgRefs(client).parrilla);
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      await loadStoryFonts(t);
-      let img: any;
-      if (sample) img = await openImage(sample, 900).catch(() => undefined);
-      if (!img) {
-        const g = document.createElement('canvas');
-        g.width = 540;
-        g.height = 960;
-        const x = g.getContext('2d')!;
-        const gr = x.createLinearGradient(0, 0, 540, 960);
-        gr.addColorStop(0, planMain(client));
-        gr.addColorStop(1, '#2a2a2a');
-        x.fillStyle = gr;
-        x.fillRect(0, 0, 540, 960);
-        img = g;
-      }
-      if (alive && c.current) drawStory(c.current, img, t, design, logo, 0.32);
-    })();
-    return () => { alive = false; };
-  }, [t, sample, design, logo, client]);
-  return <canvas ref={c} className="cr-preview" />;
+  const photo = useStoryImage(sample, 1200);
+  const fallback = useMemo(() => {
+    const g = document.createElement('canvas');
+    g.width = 540;
+    g.height = 960;
+    const x = g.getContext('2d')!;
+    const gr = x.createLinearGradient(0, 0, 540, 960);
+    gr.addColorStop(0, planMain(client));
+    gr.addColorStop(1, '#2a2a2a');
+    x.fillStyle = gr;
+    x.fillRect(0, 0, 540, 960);
+    return g;
+  }, [client]);
+  return <StoryCanvas img={photo ?? (sample ? null : fallback)} t={t} design={design} logo={logo} onGuide={onGuide} />;
 }
 
 /* Crear: fotos → historias hechas → ZIP */
-function Create({ client, kit, t, logo, onStyle }: { client: Client; kit: StoryKit; t: StoryTemplate; logo: ImageBitmap | HTMLImageElement | null; onStyle: () => void }) {
+function Create({ client, kit, t, logo, onStyle, setKit }: { client: Client; kit: StoryKit; t: StoryTemplate; logo: ImageBitmap | HTMLImageElement | null; onStyle: () => void; setKit: (p: Partial<StoryKit>) => void }) {
   const { state, today } = useStore();
+  const [canva, setCanva] = useState<'' | 'all' | 'new'>('');
+  const [newPages, setNewPages] = useState(0);
+  // Diseño de Canva enlazado: si tiene páginas nuevas, se avisa (y se separan con un toque)
+  useEffect(() => {
+    if (!kit.canva?.id || !cloudEnabled) return;
+    let alive = true;
+    void (async () => {
+      const st = await canvaStatus();
+      if (!st.connected) return;
+      const d = await canvaDesignInfo(kit.canva!.id);
+      if (alive && d.pages && d.pages > (kit.canva!.pages ?? 0)) setNewPages(d.pages - (kit.canva!.pages ?? 0));
+    })().catch(() => undefined);
+    return () => { alive = false; };
+  }, [kit.canva?.id, kit.canva?.pages]);
+  useEffect(() => {
+    const q = new URLSearchParams(location.search).get('canva');
+    if (!q) return;
+    toast(q === 'ok' ? 'Canva conectado. Ya podéis traer las fotos.' : `Canva: ${q}`);
+    history.replaceState(null, '', location.pathname + location.hash);
+  }, []);
+  /** Historia aprobada («OK»): su texto y su imagen se guardan como ejemplo para acertar cada vez más. */
+  const approve = async (it: Item) => {
+    setItems((cur) => cur.map((x) => (x.id === it.id ? { ...x, ok: !x.ok } : x)));
+    if (it.ok) return;
+    ui('pick');
+    const line = designLine(it.design);
+    const ex = kit.examples ?? [];
+    const { days: _d, ...design } = it.design;
+    void _d;
+    try {
+      await loadStoryFonts(t);
+      const img = await openImage(it.file, 1400);
+      const cv = document.createElement('canvas');
+      drawStory(cv, img as any, t, it.design, logo, 0.55);
+      if ('close' in img) (img as ImageBitmap).close();
+      const ref = await uploadMedia(new File([await canvasBlob(cv, 0.86)], 'ok.jpg', { type: 'image/jpeg' }), 1080);
+      const dup = ex.some((e) => designLine(e) === line);
+      if (!dup) keep.current = true;
+      setKit({
+        examples: dup ? ex : [...ex, design].slice(-80),
+        refs: [...kit.refs, ref].slice(-120),
+        fresh: (kit.fresh ?? 0) + 1,
+      });
+      toast('Guardada como ejemplo: Banano aprenderá de ella.');
+    } catch (e) {
+      toast('No se ha podido guardar como ejemplo: ' + (e as Error).message);
+    }
+  };
   const meals = hasMeals(kit);
   const examples = kit.examples ?? [];
   const ruleDays = state.rules.find((r) => r.clientId === client.id && r.type === 'story' && r.active)?.days;
@@ -358,16 +401,20 @@ function Create({ client, kit, t, logo, onStyle }: { client: Client; kit: StoryK
   const maxDes = wds.filter((w) => w !== 0).length;
   const des = Math.min(nDes ?? Math.round(files.length / 2), maxDes);
 
+  // Al guardar un ejemplo (OK) o traer de Canva no se vuelven a repartir los textos de las que ya están
+  const exKey = JSON.stringify(examples);
+  const keep = useRef(false);
   // Cada foto → su día, su tema y unos textos de los nuestros (lo editado a mano se respeta)
   useEffect(() => {
     const topics: Topic[] = meals ? assignTopics(dates, wds, des) : dates.map(() => 'otro');
     const picks = pickExamples(examples, topics.map((topic, i) => ({ wd: wds[i], topic })), seed);
     setItems((cur) => files.map((f, i) => {
       const old = cur.find((x) => x.id === f.id);
-      if ((old?.edited || old?.src === 'nueva') && old.date === dates[i] && old.topic === topics[i]) return old;
+      if (old && (old.edited || old.src === 'nueva' || keep.current) && old.date === dates[i] && old.topic === topics[i]) return old;
       return { id: f.id, file: f.file, date: dates[i], topic: topics[i], design: finishDesign(picks[i] ?? {}, wds[i], topics[i]), src: 'vuestra', thumb: old?.thumb, thumbKey: old?.thumbKey };
     }));
-  }, [files, dates.join(','), des, seed, examples]); // eslint-disable-line react-hooks/exhaustive-deps
+    keep.current = false;
+  }, [files, dates.join(','), des, seed, exKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Miniaturas: se rehacen cuando cambia el texto o la plantilla
   const tKey = JSON.stringify(t) + (logo ? 'L' : '');
@@ -512,10 +559,17 @@ function Create({ client, kit, t, logo, onStyle }: { client: Client; kit: StoryK
       {!examples.length && (
         <p className="note warn">Aún no hay textos de ejemplo de {client.name}. Primero, en <button className="linklike" onClick={onStyle}>Estilo y ejemplos</button>, subid vuestras historias para que Banano aprenda cómo son.</p>
       )}
+      {newPages > 0 && (
+        <p className="note cr-canva-new">
+          <span>Hay {newPages} {newPages === 1 ? 'página nueva' : 'páginas nuevas'} en Canva{kit.canva?.title ? ` («${kit.canva.title}»)` : ''}.</span>
+          <button className="btn sm primary" onClick={() => { setCanva('new'); setNewPages(0); }}>Traer y separar</button>
+        </p>
+      )}
       <section className="card">
         <div className="cr-opts">
           <button className="btn primary" onClick={() => input.current?.click()} disabled={!!busy}><ImagePlus />{n ? 'Añadir más fotos' : 'Elegir las fotos'}</button>
           <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => { pick(e.target.files); e.target.value = ''; }} />
+          <button className="btn" onClick={() => setCanva('all')} disabled={!!busy}><Palette />Coger de Canva</button>
           <Field label="Empezar el"><input className="input" type="date" value={start} onChange={(e) => e.target.value && setStart(e.target.value)} /></Field>
           <Field label="Días que se sube"><DaysPicker value={days} onChange={setDays} /></Field>
         </div>
@@ -568,14 +622,21 @@ function Create({ client, kit, t, logo, onStyle }: { client: Client; kit: StoryK
           </div>
           <div className="cr-grid">
             {items.map((it, i) => (
-              <button key={it.id} className="cr-item" onClick={() => { ui('open'); setEdit(it); }}>
-                {it.thumb ? <img src={it.thumb} alt="" /> : <span className="cr-ph"><Loader2 className="spin" /></span>}
-                <small>{it.src === 'nueva' && <em className="cr-new">✦</em>}<b>{i + 1}</b> · {WD[weekday(it.date)].slice(0, 3)} {fmtShort(it.date).replace(/^\S+\s/, '')}{it.topic !== 'otro' && <i className={`cr-dot ${it.topic}`} title={it.topic} />}</small>
-              </button>
+              <div key={it.id} className="cr-item-w">
+                <button className="cr-item" onClick={() => { ui('open'); setEdit(it); }}>
+                  {it.thumb ? <img src={it.thumb} alt="" /> : <span className="cr-ph"><Loader2 className="spin" /></span>}
+                  <small>{it.src === 'nueva' && <em className="cr-new">✦</em>}<b>{i + 1}</b> · {WD[weekday(it.date)].slice(0, 3)} {fmtShort(it.date).replace(/^\S+\s/, '')}{it.topic !== 'otro' && <i className={`cr-dot ${it.topic}`} title={it.topic} />}</small>
+                </button>
+                <button className={`cr-ok${it.ok ? ' on' : ''}`} onClick={() => void approve(it)} aria-pressed={!!it.ok} title="Me gusta: guardarla como ejemplo">{it.ok ? <Check /> : null}OK</button>
+              </div>
             ))}
           </div>
           <p className="muted" style={{ fontSize: 12.5, margin: '12px 0 0' }}>Salen hechas y se descargan en un ZIP. Si queréis cambiar alguna, tocadla aquí o retocadla en Canva.</p>
         </section>
+      )}
+      {canva && (
+        <CanvaImport client={client} kit={kit} setKit={setKit} state={state} today={today} onlyNew={canva === 'new'} onClose={() => setCanva('')}
+          onAdd={(fl) => { keep.current = true; setFiles((cur) => [...cur, ...fl.map((file, i) => ({ id: `${Date.now()}-c${cur.length + i}`, file }))]); }} />
       )}
       {edit && (
         <EditItem it={edit} t={t} logo={logo} meals={meals} other={other} onClose={() => setEdit(null)} onSave={save}
@@ -588,22 +649,26 @@ function Create({ client, kit, t, logo, onStyle }: { client: Client; kit: StoryK
 function EditItem({ it, t, logo, meals, other, onClose, onSave, onDelete }: { it: Item; t: StoryTemplate; logo: ImageBitmap | HTMLImageElement | null; meals: boolean; other: (it: Item) => StoryDesign; onClose: () => void; onSave: (x: Item) => void; onDelete: () => void }) {
   const [d, setD] = useState<StoryDesign>(it.design);
   const [topic, setTopic] = useState<Topic>(it.topic);
-  const c = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      await loadStoryFonts(t);
-      const img = await openImage(it.file, 1000);
-      if (alive && c.current) drawStory(c.current, img as any, t, d, logo, 0.34);
-    })();
-    return () => { alive = false; };
-  }, [d, t, it.file, logo]);
-  const setB = (k: 'top' | 'bottom', f: 'intro' | 'title' | 'info', v: string) => setD((x) => ({ ...x, [k]: { size: 'normal', ...x[k], [f]: v } }));
+  const [sel, setSel] = useState<{ side: Side; role: Role } | null>(null);
+  const img = useStoryImage(it.file, 1400);
   const wd = weekday(it.date);
+  const blk = sel ? d[sel.side] : undefined;
+  const setBlock = (side: Side, p: Partial<StoryBlock> | null) =>
+    setD((x) => {
+      if (p === null) { const { [side]: _gone, ...rest } = x; void _gone; return rest; }
+      return { ...x, [side]: { size: 'normal', ...x[side], ...p } };
+    });
+  const choose = (side: Side, role: Role) => {
+    ui('tap');
+    if (!d[side]) setBlock(side, { title: '' });
+    setSel({ side, role });
+  };
+  const ROLE: Record<Role, string> = { intro: 'Frase de entrada', title: 'Titular', info: 'Horario o detalle' };
   return (
     <Modal
       title={`Historia del ${WD[wd]} ${fmtShort(it.date).replace(/^\S+\s/, '')}`}
       onClose={onClose}
+      cls="sc-modal"
       footer={
         <>
           <button className="btn ghost danger left" onClick={onDelete}><Trash2 />Quitar</button>
@@ -612,22 +677,54 @@ function EditItem({ it, t, logo, meals, other, onClose, onSave, onDelete }: { it
         </>
       }
     >
-      <div className="cr-edit">
-        <canvas ref={c} className="cr-preview big" />
-        <div className="form">
-          <div className="chips-row">
-            {meals && <Seg value={topic} onChange={(v) => { setTopic(v); setD(other({ ...it, topic: v })); }} options={wd === 0 ? [{ v: 'comida', l: 'Comida' }] : [{ v: 'desayuno', l: 'Desayuno' }, { v: 'comida', l: 'Comida' }]} />}
-            <button className="btn sm" onClick={() => { ui('tap'); setD(other({ ...it, topic })); }}><Wand2 />Otro texto</button>
-          </div>
-          {(['top', 'bottom'] as const).map((k) => (
-            <div key={k} className="cr-tgroup">
-              <h3>{k === 'top' ? 'Arriba' : 'Abajo'}</h3>
-              <input className="input it" placeholder="Frase de entrada" value={d[k]?.intro ?? ''} onChange={(e) => setB(k, 'intro', e.target.value)} />
-              <input className="input up" placeholder="TITULAR" value={d[k]?.title ?? ''} onChange={(e) => setB(k, 'title', e.target.value)} />
-              <input className="input" placeholder="Horario o detalle" value={d[k]?.info ?? ''} onChange={(e) => setB(k, 'info', e.target.value)} />
-            </div>
-          ))}
-          <Field label="Logo"><Seg value={d.logo ?? 'auto'} onChange={(v) => setD((x) => ({ ...x, logo: v === 'auto' ? undefined : v }))} options={[{ v: 'auto', l: 'Auto' }, { v: 'arriba', l: 'Arriba' }, { v: 'abajo', l: 'Abajo' }, { v: 'no', l: 'Sin logo' }]} /></Field>
+      <div className="sc-studio">
+        <div className="sc-stage">
+          <StoryCanvas img={img} t={t} design={d} logo={logo} sel={sel} onSelect={choose} onMove={(side, dy) => setBlock(side, { dy })} />
+          <p className="sc-tip">Toca un texto para cambiarlo · arrástralo arriba o abajo</p>
+        </div>
+        <div className="sc-panel">
+          {sel && blk ? (
+            <>
+              <div className="sc-roles">
+                {(['intro', 'title', 'info'] as const).map((r) => (
+                  <button key={r} type="button" aria-pressed={sel.role === r} onClick={() => setSel({ ...sel, role: r })}>{ROLE[r]}</button>
+                ))}
+              </div>
+              <textarea
+                key={sel.side + sel.role}
+                autoFocus
+                rows={2}
+                className={`input sc-text ${sel.role === 'intro' ? 'it' : sel.role === 'title' ? 'up' : ''}`}
+                placeholder={ROLE[sel.role]}
+                value={blk[sel.role] ?? ''}
+                onChange={(e) => setBlock(sel.side, { [sel.role]: e.target.value })}
+              />
+              <label className="sc-range">
+                <span>Tamaño</span>
+                <input type="range" min={0.6} max={1.5} step={0.05} value={blk.scale ?? 1} onChange={(e) => setBlock(sel.side, { scale: Number(e.target.value) })} />
+                <b>{Math.round((blk.scale ?? 1) * 100)}%</b>
+              </label>
+              <div className="sc-row">
+                <span>Marca</span>
+                {([['ninguna', 'Nada'], ['circulo', 'Círculo'], ['subrayado', 'Subrayado']] as const).map(([v, l]) => (
+                  <button key={v} type="button" className="chip-btn" aria-pressed={(blk.mark ?? 'ninguna') === v} onClick={() => setBlock(sel.side, { mark: v, markOn: v === 'ninguna' ? undefined : sel.role })}>{l}</button>
+                ))}
+              </div>
+              <div className="sc-row">
+                {!!blk.dy && <button type="button" className="btn sm ghost" onClick={() => setBlock(sel.side, { dy: undefined })}><Undo2 />A su sitio</button>}
+                <button type="button" className="btn sm ghost danger" onClick={() => { setBlock(sel.side, null); setSel(null); }}><Trash2 />Quitar el texto de {sel.side === 'top' ? 'arriba' : 'abajo'}</button>
+                <button type="button" className="btn sm" onClick={() => setSel(null)}><Check />Listo</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="chips-row">
+                {meals && <Seg value={topic} onChange={(v) => { setTopic(v); setD(other({ ...it, topic: v })); }} options={wd === 0 ? [{ v: 'comida', l: 'Comida' }] : [{ v: 'desayuno', l: 'Desayuno' }, { v: 'comida', l: 'Comida' }]} />}
+                <button className="btn sm" onClick={() => { ui('tap'); setD(other({ ...it, topic })); }}><Wand2 />Otro texto</button>
+              </div>
+              <Field label="Logo"><Seg value={d.logo ?? 'auto'} onChange={(v) => setD((x) => ({ ...x, logo: v === 'auto' ? undefined : v }))} options={[{ v: 'auto', l: 'Auto' }, { v: 'arriba', l: 'Arriba' }, { v: 'abajo', l: 'Abajo' }, { v: 'no', l: 'Sin logo' }]} /></Field>
+            </>
+          )}
         </div>
       </div>
     </Modal>

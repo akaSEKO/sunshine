@@ -9,6 +9,7 @@
 // posts (reel, carrusel o anuncio = 1 post) por un lado y stories por otro, mitad Jenni y mitad Sergio.
 
 import type { AppState, Assignee, Client, Holiday, Note, Rule, Task } from './types';
+import { adsBrief } from './plans';
 import { ISODate, addDays, addMonths, fmtDayMonth, monthKey, rangeDays, startOfMonth, todayISO, weekday } from './dates';
 
 export function isHoliday(d: ISODate, holidays: Holiday[]): Holiday | undefined {
@@ -358,6 +359,53 @@ export function generate(state: AppState, from: ISODate, to: ISODate, today = to
         note: 'Mañana reservada para los dos.',
       });
     }
+  }
+
+  // 6) Campañas de Meta Ads de los planes aprobados (crear los anuncios, lanzarlos, revisarlos cada miércoles y cerrarlos)
+  for (const plan of state.plans ?? []) {
+    if (plan.status !== 'aprobado' || !plan.ads || !clients.has(plan.clientId)) continue;
+    // Si la marca ya tiene sus Meta Ads de cada mes (como Equilibri), las tareas salen de ahí; salvo un plan solo de anuncios
+    if (plan.kind !== 'ads' && metaRules(state).some((r) => r.clientId === plan.clientId)) continue;
+    const ads = plan.ads;
+    const n = Math.max(1, Math.min(12, ads.count ?? 1));
+    const launch = workdayOnOrAfter(ads.from ?? plan.startFrom ?? `${plan.month}-01`, H);
+    const [yy, mm] = plan.month.split('-').map(Number);
+    const end = ads.to ?? `${plan.month}-${String(new Date(yy, mm, 0).getDate()).padStart(2, '0')}`;
+    const brief = adsBrief(ads);
+    const inRange = (d: ISODate) => d >= from && d <= to;
+    // Un anuncio por día laborable, los días antes del lanzamiento (si ya han pasado, cuanto antes)
+    const crearDays: ISODate[] = [];
+    let d = launch;
+    for (let k = 0; k < n; k++) {
+      d = workdayOnOrBefore(addDays(d, -1), H);
+      crearDays.unshift(d);
+    }
+    crearDays.forEach((cd, k) => {
+      const date = cd < today && launch >= today ? workdayOnOrAfter(today, H) : cd;
+      if (!inRange(date)) return;
+      out.push({
+        id: `ads:${plan.id}:crear:${k + 1}`, kind: 'meta_ad', action: 'crear', title: `Crear anuncio ${k + 1} de ${n}`, clientId: plan.clientId, ruleId: `plan-ads:${plan.id}`,
+        date, assignee: 'ambos', status: 'pendiente', note: [brief, ads.promote ? '' : 'Con las piezas del plan que mejor funcionen como anuncio.'].filter(Boolean).join('\n'),
+      });
+    });
+    if (inRange(launch))
+      out.push({
+        id: `ads:${plan.id}:subir`, kind: 'meta_ad', action: 'subir', title: n > 1 ? `Subir los ${n} anuncios a Meta Ads` : 'Subir el anuncio a Meta Ads', clientId: plan.clientId, ruleId: `plan-ads:${plan.id}`,
+        date: launch, assignee: 'ambos', status: 'pendiente', note: brief || undefined,
+      });
+    for (const day of days) {
+      if (weekday(day) !== 3 || !isWorkday(day, H) || day <= addDays(launch, 6) || day >= end) continue;
+      out.push({
+        id: `ads:${plan.id}:revisar:${day}`, kind: 'meta_ad', action: 'revisar', title: 'Revisar anuncios', clientId: plan.clientId, ruleId: `plan-ads:${plan.id}`, date: day,
+        assignee: 'ambos', status: 'pendiente', note: 'Mirar resultados y cambiar el que peor funcione por uno igual con otra intro.',
+      });
+    }
+    const close = workdayOnOrBefore(end, H);
+    if (close > launch && inRange(close))
+      out.push({
+        id: `ads:${plan.id}:fin`, kind: 'meta_ad', action: 'revisar', title: 'Cerrar la campaña y apuntar resultados', clientId: plan.clientId, ruleId: `plan-ads:${plan.id}`,
+        date: close, assignee: 'ambos', status: 'pendiente', note: 'Gasto, resultados (mensajes, clics…) y qué anuncio ha ido mejor, para el próximo plan.',
+      });
   }
 
   return out;

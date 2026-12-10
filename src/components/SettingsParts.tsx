@@ -598,12 +598,34 @@ function BananoStatus() {
   );
 }
 
+/** Dónde se guardan los vídeos y hasta qué tamaño. */
+function VideoStorage() {
+  const [l, setL] = useState<{ r2?: boolean; maxMB?: number } | null>(null);
+  useEffect(() => {
+    if (!cloudEnabled) return;
+    void apiFetch('/api/media/limits', {}).then((r) => (r?.ok ? r.json() : null)).then(setL).catch(() => setL(null));
+  }, []);
+  return (
+    <div className="conn-line">
+      <b>Vídeos</b>
+      <span className="muted">
+        {!cloudEnabled ? 'En la vista previa se guardan en este navegador.'
+          : !l ? 'Comprobando…'
+          : l.r2 ? 'Vídeos grandes activados (Cloudflare R2): se suben por trozos, sin límite práctico.'
+          : `Hasta ${l.maxMB ?? 50} MB por archivo.`}
+        {' '}Los vídeos de lo ya publicado se borran solos 7 días después (Metricool tiene su copia); las fotos se quedan.
+      </span>
+    </div>
+  );
+}
+
 export function Connections() {
   return (
     <div>
       <Diagnostics />
       <BananoStatus />
       <MetricoolConnect />
+      <VideoStorage />
       <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>Las claves nunca se escriben en la app ni en el chat: solo en Cloudflare.</p>
     </div>
   );

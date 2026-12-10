@@ -8,7 +8,7 @@ import type { Client, PostCard, Task } from '../domain/types';
 import { useStore } from '../store/store';
 import { Modal, toast } from './ui';
 import { DictTextarea } from './Mic';
-import { uploadMedia, useMedia } from '../lib/media';
+import { loadMediaLimits, uploadMedia, useMedia } from '../lib/media';
 import { apiFetch } from '../lib/notify';
 import { cloudEnabled } from '../lib/supabase';
 import { marksOf, toggleMark } from '../lib/marks';
@@ -159,6 +159,7 @@ const unlockScroll = () => document.removeEventListener('touchmove', noScroll);
 interface Drag { id: string; x: number; y: number; over?: string; before?: string; mode?: 'add' | 'replace' }
 
 function Uploader({ onClose }: { onClose: () => void }) {
+  useEffect(() => { void loadMediaLimits(); }, []);
   const { state, api, today } = useStore();
   const targets = useTargets();
   const saved = useRef(loadSaved());

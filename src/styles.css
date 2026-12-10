@@ -2683,3 +2683,76 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .td-tabs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .td-tabs:has(> :nth-child(4)) button { font-size: 12.5px; gap: 4px; padding: 0 2px; }
 @media (max-width: 440px) { .td-tabs:has(> :nth-child(4)) button svg { display: none; } }
+
+/* Creador: editor en directo (historia siempre a la vista, tocar y arrastrar) */
+.sc { position: relative; width: 100%; border-radius: 18px; overflow: hidden; background: #1d1d1d; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3); user-select: none; -webkit-user-select: none; }
+.sc-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.sc-wait { position: absolute; inset: 0; background: linear-gradient(110deg, #222 30%, #2e2e2e 50%, #222 70%); background-size: 200% 100%; animation: sc-shine 1.2s linear infinite; }
+@keyframes sc-shine { to { background-position: -200% 0; } }
+.sc-block { position: absolute; left: 4%; right: 4%; border-radius: 12px; touch-action: none; cursor: pointer; }
+.sc-block.movable { cursor: grab; }
+.sc-block:hover, .sc-block.on { outline: 2px dashed rgba(255, 255, 255, 0.75); outline-offset: 2px; background: rgba(255, 255, 255, 0.05); }
+.sc-line { position: absolute; border-radius: 8px; }
+.sc-line.on { box-shadow: 0 0 0 2px #ffd23f; background: rgba(255, 210, 63, 0.12); }
+.sc-add { position: absolute; left: 14%; right: 14%; border: 2px dashed rgba(255, 255, 255, 0.55); border-radius: 12px; background: rgba(0, 0, 0, 0.18); color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
+.sc-guide { position: absolute; left: 0; right: 0; height: 28px; touch-action: none; cursor: ns-resize; display: flex; align-items: center; }
+.sc-guide i { position: absolute; left: 0; right: 0; top: 13px; border-top: 2px dashed #ffd23f; }
+.sc-guide small { position: absolute; left: 8px; font-size: 10px !important; padding: 2px 8px; border-radius: 8px; background: rgba(0, 0, 0, 0.6); color: #ffd23f; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.sc-tip { margin: 6px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
+.sc-studio { display: grid; grid-template-columns: minmax(220px, 330px) 1fr; gap: 18px; align-items: start; }
+.sc-stage { width: 100%; }
+.cr-design .sc-stage { width: 300px; position: sticky; top: 80px; }
+.sheet.sc-modal { width: min(820px, 100%); }
+.sc-modal .sc-stage { position: sticky; top: 64px; z-index: 2; background: var(--bg); padding-bottom: 6px; }
+.sc-panel { display: grid; gap: 12px; }
+.sc-roles { display: flex; gap: 6px; flex-wrap: wrap; }
+.sc-roles button { border: 1px solid var(--line, rgba(0,0,0,.12)); background: var(--surface, #fff); color: var(--ink-2); border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: 13px; cursor: pointer; }
+.sc-roles button[aria-pressed='true'] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.sc-text { min-height: 54px; resize: vertical; font-size: 16px; }
+.sc-text.it { font-family: 'Fraunces', serif; font-style: italic; }
+.sc-text.up { text-transform: uppercase; font-weight: 700; }
+.sc-range { display: grid; grid-template-columns: auto 1fr 44px; gap: 10px; align-items: center; font-size: 13.5px; font-weight: 600; }
+.sc-range input { width: 100%; accent-color: var(--accent, #e6a400); }
+.sc-range b { text-align: right; font-size: 12.5px; color: var(--muted); }
+.sc-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sc-row > span { font-size: 13.5px; font-weight: 600; margin-right: 2px; }
+@media (max-width: 760px) {
+  .sc-studio { grid-template-columns: 1fr; }
+  .sc-modal .sc-stage { width: min(100%, calc(46vh * 9 / 16)); justify-self: center; }
+  .cr-design .sc-stage { width: min(280px, 80vw); position: static; justify-self: center; }
+}
+.sc-guide small.top { top: -6px; }
+.sc-guide small.bottom { top: 20px; }
+
+/* Creador: OK (guardar como ejemplo) y coger de Canva */
+.cr-item-w { position: relative; display: grid; }
+.cr-item-w .cr-item { width: 100%; }
+.cr-ok { position: absolute; top: 6px; right: 6px; display: inline-flex; align-items: center; gap: 3px; border: 0; border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 800; background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; backdrop-filter: blur(6px); }
+.cr-ok svg { width: 12px; height: 12px; }
+.cr-ok.on { background: #2fbf8a; }
+.cr-canva-new { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.cv-src { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 680px) { .cv-src { grid-template-columns: 1fr; } }
+.cv-box { display: grid; gap: 10px; align-content: start; padding: 14px; border-radius: 16px; background: color-mix(in srgb, var(--ink-2) 5%, transparent); }
+.cv-box h3 { margin: 0; display: flex; gap: 8px; align-items: center; font-size: 15px; }
+.cv-box h3 svg { width: 17px; height: 17px; }
+.cv-box .muted { font-size: 13px; margin: 0; }
+.cv-row { display: flex; gap: 8px; }
+.cv-row .input { flex: 1; min-width: 0; }
+.cv-designs { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; max-height: 320px; overflow: auto; }
+.cv-design { display: grid; gap: 4px; text-align: left; border: 0; background: var(--surface, #fff); border-radius: 12px; padding: 6px; cursor: pointer; }
+.cv-design img, .cv-design > span { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 8px; background: var(--surface-2); }
+.cv-design b { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-design small { font-size: 11px; color: var(--muted); }
+.cv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.cv-page { position: relative; border: 0; padding: 0; border-radius: 12px; overflow: hidden; cursor: pointer; aspect-ratio: 9 / 16; background: #222; outline: 3px solid transparent; outline-offset: -3px; }
+.cv-page img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cv-page small { position: absolute; left: 4px; right: 4px; bottom: 4px; padding: 2px 4px; border-radius: 6px; font-size: 10px; font-weight: 800; color: #fff; text-align: center; }
+.cv-page.empty { outline-color: #2fbf8a; }
+.cv-page.empty small { background: #2fbf8a; }
+.cv-page.done small { background: #7a5cff; }
+.cv-page.done { outline-color: #7a5cff; }
+.cv-page.known { opacity: 0.45; }
+.cv-page.known small { background: #555; }
+.conn-line { display: grid; gap: 2px; margin: 14px 0 6px; font-size: 13.5px; }
+.conn-line .muted { font-size: 12.5px; }

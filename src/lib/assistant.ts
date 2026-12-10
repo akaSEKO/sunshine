@@ -315,6 +315,22 @@ export async function learnStoryStyle(state: AppState, today: ISODate, clientId:
   return tu.input as { summary: string; intro?: any; title?: any; info?: any; color?: string; accent?: string; shade?: string; examples?: StoryDesign[]; rules?: string };
 }
 
+/** Banano separa las páginas de Canva: hechas (con texto encima) y sin usar (solo la foto). */
+export async function sortStoryPages(state: AppState, today: ISODate, images: string[]): Promise<boolean[]> {
+  const out: boolean[] = [];
+  for (let s = 0; s < images.length; s += 20) {
+    const batch = images.slice(s, s + 20);
+    const content: Block[] = [];
+    batch.forEach((d, i) => content.push({ type: 'text', text: `Imagen ${i + 1}:` }, img(d)));
+    content.push({ type: 'text', text: 'Son páginas de un diseño de historias de Instagram. Para cada imagen, di si ya es una historia hecha (lleva texto, rótulos o el logo añadidos encima) o si es solo la foto, sin nada encima. El texto que forma parte de la foto (un cartel del local, la carta) no cuenta.' });
+    const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'sort_story_pages');
+    const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+    const pages = (tu?.input?.pages ?? []) as { i: number; done: boolean }[];
+    batch.forEach((_, i) => out.push(!!pages.find((p) => p.i === i + 1)?.done));
+  }
+  return out;
+}
+
 /** Banano escribe los textos de cada historia nueva (tema y día ya decididos). */
 export async function storyTexts(
   state: AppState, today: ISODate, clientId: string,

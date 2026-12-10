@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, CalendarCheck, ExternalLink, Hash, ImagePlus, In
 import type { Client, PostCard, Task } from '../domain/types';
 import { useStore } from '../store/store';
 import { Field, Modal, Seg, toast } from './ui';
-import { uploadMedia, useMedia } from '../lib/media';
+import { uploadMedia, useMedia, MAX_MB } from '../lib/media';
 import { apiFetch } from '../lib/notify';
 import { cloudEnabled } from '../lib/supabase';
 import { marksOf, toggleMark } from '../lib/marks';
@@ -44,7 +44,7 @@ export function PublisherHost() {
   );
 }
 
-export const MAX_MB = 50;
+export { MAX_MB };
 export const isVideo = (ref: string) => /^data:video|\.(mp4|mov|m4v|webm)(\?|$)/i.test(ref);
 const pad = (n: number) => String(n).padStart(2, '0');
 

@@ -190,7 +190,7 @@ export interface PostCard {
   scheduledAt?: string; // 'YYYY-MM-DDTHH:MM'
   /** Si esta ficha la ha rellenado un plan de contenido: qué había antes y qué escribió el plan */
   fromPlan?: { planId: string; idx: number; prev: PlanFields; wrote: PlanFields; story?: boolean };
-  metricool?: { at: string; by: UserId; ok: boolean; message?: string; id?: string; when?: string };
+  metricool?: { at: string; by: UserId; ok: boolean; message?: string; id?: string; when?: string; /** Vídeos borrados de nuestro almacén después de publicarse */ cleaned?: number };
   /** Cambios hechos en Sunshine después de programarla (Metricool no se entera solo) */
   mcChanged?: { at: string; by: UserId; what: string[] };
   /** Copy escrito por Banano con «copys de todo el plan» (para saber que está sin revisar) */
@@ -675,6 +675,10 @@ export interface StoryBlock {
   markOn?: 'intro' | 'title' | 'info';
   /** Color del círculo o la línea (si no, el de la marca) */
   markColor?: string;
+  /** Tamaño fino (1 = el de la plantilla) */
+  scale?: number;
+  /** Desplazamiento vertical en px de la historia (arrastrado en el editor); nunca pasa de las líneas */
+  dy?: number;
 }
 /** Cómo es una historia: bloque arriba, bloque abajo y logo */
 export interface StoryDesign {
@@ -694,4 +698,10 @@ export interface StoryKit {
   rules?: string;
   summary?: string;
   learnedAt?: string;
+  /** Diseño de Canva enlazado (de donde se cogen las fotos sin usar) y cuántas páginas tenía la última vez */
+  canva?: { id: string; title?: string; pages?: number; at?: string };
+  /** Huellas de las imágenes ya vistas (para no estudiar dos veces la misma) */
+  seen?: string[];
+  /** Ejemplos nuevos desde la última vez que Banano aprendió */
+  fresh?: number;
 }

@@ -10,6 +10,7 @@ import { supabase } from '../lib/supabase';
 import { CloudSync, type SyncStatus } from './cloud';
 import { toast } from '../components/ui';
 import { apiHooks, makeApi, uid } from './api';
+import { cleanPublishedVideos } from '../lib/cleanup';
 import { notifyPartner } from '../lib/notify';
 
 apiHooks.mcChange = (p) => notifyPartner({ type: 'mc-cambio', ...p });
@@ -140,6 +141,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }, 1500);
     return () => clearTimeout(h);
   }, [state, cloud, auth, uid, readOnly]);
+
+  // ---------- Una vez al día: borrar los vídeos ya publicados (Metricool tiene su copia) ----------
+  useEffect(() => {
+    if (!cloud || auth !== 'dentro' || readOnly) return;
+    const h = setTimeout(() => {
+      void cleanPublishedVideos(ref.current, (id, p) => api.patchPost(id, p)).catch(() => undefined);
+    }, 20_000);
+    return () => clearTimeout(h);
+  }, [cloud, auth, readOnly, api]);
 
   // ---------- Sesión ----------
   useEffect(() => {

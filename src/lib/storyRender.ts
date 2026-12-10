@@ -107,11 +107,17 @@ function balance(ctx: Ctx, lines: string[], max: number): string[] {
   return best;
 }
 
+/** Dónde ha quedado cada cosa (en px de la historia), para tocarla y arrastrarla en el editor */
+export interface LineBox { role: 'intro' | 'title' | 'info'; y0: number; y1: number; x0: number; x1: number }
+export interface BlockBox { y0: number; y1: number; lines: LineBox[] }
+export interface StoryLayout { top?: BlockBox; bottom?: BlockBox; logo?: { x0: number; y0: number; x1: number; y1: number }; topY: number; botY: number }
+
 interface Line { text: string; role: 'intro' | 'title' | 'info'; px: number; h: number; w: number; gapBefore: number }
 
 /** Prepara las líneas de un bloque (tamaños, saltos de línea y huecos). */
 function layoutBlock(ctx: Ctx, b: StoryBlock, t: StoryTemplate): Line[] {
-  const [pi, pt, pf] = t.sizes[b.size ?? 'grande'];
+  const k = Math.max(0.5, Math.min(1.6, b.scale ?? 1));
+  const [pi, pt, pf] = t.sizes[b.size ?? 'grande'].map((x) => x * k) as [number, number, number];
   const out: Line[] = [];
   const add = (role: Line['role'], raw: string | undefined, px0: number, max: number, maxLines: number, lh: number) => {
     if (!raw?.trim()) return;
@@ -201,10 +207,11 @@ function drawMark(ctx: Ctx, kind: 'circulo' | 'subrayado', l: Line, cy: number, 
 }
 
 /** Dibuja un bloque; si `fromTop`, empieza en y; si no, termina en y. */
-function drawBlock(ctx: Ctx, b: StoryBlock, t: StoryTemplate, y: number, fromTop: boolean) {
+function drawBlock(ctx: Ctx, b: StoryBlock, t: StoryTemplate, y: number, fromTop: boolean): BlockBox | undefined {
   const lines = layoutBlock(ctx, b, t);
-  if (!lines.length) return;
+  if (!lines.length) return undefined;
   let cur = fromTop ? y : y - blockHeight(lines);
+  const box: BlockBox = { y0: cur, y1: cur + blockHeight(lines), lines: [] };
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = t.color;
@@ -213,6 +220,7 @@ function drawBlock(ctx: Ctx, b: StoryBlock, t: StoryTemplate, y: number, fromTop
   for (const l of lines) {
     cur += l.gapBefore;
     const cy = cur + l.h / 2;
+    box.lines.push({ role: l.role, y0: cur, y1: cur + l.h, x0: (STORY_W - l.w) / 2, x1: (STORY_W + l.w) / 2 });
     setFont(ctx, t[l.role], l.px);
     ctx.shadowColor = 'rgba(0,0,0,0.35)';
     ctx.shadowBlur = l.px * 0.35;
@@ -229,12 +237,13 @@ function drawBlock(ctx: Ctx, b: StoryBlock, t: StoryTemplate, y: number, fromTop
     }
     cur += l.h;
   }
+  return box;
 }
 
 export interface Drawable { width: number; height: number }
 
 /** Dibuja la historia (foto + textos + logo) en el lienzo, a la escala pedida. */
-export function drawStory(canvas: HTMLCanvasElement, img: CanvasImageSource & Drawable, t: StoryTemplate, d: StoryDesign, logo?: (CanvasImageSource & Drawable) | null, scale = 1) {
+export function drawStory(canvas: HTMLCanvasElement, img: CanvasImageSource & Drawable, t: StoryTemplate, d: StoryDesign, logo?: (CanvasImageSource & Drawable) | null, scale = 1): StoryLayout {
   canvas.width = Math.round(STORY_W * scale);
   canvas.height = Math.round(STORY_H * scale);
   const ctx = canvas.getContext('2d')!;
@@ -256,6 +265,7 @@ export function drawStory(canvas: HTMLCanvasElement, img: CanvasImageSource & Dr
   const where = d.logo ?? (d.top && !d.bottom ? 'abajo' : !d.top && d.bottom ? 'arriba' : 'no');
   let topY = t.top + 12;
   let botY = t.bottom - 10;
+  let logoBox: StoryLayout['logo'];
   if (logo && where !== 'no') {
     const w = t.logoW;
     const h = (logo.height / logo.width) * w;
@@ -265,16 +275,23 @@ export function drawStory(canvas: HTMLCanvasElement, img: CanvasImageSource & Dr
     ctx.shadowBlur = 18;
     ctx.drawImage(logo, (STORY_W - w) / 2, y, w, h);
     ctx.restore();
+    logoBox = { x0: (STORY_W - w) / 2, y0: y, x1: (STORY_W + w) / 2, y1: y + h };
     // si el logo comparte lado con un bloque, el bloque se aparta
     if (where === 'arriba') topY = y + h + 50;
     else botY = y - 44;
   }
-  const bY = botY - (where === 'abajo' ? 0 : 30);
+  const bY0 = botY - (where === 'abajo' ? 0 : 30);
+  // Bloques arrastrados: se mueven, pero nunca pasan de las líneas de arriba y de abajo ni se pisan
+  const hTop = d.top ? blockHeight(layoutBlock(ctx, d.top, t)) : 0;
+  const hBot = d.bottom ? blockHeight(layoutBlock(ctx, d.bottom, t)) : 0;
+  const tY = Math.max(t.top, Math.min(topY + (d.top?.dy ?? 0), (d.bottom ? bY0 - hBot - 40 : t.bottom) - hTop));
+  const bY = Math.min(t.bottom, Math.max(bY0 + (d.bottom?.dy ?? 0), (d.top ? tY + hTop + 40 : t.top) + hBot));
   // Si el texto cae sobre una zona clara (un plato blanco, una pared…), se oscurece un poco esa franja
-  if (d.top) protect(ctx, topY - 30, topY + blockHeight(layoutBlock(ctx, d.top, t)) + 30, scale);
-  if (d.bottom) protect(ctx, bY - blockHeight(layoutBlock(ctx, d.bottom, t)) - 30, bY + 30, scale);
-  if (d.top) drawBlock(ctx, d.top, t, topY, true);
-  if (d.bottom) drawBlock(ctx, d.bottom, t, bY, false);
+  if (d.top) protect(ctx, tY - 30, tY + hTop + 30, scale);
+  if (d.bottom) protect(ctx, bY - hBot - 30, bY + 30, scale);
+  const top = d.top ? drawBlock(ctx, d.top, t, tY, true) : undefined;
+  const bottom = d.bottom ? drawBlock(ctx, d.bottom, t, bY, false) : undefined;
+  return { top, bottom, logo: logoBox, topY, botY: bY0 };
 }
 
 /** Brillo medio de una franja de la historia (0-1) y cuánto hay casi blanco. */

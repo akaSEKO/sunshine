@@ -549,6 +549,27 @@ export const CREATOR_TOOLS = [
     },
   },
   {
+    name: 'sort_story_pages',
+    description: 'Dice, para cada imagen, si ya lleva texto o diseño encima (una historia hecha) o si es solo la foto (sin usar).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        pages: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              i: { type: 'integer', description: 'Número de la imagen (empieza en 1)' },
+              done: { type: 'boolean', description: 'true si lleva texto, rótulos o logo añadidos encima (historia hecha); false si es solo la foto' },
+            },
+            required: ['i', 'done'],
+          },
+        },
+      },
+      required: ['pages'],
+    },
+  },
+  {
     name: 'learn_story_style',
     description: 'Describe el estilo común de estas historias de Instagram hechas por la agencia para una marca y transcribe cada una (bloque de arriba, de abajo y logo), para poder repetirlas en historias nuevas.',
     input_schema: {

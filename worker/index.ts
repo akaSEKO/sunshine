@@ -20,7 +20,7 @@ import { igInfo, imageDataUrl } from './instagram';
 import { weeklyBackup } from './backup';
 import { weeklyStats } from './stats';
 
-interface Env extends McEnv {
+interface Env extends McEnv, CanvaEnv, R2Env {
   ASSETS: { fetch: (req: Request) => Promise<Response> };
   SUPABASE_URL: string;
   SUPABASE_SECRET_KEY?: string;
@@ -31,6 +31,9 @@ interface Env extends McEnv {
 interface Ctx {
   waitUntil(p: Promise<unknown>): void;
 }
+
+import { r2Api, r2Serve, r2SignedUrl, type R2Env } from './r2';
+import { canvaConfigured, canvaConnected, canvaConnectFinish, canvaConnectStart, canvaDesign, canvaDesigns, canvaDisconnect, canvaExport, canvaFile, designIdOf, type CanvaEnv } from './canva';
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
@@ -121,6 +124,12 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     const r = await connectFinish(sb, u).catch((e) => ({ ok: false, message: (e as Error).message }));
     return Response.redirect(`${u.origin}/?metricool=${r.ok ? 'ok' : encodeURIComponent(r.message)}#ajustes`, 302);
   }
+  if (path.startsWith('/api/r2/f/')) return r2Serve(sb, env, req, path.slice('/api/r2/f/'.length));
+  if (path === '/api/canva/callback') {
+    const u = new URL(req.url);
+    const r = await canvaConnectFinish(sb, env, u).catch((e) => ({ ok: false, message: (e as Error).message }));
+    return Response.redirect(`${u.origin}/?canva=${r.ok ? 'ok' : encodeURIComponent(r.message)}#creador`, 302);
+  }
   if (path === '/api/inbox' && req.method === 'POST') {
     const body = await req.json().catch(async () => ({ text: await req.text().catch(() => '') }));
     const key = new URL(req.url).searchParams.get('k') ?? String(body?.k ?? '');
@@ -136,6 +145,10 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   const me = await whoIs(req, sb);
   if (!me) return json({ error: 'No autorizado' }, 401);
   const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+
+  const r2 = await r2Api(sb, env, req, path, body);
+  if (r2) return r2;
+  const r2Sign = env.MEDIA ? (key: string) => r2SignedUrl(sb, env.SITE_URL || new URL(req.url).origin, key, 7 * 86400) : undefined;
 
   if (path === '/api/push/subscribe') {
     const sub = body.subscription as PushSubscriptionJSON | undefined;
@@ -219,6 +232,30 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   // Metricool: con la API (plan Advanced) si hay token; si no, por su MCP (cualquier plan) si está conectado
   const viaApi = !!(env.METRICOOL_TOKEN && env.METRICOOL_USER_ID);
   const mcpErr = (e: unknown) => json({ error: (e as Error).message ?? 'Error de Metricool' }, 502);
+  // Canva: páginas de un diseño de historias para el Creador
+  if (path.startsWith('/api/canva/')) {
+    const fail = (e: unknown) => json({ error: (e as Error).message ?? 'Error de Canva' }, 502);
+    try {
+      if (path === '/api/canva/status') return json({ configured: canvaConfigured(env), connected: canvaConfigured(env) && (await canvaConnected(sb)) });
+      if (path === '/api/canva/connect') return json({ url: await canvaConnectStart(sb, env, new URL(req.url).origin, me) });
+      if (path === '/api/canva/disconnect') { await canvaDisconnect(sb); return json({ ok: true }); }
+      if (path === '/api/canva/designs') return json({ designs: await canvaDesigns(sb, env, String(body?.query ?? '')) });
+      if (path === '/api/canva/design') {
+        const id = designIdOf(String(body?.link ?? ''));
+        if (!id) return json({ error: 'Ese enlace no es de un diseño de Canva.' }, 400);
+        return json(await canvaDesign(sb, env, id));
+      }
+      if (path === '/api/canva/export') {
+        const id = designIdOf(String(body?.id ?? ''));
+        if (!id) return json({ error: 'Falta el diseño.' }, 400);
+        const pages = Array.isArray(body?.pages) ? (body.pages as unknown[]).map(Number).filter((n) => n > 0).slice(0, 200) : undefined;
+        return json({ urls: await canvaExport(sb, env, id, pages) });
+      }
+      if (path === '/api/canva/file') return canvaFile(String(body?.url ?? ''));
+    } catch (e) {
+      return fail(e);
+    }
+  }
   if (path === '/api/metricool/status') return json({ api: viaApi, mcp: await mcpConnected(sb) });
   if (path === '/api/metricool/connect') {
     try {
@@ -245,11 +282,11 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   }
   if (path === '/api/metricool/schedule') {
     if (viaApi) {
-      const r = await schedule(env, sb, body);
+      const r = await schedule(env, sb, body, r2Sign);
       return json(r.data, r.status);
     }
     if (!(await mcpConnected(sb))) return json({ error: 'Metricool sin conectar: Ajustes → Conexiones → Conectar Metricool.' }, 503);
-    const prep = await scheduleBody(sb, body);
+    const prep = await scheduleBody(sb, body, r2Sign);
     if ('error' in prep) return json({ error: prep.error }, 400);
     try {
       return json(await mcpSchedule(sb, String(body.blogId), prep.body));

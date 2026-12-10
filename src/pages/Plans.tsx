@@ -623,6 +623,11 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
         <details className="card pe-banano pe-ads">
           <summary><Megaphone /><span><b>Meta Ads</b><small>{[plan.ads.count ? `${plan.ads.count} anuncio${plan.ads.count > 1 ? 's' : ''}` : '', plan.ads.objective, plan.ads.budget, plan.ads.promote].filter(Boolean).join(' · ') || 'Campaña sin concretar: tocad para rellenarla'}</small></span><ChevronDown className="pe-banano-ch" /></summary>
           <AdsFields ads={plan.ads} items={plan.items.length ? plan.items : draft?.items} onChange={(a) => up({ ads: a })} />
+          <p className="muted" style={{ fontSize: 12.5, margin: '10px 0 0' }}>
+            {plan.kind !== 'ads' && state.rules.some((r) => r.type === 'meta_ads' && r.active && r.clientId === plan.clientId)
+              ? `Las tareas salen de los Meta Ads de cada mes de ${client.name}; esto queda en el plan y en el PDF.`
+              : 'Al exportar el plan salen las tareas: crear cada anuncio (los días antes), subirlos el día que empieza, revisarlos los miércoles y cerrar la campaña.'}
+          </p>
           {plan.kind !== 'ads' && <button className="btn ghost" style={{ marginTop: 10 }} onClick={() => { if (confirm('¿Quitar la campaña de Meta Ads de este plan?')) up({ ads: undefined }); }}>Quitar Meta Ads del plan</button>}
         </details>
       )}
