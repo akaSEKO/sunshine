@@ -14,13 +14,16 @@ const PlanSheet = lazy(() =>
 import {
   CalendarCheck, Check, Clapperboard, ExternalLink, FileText, Film, Image as ImageIcon, Images,
   LayoutGrid, Megaphone, MessageCircle, Pencil, Send, Smartphone, Sparkles, Star, Trash2, Upload, Users, X,
+  Type, GraduationCap, Copy, Plus,
 } from 'lucide-react';
+import { useMedia } from '../lib/media';
 import { useStore } from '../store/store';
 import type { PostCard, Task } from '../domain/types';
-import { isBatch, isPiece, itemsOf, kindLabel, notesOf, pieceState, taskLabel } from '../domain/selectors';
+import { customTitle, isBatch, isPiece, itemsOf, kindLabel, notesOf, pieceState, taskLabel } from '../domain/selectors';
 import { capitalize, fmtLong, monthName } from '../domain/dates';
 import { withDays } from '../domain/plans';
 import { marksOf, toggleMark, type Mark } from '../lib/marks';
+import { openCopys } from './CopySheet';
 import { notifyPartner } from '../lib/notify';
 import { openPublisher } from './Publisher';
 import { NotesPanel } from './Notes';
@@ -91,8 +94,32 @@ type D = ReturnType<typeof useDetail>;
 
 /** Estado de la pieza con botones grandes: Terminado → Programado → Subido (y «no se sube» en stories). */
 function StatusSteps({ d, big }: { d: D; big?: boolean }) {
-  const { t, api, state } = d;
+  const { t, api, state, piece } = d;
   if (!t) return null;
+  // «Crear post»: los pasos se marcan en su publicación (la de «Subir post»), así se ve igual en los dos sitios
+  if (!isPiece(t) && piece && t.action === 'crear') {
+    const m = marksOf(piece);
+    const steps: { k: Mark; l: string; icon: ReactNode }[] = [
+      { k: 'terminado', l: 'Terminado', icon: <Check /> },
+      { k: 'programado', l: 'Programado', icon: <CalendarCheck /> },
+      { k: 'subido', l: 'Subido', icon: <Upload /> },
+    ];
+    return (
+      <div className={`td-steps${big ? ' big' : ''}`}>
+        {steps.map((s) => (
+          <button key={s.k} className={`td-step${m[s.k] ? ' on' : ''}`} data-k={s.k} aria-pressed={m[s.k]} onClick={() => {
+            const on = toggleMark(api, state, piece, s.k);
+            // La tarea de crear queda hecha en cuanto la publicación está terminada (o más)
+            if (on && t.status !== 'hecha') api.setStatus(t.id, 'hecha');
+            if (!on && s.k === 'terminado') api.setStatus(t.id, 'pendiente');
+          }}>
+            <span className="ic">{s.icon}</span>
+            <b>{s.l}</b>
+          </button>
+        ))}
+      </div>
+    );
+  }
   if (!isPiece(t)) {
     const done = t.status === 'hecha';
     return (
@@ -215,6 +242,10 @@ function ActionTiles({ d, onClose }: { d: D; onClose: () => void }) {
     tiles.push({ l: 'Programar', s: 'en Metricool', icon: <Send />, on: () => openPublisher({ taskId: piece.id }), tone: 'mc' });
   if (canva) tiles.push({ l: 'Abrir Canva', s: piece?.kind === 'story' ? 'historias' : 'feed', icon: <ExternalLink />, on: () => window.open(canva, '_blank', 'noopener'), tone: 'canva' });
   if (piece?.kind === 'post' && client) tiles.push({ l: 'Ficha del feed', s: client.name, icon: <LayoutGrid />, on: () => { onClose(); go({ name: 'cliente', id: client.id }); } });
+  if (piece?.kind === 'post' && client) {
+    const c = d.state.posts[piece.id];
+    tiles.push({ l: 'Copys', s: c?.copy?.trim() ? (c.copyBy === 'banano' ? 'de Banano, sin revisar' : '✓ hecho') : 'escribirlo con Banano', icon: <Type />, on: () => openCopys(piece.id), tone: c?.copy?.trim() ? undefined : 'mc' });
+  }
   if (t.id.startsWith('lista:') && t.shootId) tiles.push({ l: 'Preparar el mensaje', s: 'lo que tiene que tener listo', icon: <MessageCircle />, on: () => { onClose(); openShootList(t.shootId!); }, tone: 'mc' });
   if (t.shootId) tiles.push({ l: 'Rodaje', s: 'ver la ficha', icon: <Clapperboard />, on: () => { onClose(); go({ name: 'rodajes' }); } });
   if (!tiles.length) return null;
@@ -283,7 +314,7 @@ function Hero({ d, compact }: { d: D; compact?: boolean }) {
   const { t, client, card, color } = d;
   if (!t) return null;
   const Icon = formatIcon(t, card);
-  const title = card?.title || (isPiece(t) ? '' : t.title);
+  const title = customTitle(t) || card?.title || (isPiece(t) ? '' : t.title);
   const kind = isPiece(t) ? (t.kind === 'story' ? 'Story' : card?.format || 'Post') : kindLabel(t);
   return (
     <div className={`td-hero${compact ? ' compact' : ''}`} style={{ ['--hc' as any]: color }}>
@@ -309,8 +340,9 @@ function notesCount(d: D) {
 
 /* ---------------- Ficha con pestañas: Contenido · Notas · Detalles ---------------- */
 function Tabs({ d, onClose }: { d: D; onClose: () => void }) {
-  const [tab, setTab] = useState<'dentro' | 'notas' | 'datos'>('dentro');
+  const [tab, setTab] = useState<'dentro' | 'notas' | 'datos' | 'pro'>('dentro');
   const n = notesCount(d);
+  const pro = !!d.client?.pro?.on && !!d.piece;
   return (
     <div className="td td-b">
       <Hero d={d} compact />
@@ -318,6 +350,7 @@ function Tabs({ d, onClose }: { d: D; onClose: () => void }) {
       <div className="td-tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'dentro'} onClick={() => setTab('dentro')}><Sparkles />Contenido</button>
         <button role="tab" aria-selected={tab === 'notas'} onClick={() => setTab('notas')}><MessageCircle />Notas{n ? <span className="td-n">{n}</span> : null}</button>
+        {pro && <button role="tab" aria-selected={tab === 'pro'} onClick={() => setTab('pro')}><GraduationCap />Profesional{d.card?.pro?.request ? <span className="td-n">!</span> : null}</button>}
         <button role="tab" aria-selected={tab === 'datos'} onClick={() => setTab('datos')}><Pencil />Detalles</button>
       </div>
       {tab === 'dentro' && (
@@ -331,6 +364,83 @@ function Tabs({ d, onClose }: { d: D; onClose: () => void }) {
       )}
       {tab === 'notas' && <div className="td-block"><NotesPanel task={d.t!} /></div>}
       {tab === 'datos' && <div className="td-block"><EditFields d={d} /></div>}
+      {tab === 'pro' && pro && <div className="td-block"><ProPanel d={d} /></div>}
+    </div>
+  );
+}
+
+/* ---------------- Profesional: texto técnico dentro de cada foto (para Canva) ---------------- */
+function ProThumb({ src, n }: { src?: string; n: number }) {
+  const url = useMedia(src);
+  const vid = !!src && /\.(mp4|mov|webm)(\?|$)|^data:video/i.test(url ?? src);
+  return (
+    <span className="pro-th">
+      {url && !vid && <img src={url} alt="" />}
+      {url && vid && <video src={url} muted playsInline preload="metadata" />}
+      <i>{n}</i>
+    </span>
+  );
+}
+
+function ProPanel({ d }: { d: D }) {
+  const { api, state } = useStore();
+  const piece = d.piece!;
+  const card = d.card;
+  const media = card?.media ?? [];
+  const texts = card?.pro?.texts ?? [];
+  const rows = Math.max(1, media.length, texts.length);
+  const [ask, setAsk] = useState('');
+  const [asking, setAsking] = useState(false);
+  const save = (pro: NonNullable<PostCard['pro']>) => api.patchPost(piece.id, { pro: Object.keys(pro).length ? pro : undefined });
+  const setText = (i: number, v: string) => {
+    const arr = Array.from({ length: rows }, (_, k) => texts[k] ?? '');
+    arr[i] = v;
+    while (arr.length && !arr[arr.length - 1].trim() && arr.length > media.length) arr.pop();
+    save({ ...card?.pro, texts: arr.some((x) => x.trim()) ? arr : undefined });
+  };
+  const copy = async (v: string) => {
+    try { await navigator.clipboard.writeText(v); toast('Copiado: pégalo en Canva.'); } catch { toast('No se ha podido copiar.'); }
+  };
+  const req = card?.pro?.request;
+  const sendAsk = () => {
+    const text = ask.trim();
+    if (!text) return;
+    save({ ...card?.pro, request: { text, by: state.currentUser, at: new Date().toISOString() } });
+    api.addNote(piece, `Cambio en los textos de Profesional: ${text}`);
+    setAsk('');
+    setAsking(false);
+    toast('Cambio pedido: le llega como nota.');
+  };
+  return (
+    <div className="pro-panel">
+      <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Texto técnico que va dentro de cada foto. El copy sigue siendo cercano; lo técnico va aquí.</p>
+      {req && (
+        <div className="note warn pro-req">
+          <span><b>Cambio pedido{req.by !== state.currentUser ? ` por ${req.by === 'jenni' ? 'Jenni' : 'Sergio'}` : ''}:</b> {req.text}</span>
+          <button className="btn sm" onClick={() => { const { request: _r, ...rest } = card?.pro ?? {}; save(rest); }}><Check />Hecho</button>
+        </div>
+      )}
+      {Array.from({ length: rows }, (_, i) => (
+        <div className="pro-row" key={i}>
+          <ProThumb src={media[i]} n={i + 1} />
+          <div className="pro-txt">
+            <textarea className="textarea" value={texts[i] ?? ''} onChange={(e) => setText(i, e.target.value)} placeholder={media[i] ? `Texto para la foto ${i + 1}` : 'Texto para la foto (cuando subáis las fotos, sale una por cada una)'} />
+            <button className="btn sm ghost" disabled={!(texts[i] ?? '').trim()} onClick={() => copy(texts[i] ?? '')}><Copy />Copiar</button>
+          </div>
+        </div>
+      ))}
+      <div className="chips-row">
+        {!media.length && <button className="btn sm ghost" onClick={() => setText(rows, '')}><Plus />Otro texto</button>}
+        <button className="btn sm" onClick={() => setAsking((v) => !v)}><MessageCircle />Pedir cambio</button>
+        <button className="btn sm ghost" disabled title="Pronto: con los documentos técnicos de la marca"><Sparkles />Banano (pronto)</button>
+      </div>
+      {asking && (
+        <div className="pro-ask">
+          <textarea className="textarea" autoFocus value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Qué hay que cambiar (p. ej. «en la foto 2 no es masaje, es drenaje linfático»)" />
+          <button className="btn primary sm" disabled={!ask.trim()} onClick={sendAsk}><Send />Pedir</button>
+        </div>
+      )}
+      {!(d.client?.pro?.docs?.length) && <p className="muted" style={{ fontSize: 12, margin: 0 }}>Cuando subáis los documentos técnicos de {d.client?.name} en Ajustes, Banano podrá proponer estos textos.</p>}
     </div>
   );
 }

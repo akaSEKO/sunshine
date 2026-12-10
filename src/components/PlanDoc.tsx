@@ -1,5 +1,6 @@
 // Documento del plan de contenido (páginas 16:9 de 1440×810), con la plantilla de Canva de cada marca.
 // Orden: portada · feed de redes · una página por publicación · parrilla · feed de historias · una página por pack · parrilla de historias · rodaje.
+import { fmtDayMonth as fmtDM } from '../domain/dates';
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Client, ContentPlan } from '../domain/types';
 import { itemColor, monthUpper, packColor, packSummary, planImgRefs, planMain, planPalette, readable } from '../domain/plans';
@@ -249,7 +250,7 @@ function PackPage({ p, i, total, color, name, k, c }: { p: StoryPack; i: number;
 }
 
 /** Qué es cada página (para el editor: barra de acciones de cada una). */
-export type PageKind = 'cover' | 'feed' | 'post' | 'grid' | 'sfeed' | 'pack' | 'sgrid' | 'shoot';
+export type PageKind = 'cover' | 'feed' | 'post' | 'grid' | 'sfeed' | 'pack' | 'sgrid' | 'ads' | 'shoot';
 export interface PageDesc { kind: PageKind; i?: number }
 export function planPageList(p: ContentPlan): PageDesc[] {
   const sn = p.stories?.length ?? 0;
@@ -259,6 +260,7 @@ export function planPageList(p: ContentPlan): PageDesc[] {
     ...p.items.map((_, i) => ({ kind: 'post' as const, i })),
     { kind: 'grid' },
     ...(sn ? [{ kind: 'sfeed' as const }, ...p.stories!.map((_, i) => ({ kind: 'pack' as const, i })), { kind: 'sgrid' as const }] : []),
+    ...(p.ads ? [{ kind: 'ads' as const }] : []),
     { kind: 'shoot' },
   ];
 }
@@ -304,7 +306,18 @@ export function PlanPages({ plan, client, imgs, k, only, edit }: { plan: Content
   const addPack = () => up?.((p) => ({ ...p, stories: [...(p.stories ?? []), newPack()] }));
   const postPage = (i: number) => 2 + i;
   const packPage = (i: number) => 4 + n + i;
-  const pill = counted('grid.pill', '{n} posts del mes', n);
+  const pill = counted('grid.pill', plan.kind === 'ads' ? '{n} anuncios de Meta Ads' : '{n} posts del mes', n);
+  const ads = plan.ads;
+  const adsRows: [string, string | undefined][] = ads
+    ? [
+        ['Anuncios', ads.count ? String(ads.count) : undefined],
+        ['Objetivo', ads.objective],
+        ['Presupuesto', ads.budget],
+        ['Fechas', ads.from || ads.to ? `${ads.from ? fmtDM(ads.from) : '…'} → ${ads.to ? fmtDM(ads.to) : '…'}` : undefined],
+        ['Público', ads.audience],
+        ['Se promociona', ads.promote],
+      ]
+    : [];
   const spill = counted('sgrid.pill', '{n} packs del mes', sn);
   const intro = plan.shootingIntro ?? '';
   const list = plan.shootingList ?? [];
@@ -315,7 +328,7 @@ export function PlanPages({ plan, client, imgs, k, only, edit }: { plan: Content
       <Page bg={main} k={k}>
         {imgs.logo && <img className="pd-logo" src={imgs.logo} alt="" />}
         <Title size={coverSize} color="#fff" style={{ position: 'absolute', left: 60, right: 60, top: Math.round(330 - (coverSize - 86) * 0.62), textAlign: 'center', whiteSpace: coverSize > 100 ? 'normal' : undefined }}>
-          <T v={tx('cover.t1', 'PLAN DE CONTENIDO')} save={stx('cover.t1')} className="pd-bold" /> <T v={tx('cover.t2', monthUpper(plan.month))} save={stx('cover.t2')} />
+          <T v={tx('cover.t1', plan.kind === 'ads' ? 'META ADS' : plan.label === 'Campaña' ? 'CAMPAÑA' : 'PLAN DE CONTENIDO')} save={stx('cover.t1')} className="pd-bold" /> <T v={tx('cover.t2', monthUpper(plan.month))} save={stx('cover.t2')} />
         </Title>
         <div className="pd-tag" style={{ top: 612 }}><T v={tx('cover.tag', `[${name}]`)} save={stx('cover.tag')} /></div>
       </Page>,
@@ -415,6 +428,30 @@ export function PlanPages({ plan, client, imgs, k, only, edit }: { plan: Content
             </Page>,
           ]
         : []),
+      /* Meta Ads (si el plan lleva campaña) */
+      ...(ads
+        ? [
+            <Page bg="#fff" k={k}>
+              <Title size={104} color="#111" style={{ position: 'absolute', left: 82, top: 72 }}><T v={tx('ads.t1', 'META')} save={stx('ads.t1')} /></Title>
+              <Title size={104} color="#111" style={{ position: 'absolute', left: 82, top: 180 }}><T v={tx('ads.t2', 'ADS')} save={stx('ads.t2')} className="pd-bold" /></Title>
+              <div className="pd-intro">
+                {up ? (
+                  <p><T v={ads.notes ?? ''} save={(v) => up((p) => ({ ...p, ads: { ...p.ads, notes: v.trim() || undefined } }))} multi ph="Texto para el cliente sobre la campaña (opcional)" /></p>
+                ) : (
+                  (ads.notes ?? '').split(/\n+/).filter(Boolean).map((p, i) => <p key={i}>{p}</p>)
+                )}
+              </div>
+              <div className="pd-half" style={{ left: 756, width: 684, background: main }}>
+                <Title size={104} color="#fff" style={{ position: 'absolute', left: 92, top: 72 }}><T v={tx('ads.list', 'CAMPAÑA:')} save={stx('ads.list')} /></Title>
+                <dl className="pd-ads">
+                  {adsRows.filter(([, v]) => v).map(([l, v]) => (
+                    <div key={l}><dt>{l}</dt><dd>{v}</dd></div>
+                  ))}
+                </dl>
+              </div>
+            </Page>,
+          ]
+        : []),
       /* Necesidades de rodaje */
       <Page bg="#fff" k={k}>
         <Title size={104} color="#111" style={{ position: 'absolute', left: 82, top: 72 }}><T v={tx('shoot.t1', 'NECESIDADES')} save={stx('shoot.t1')} /></Title>
@@ -444,7 +481,7 @@ export function PlanPages({ plan, client, imgs, k, only, edit }: { plan: Content
   return <>{wrap(pages.map((p, i) => <div key={i} style={{ display: 'contents' }}>{p}</div>))}</>;
 }
 
-export const planPageCount = (p: ContentPlan) => 4 + p.items.length + ((p.stories?.length ?? 0) ? (p.stories!.length + 2) : 0);
+export const planPageCount = (p: ContentPlan) => 4 + p.items.length + ((p.stories?.length ?? 0) ? (p.stories!.length + 2) : 0) + (p.ads ? 1 : 0);
 
 /** Página del PDF que corresponde a una publicación (o a un pack de historias). */
 export const planPageIndex = (p: ContentPlan, idx: number, story?: boolean) => (story ? 4 + p.items.length + idx : 2 + idx);
@@ -508,7 +545,7 @@ export function PlanPreview({ plan, client }: { plan: ContentPlan; client: Clien
 /* ---------- Editor: el documento entero, editable, con una barra por página ---------- */
 const PAGE_NAME: Record<PageKind, string> = {
   cover: 'Portada', feed: 'Feed de redes', post: 'Publicación', grid: 'Parrilla de contenido',
-  sfeed: 'Feed de historias', pack: 'Pack de historias', sgrid: 'Parrilla de historias', shoot: 'Necesidades de rodaje',
+  sfeed: 'Feed de historias', pack: 'Pack de historias', sgrid: 'Parrilla de historias', ads: 'Meta Ads', shoot: 'Necesidades de rodaje',
 };
 
 /** Muestras de color de la marca + uno a mano + automático. */

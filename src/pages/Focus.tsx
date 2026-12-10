@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../store/store';
 import type { Task } from '../domain/types';
-import { byKind, forUser, isBatch, isDone, isPiece, itemsOf, kindLabel, overdue } from '../domain/selectors';
+import { byKind, customTitle, forUser, isBatch, isDone, isPiece, itemsOf, kindLabel, overdue } from '../domain/selectors';
 import { fmtRelative } from '../domain/dates';
 import { chime, startScene, startSound, THEMES, type Ambience, type Theme, type Variant } from '../lib/ambience';
 import { marksOf, toggleMark, type Mark } from '../lib/marks';
@@ -293,7 +293,7 @@ export default function Focus() {
           <div className="fx-tt">
             <small>{phase === 'work' ? `Pomodoro ${((round - 1) % cfg.pomo.rounds) + 1} de ${cfg.pomo.rounds}` : phase === 'short' ? 'Descanso' : 'Descanso largo'}</small>
             <b>{mm}:{ss}</b>
-            {t && <em>{state.posts[t.id]?.title ? pieceTitle(state, t) : isPiece(t) ? `${t.title} · ${client?.name ?? ''}` : t.title}</em>}
+            {t && <em>{state.posts[t.id]?.title || customTitle(t) ? pieceTitle(state, t) : isPiece(t) ? `${t.title} · ${client?.name ?? ''}` : t.title}</em>}
           </div>
         </div>
 
@@ -341,7 +341,7 @@ export default function Focus() {
                 <span>{kindLabel(t)}</span>
                 <span>{fmtRelative(t.date, today)}{t.time ? ` · ${t.time}` : ''}</span>
               </div>
-              <h2 onClick={() => openTask(t.id)}>{state.posts[t.id]?.title ? pieceTitle(state, t) : isPiece(t) ? `${t.title} · ${client?.name ?? ''}` : t.title}</h2>
+              <h2 onClick={() => openTask(t.id)}>{state.posts[t.id]?.title || customTitle(t) ? pieceTitle(state, t) : isPiece(t) ? `${t.title} · ${client?.name ?? ''}` : t.title}</h2>
               {t.note && <p className="fx-note">{t.note}</p>}
               {isPiece(t) && m ? (
                 <div className="fx-acts">
@@ -395,7 +395,7 @@ export default function Focus() {
               return (
                 <button key={u.id} onClick={() => { ui('tap'); goto(idx + 1 + k); }}>
                   <i style={{ background: uc ? `var(--dot-${uc.swatch})` : 'rgba(255,255,255,.4)' }} />
-                  <span>{state.posts[u.id]?.title ? pieceTitle(state, u) : isPiece(u) ? `${u.title} · ${uc?.name ?? ''}` : u.title}</span>
+                  <span>{state.posts[u.id]?.title || customTitle(u) ? pieceTitle(state, u) : isPiece(u) ? `${u.title} · ${uc?.name ?? ''}` : u.title}</span>
                   <small>{fmtRelative(u.date, today)}</small>
                 </button>
               );

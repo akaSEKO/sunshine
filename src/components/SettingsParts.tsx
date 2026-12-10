@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Brain, ChevronDown, ExternalLink, ImagePlus, Loader2, Plus, X } from 'lucide-react';
+import { Brain, ChevronDown, ExternalLink, FileText, GraduationCap, ImagePlus, Loader2, Plus, X } from 'lucide-react';
 import { learnNow } from '../lib/brandMemory';
 import { analyzeBrand, learnPerformance } from '../lib/assistant';
 import { readPdfText } from '../lib/pdfPoems';
 import { thumbB64 } from '../lib/storyRender';
 import { planImgRefs, planMain, planPalette } from '../domain/plans';
 import { uploadMedia, useMedia } from '../lib/media';
-import { useStore } from '../store/store';
+import { uid, useStore } from '../store/store';
 import type { Client } from '../domain/types';
 import { Field, toast } from './ui';
 import { apiFetch } from '../lib/notify';
@@ -358,6 +358,74 @@ function BrandBrief({ c }: { c: Client }) {
   );
 }
 
+/** Profesional: pestaña de textos técnicos y base de documentos técnicos de la marca (la lectura de PDFs llega más adelante). */
+function ProBaseEditor({ c }: { c: Client }) {
+  const { api } = useStore();
+  const pro = c.pro ?? {};
+  const up = (p: Partial<NonNullable<Client['pro']>>) => api.updateClient(c.id, { pro: { ...pro, ...p } });
+  const [busy, setBusy] = useState(false);
+  const [notes, setNotes] = useState(pro.notes ?? '');
+  useEffect(() => setNotes(c.pro?.notes ?? ''), [c.pro?.notes]);
+  const add = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setBusy(true);
+    const docs = [...(pro.docs ?? [])];
+    try {
+      for (const f of Array.from(files)) {
+        if (f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf')) { toast(`«${f.name}» no es un PDF.`); continue; }
+        if (docs.some((d) => d.name === f.name && d.size === f.size)) continue;
+        let chars: number | undefined;
+        try { chars = (await readPdfText(f, 60)).replace(/\s+/g, '').length; } catch { chars = undefined; }
+        const ref = await uploadMedia(f, 0, true);
+        docs.push({ id: uid(), name: f.name, ref, at: new Date().toISOString(), size: f.size, chars });
+      }
+      up({ docs });
+    } catch (e) {
+      toast((e as Error).message || 'No se ha podido subir.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const docs = pro.docs ?? [];
+  return (
+    <div className="pro-base">
+      <label className="psu-check">
+        <input type="checkbox" checked={!!pro.on} onChange={(e) => up({ on: e.target.checked })} />
+        <GraduationCap /> Pestaña «Profesional» en las publicaciones de {c.name}
+      </label>
+      {pro.on && (
+        <>
+          <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>
+            Para los textos técnicos que van dentro de las fotos (en Canva). Los copys siguen cercanos y con SEO local: lo técnico se queda aquí.
+          </p>
+          <Field label="Datos técnicos de la marca (Banano los usa ya, solo para no equivocarse)">
+            <textarea className="textarea" style={{ minHeight: 70 }} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== (pro.notes ?? '') && up({ notes: notes.trim() || undefined })} placeholder="Nombres correctos de técnicas, qué se puede y qué no se puede prometer, términos que hay que evitar…" />
+          </Field>
+          <div className="label">Documentos técnicos (PDF)</div>
+          {docs.length > 0 && (
+            <ul className="pro-docs">
+              {docs.map((d) => (
+                <li key={d.id}>
+                  <FileText />
+                  <span><b>{d.name}</b><small>{d.size ? `${Math.max(1, Math.round(d.size / 1024))} KB · ` : ''}{d.chars === undefined ? 'sin comprobar' : d.chars > 200 ? 'texto legible' : 'parece escaneado (habrá que pasarlo a texto)'}</small></span>
+                  <button type="button" aria-label="Quitar" onClick={() => { if (confirm(`¿Quitar «${d.name}»?`)) up({ docs: docs.filter((x) => x.id !== d.id) }); }}><X /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <label className={`btn sm${busy ? ' disabled' : ''}`} style={{ alignSelf: 'flex-start' }}>
+            {busy ? <Loader2 className="spin" /> : <Plus />}Añadir PDF
+            <input type="file" accept="application/pdf,.pdf" multiple hidden disabled={busy} onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
+          </label>
+          <p className="note" style={{ margin: 0, fontSize: 12.5 }}>
+            En construcción: de momento los PDFs solo se guardan aquí. Cuando estén todos, Banano los leerá para escribir los textos de «Profesional» con los datos exactos.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
 function BrandMemory({ c }: { c: Client }) {
   const { api, state, today } = useStore();
   const up = (p: Partial<Client>) => api.updateClient(c.id, p);
@@ -401,6 +469,7 @@ function BrandMemory({ c }: { c: Client }) {
           )}
         </div>
         <BrandBrief c={c} />
+        <ProBaseEditor c={c} />
         <Field label="Lo más importante de la marca (cómo se hace, tono, datos, lo que nunca hay que decir…)">
           <ListEditor multiline items={c.knowledge ?? []} onChange={(knowledge) => up({ knowledge })} placeholder="Las masas de BIG fermentan 48 h y se hornean a 450 °C…" />
         </Field>

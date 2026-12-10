@@ -104,6 +104,8 @@ export interface Client {
   /** Ficha completa de la marca (texto largo): Banano solo la lee cuando trabaja en esta marca */
   brief?: string;
   /** Análisis de Banano a partir de la ficha y los copys (base de todos los copys) */
+  /** Profesional: pestaña de textos técnicos dentro de las fotos y base de documentos técnicos de la marca */
+  pro?: ProBase;
   analysis?: { at: string; summary: string; personality: string; audience: string; voice: string; words: string[]; avoid: string[]; facts: string[]; seo: string[]; hashtags: string[]; gaps?: string };
   performance?: { at: string; source: string; period?: string; summary: string; works: string[]; avoid: string[]; top: { what: string; why: string }[] };
   /** Stories de reserva: ideas que sirven cualquier día */
@@ -163,6 +165,8 @@ export interface PostCard {
   notes?: string;
   /** Publicación (Metricool) */
   media?: string[];
+  /** Profesional: texto técnico para poner dentro de cada foto (en Canva) y cambio pedido */
+  pro?: { texts?: string[]; request?: { text: string; by: UserId; at: string } };
   pubType?: 'POST' | 'REEL' | 'STORY';
   networks?: ('instagram' | 'tiktok' | 'facebook')[];
   /** Tipo en Instagram (incluye reel de prueba) y en Facebook */
@@ -257,6 +261,32 @@ export interface StoryPack {
   ideaId?: string;
   anchor?: string;
 }
+/** Tipo de plan (etiqueta para nosotros y para el PDF) */
+export type PlanLabel = 'Rodaje mensual' | 'Campaña' | 'Rodaje exprés';
+/** Qué incluye el plan */
+export type PlanKind = 'posts' | 'posts+historias' | 'ads';
+/** Campaña de Meta Ads del plan (opcional; o el plan entero si es «Solo Meta Ads») */
+export interface MetaAdsPlan {
+  /** Anuncios (creatividades) que hay que preparar */
+  count?: number;
+  /** Presupuesto, tal cual lo decimos (p. ej. «150 € en total», «5 €/día») */
+  budget?: string;
+  from?: string;
+  to?: string;
+  objective?: string;
+  audience?: string;
+  /** Pieza que se promociona (texto o «P3») */
+  promote?: string;
+  /** Notas del cliente o para el cliente */
+  notes?: string;
+}
+/** Base técnica de una marca (de momento se rellena; Banano la leerá más adelante) */
+export interface ProBase {
+  on?: boolean;
+  docs?: { id: string; name: string; ref: string; at: string; size?: number; /** Letras que se han podido leer (0: escaneado, habrá que pasarlo a texto) */ chars?: number }[];
+  /** Datos técnicos escritos a mano (sí se usan ya, solo para no equivocarse) */
+  notes?: string;
+}
 export interface ContentPlan {
   id: string;
   clientId: string;
@@ -276,6 +306,11 @@ export interface ContentPlan {
   count?: number;
   /** Packs de historias que se piden a Banano (0 o sin poner: sin feed de historias) */
   storyCount?: number;
+  /** Packs de historias por semana (lo que se elige; storyCount es el total del mes) */
+  storyPerWeek?: number;
+  label?: PlanLabel;
+  kind?: PlanKind;
+  ads?: MetaAdsPlan;
   /** Retoques del documento hechos a mano: textos fijos (títulos, rótulos…) y color principal */
   look?: PlanLook;
   /** Guion del día de grabación (lo ordena Banano a partir del plan) */

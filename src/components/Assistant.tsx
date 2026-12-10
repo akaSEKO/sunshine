@@ -7,6 +7,7 @@ import type { Client, Expense, Fee, RoutineBlock, Rule, Swatch, Task } from '../
 import { byKind, forUser, isBatch, isDone, isPiece, itemsOf, kindLabel, overdue, pieceState } from '../domain/selectors';
 import { fmtRelative, fmtShort } from '../domain/dates';
 import { buildContext, callAssistant, type Block, type Msg } from '../lib/assistant';
+import { CopyFlow } from './CopyFlow';
 import { marksOf, toggleMark, type Mark } from '../lib/marks';
 import { notifyPartner } from '../lib/notify';
 import { cloudEnabled } from '../lib/supabase';
@@ -21,6 +22,7 @@ type Card =
   | { kind: 'clients'; for: 'STORY' | 'REEL' | 'POST' }
   | { kind: 'results'; items: { label: string; sub?: string; go: Route | { task: string } }[] }
   | { kind: 'copies'; clientId?: string; options: { text: string; cta?: string }[] }
+  | { kind: 'copyflow' }
   | { kind: 'hashtags'; clientId?: string; sets: { label?: string; tags: string[] }[] }
   | { kind: 'focus' };
 
@@ -392,6 +394,8 @@ export function Assistant({ onFlash }: { onFlash: () => void }) {
 
   const renderCard = (c: Card) => {
     switch (c.kind) {
+      case 'copyflow':
+        return <CopyFlow />;
       case 'tasks':
         return <div className="tbubs">{c.ids.map((id) => <TaskBubble key={id} id={id} />)}</div>;
       case 'focus':
@@ -488,7 +492,7 @@ export function Assistant({ onFlash }: { onFlash: () => void }) {
             <button className="chip-btn" onClick={() => quickPublish('STORY')}><Film />Subir story</button>
             <button className="chip-btn" onClick={() => quickPublish('REEL')}><Clapperboard />Subir reel</button>
             <button className="chip-btn" onClick={quickToday}>¿Qué tengo hoy?</button>
-            <button className="chip-btn" onClick={() => void send('Escríbeme 3 copys para el próximo post pendiente de la marca que más prisa corra.')}><Sparkles />Copy</button>
+            <button className="chip-btn" onClick={() => { add({ who: 'yo', text: 'Copys' }); add({ who: 'ia', text: '¿De qué marca? Luego eliges cuántas publicaciones y cuántos copys de cada una.', card: { kind: 'copyflow' } }); }}><Sparkles />Copys</button>
             <button className="chip-btn" onClick={() => { go({ name: 'foco' }); setOpen(false); }}><Headphones />Modo foco</button>
             <button className="chip-btn" onClick={() => { setOpen(false); onFlash(); }}><Zap />Idea flash</button>
           </div>

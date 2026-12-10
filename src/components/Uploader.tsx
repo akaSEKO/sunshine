@@ -100,6 +100,12 @@ type IgType = 'POST' | 'REEL' | 'STORY' | 'TRIAL';
 interface Result { ok: boolean; msg: string }
 const SAVE_KEY = 'sunshine.subir';
 const pad = (n: number) => String(n).padStart(2, '0');
+/** «2026-12-10T09:00» + k minutos (sin pasar de las 23:59) */
+const plusMinutes = (at: string, k: number) => {
+  const [h, m] = at.slice(11, 16).split(':').map(Number);
+  const t = Math.min(23 * 60 + 59, h * 60 + m + k);
+  return `${at.slice(0, 11)}${pad(Math.floor(t / 60))}:${pad(t % 60)}`;
+};
 const fmtSecs = (s?: number) => (s ? `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}` : '');
 const typeLabel = (t: IgType, n: number) => (t === 'STORY' ? 'Historia' : t === 'REEL' ? 'Reel' : t === 'TRIAL' ? 'Reel de prueba' : n > 1 ? 'Carrusel' : 'Post');
 
@@ -150,7 +156,7 @@ const noScroll = (e: TouchEvent) => {
   if (e.cancelable) e.preventDefault();
 };
 const unlockScroll = () => document.removeEventListener('touchmove', noScroll);
-interface Drag { id: string; x: number; y: number; over?: string; before?: string }
+interface Drag { id: string; x: number; y: number; over?: string; before?: string; mode?: 'add' | 'replace' }
 
 function Uploader({ onClose }: { onClose: () => void }) {
   const { state, api, today } = useStore();
@@ -281,11 +287,18 @@ function Uploader({ onClose }: { onClose: () => void }) {
   const used = targets.filter((t) => board[t.id]?.length);
   // Día y hora: lo elegido en la ficha; si no, su día y la mejor hora (★). Dos de la misma marca, nunca a la misma hora.
   const whenOf = useMemo(() => {
-    const out: Record<string, { date: string; time: string; star: boolean; bumped?: boolean }> = {};
+    const out: Record<string, { date: string; time: string; star: boolean; bumped?: boolean; defDate: string; defTime: string }> = {};
     const taken = new Set<string>();
     for (const t of targets) {
       const c = cards[t.id];
       let { date, time } = when(t.task, t.story ? 'STORY' : 'POST', today, c);
+      // La de siempre (sin lo que se haya personalizado en la ficha), para el botón ★
+      const base = when(t.task, t.story ? 'STORY' : 'POST', today, c ? { ...c, scheduledAt: undefined } : undefined);
+      let defTime = !t.story && best[t.id] ? best[t.id] : base.time;
+      if (base.date === today) {
+        const now = new Date();
+        if (defTime <= `${pad(now.getHours())}:${pad(now.getMinutes())}`) defTime = when(t.task, 'POST', today).time;
+      }
       const star = !c?.scheduledAt && !t.story && !!best[t.id];
       if (!c?.scheduledAt && !t.story && best[t.id]) time = best[t.id];
       if (date === today) {
@@ -300,7 +313,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
         }
         taken.add(`${t.clientId}|${date}|${time}`);
       }
-      out[t.id] = { date, time, star, bumped };
+      out[t.id] = { date, time, star, bumped, defDate: base.date, defTime };
     }
     return out;
   }, [targets, cards, best, board, today]);
@@ -350,7 +363,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
     if (files.some((f) => f.st === 'error' || f.st === 'perdido')) block.push('Un archivo no se ha subido');
     if (files.some((f) => f.heic)) block.push('Hay una foto en formato HEIC: Instagram no la acepta. Pásala a JPG (en el iPhone: Ajustes → Cámara → Formatos → Más compatible)');
     if ((ig === 'REEL' || ig === 'TRIAL') && (files.length !== 1 || !files[0].video)) block.push('Un reel lleva un solo vídeo');
-    if (ig === 'STORY' && files.length > 1) block.push('Una historia lleva un solo archivo');
+    if (ig === 'STORY' && files.length > 10) block.push('Máximo 10 historias en un pack');
     if (ig === 'POST' && files.length > 10) block.push('Máximo 10 en un carrusel');
     if (!nets.length) block.push('Elige Instagram o Facebook');
     if (c?.music) manual.push('lleva canción');
@@ -369,7 +382,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
   };
 
   /* ---------- Mover ---------- */
-  const move = (id: string, to: string, before?: string) => {
+  const move = (id: string, to: string, before?: string, mode: 'add' | 'replace' = 'add') => {
     const prev = boardRef.current;
     const from = Object.keys(prev).find((k) => k !== NONE && prev[k].includes(id));
     if (from && from !== to && postsRef.current[from]?.metricool?.ok && !confirm('Esa foto es de una publicación que ya está en Metricool. Si la mueves, allí sigue igual: cámbiala también en Metricool. ¿Moverla?')) return;
@@ -390,7 +403,8 @@ function Uploader({ onClose }: { onClose: () => void }) {
       const next: Board = {};
       for (const [k, v] of Object.entries(b)) next[k] = v.filter((x) => x !== id);
       const d = [...(next[dest] ?? [])];
-      if (t?.story && d.length) {
+      if (mode === 'replace' && d.length) {
+        // Reemplazar: lo que había vuelve a «Sin colocar»
         next[NONE] = [...(next[NONE] ?? []), ...d];
         d.length = 0;
       }
@@ -406,7 +420,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
       return n;
     });
     setSel(null);
-    if (t) toast(`${to.startsWith('brand:') ? 'Va a' : 'Movido a'} ${t.client} · ${t.story ? 'historia' : 'publicación'} del ${fmtShort(t.date)}${t.next ? ' ★' : ''}`);
+    if (t) toast(`${mode === 'replace' ? 'Reemplazado en' : to.startsWith('brand:') ? 'Va a' : 'Añadido a'} ${t.client} · ${t.story ? 'historias' : 'publicación'} del ${fmtShort(t.date)}${t.next ? ' ★' : ''}`);
   };
   const reorder = (pid: string, id: string, dir: -1 | 1) =>
     setBoard((b) => {
@@ -492,7 +506,13 @@ function Uploader({ onClose }: { onClose: () => void }) {
     const el = document.elementFromPoint(x, y) as HTMLElement | null;
     const drop = el?.closest('[data-drop]') as HTMLElement | null;
     const th = el?.closest('[data-item]') as HTMLElement | null;
-    return { over: drop?.dataset.drop, before: th && drop?.contains(th) ? th.dataset.item : undefined };
+    // Sobre una publicación que ya tiene algo: mitad de arriba = reemplazar, mitad de abajo = añadir
+    let mode: 'add' | 'replace' | undefined;
+    if (drop?.dataset.full) {
+      const r = (drop.querySelector('.up-cover') ?? drop).getBoundingClientRect();
+      mode = y < r.top + r.height / 2 ? 'replace' : 'add';
+    }
+    return { over: drop?.dataset.drop, before: th && drop?.contains(th) && mode !== 'replace' ? th.dataset.item : undefined, mode };
   };
   const startDrag = (x: number, y: number) => {
     const p = press.current;
@@ -551,7 +571,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
       if (!p.started) return setSel((s) => (s === p.id ? null : p.id));
       const h = hit(e.clientX, e.clientY);
       setDrag(null);
-      if (h.over && h.before !== p.id) moveRef.current(p.id, h.over, h.before);
+      if (h.over && h.before !== p.id) moveRef.current(p.id, h.over, h.before, h.mode);
     };
     const cancel = () => {
       if (press.current) clearTimeout(press.current.timer);
@@ -575,6 +595,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
   };
 
   /* ---------- Programar ---------- */
+  const packDone = useRef<Record<string, Set<number>>>({});
   const go = async (only?: string[], force = false) => {
     const list = (only ? used.filter((t) => only.includes(t.id)) : used).filter((t) => !check(t).block.length && (force || !cards[t.id]?.metricool?.ok));
     if (!list.length) return toast('No hay nada listo para programar.');
@@ -608,21 +629,35 @@ function Uploader({ onClose }: { onClose: () => void }) {
         continue;
       }
       try {
-        const r = await apiFetch('/api/metricool/schedule', {
-          blogId: client.metricoolBlogId, networks: nets, type: ig, fbType: card.fbType ?? (ig === 'TRIAL' ? 'REEL' : ig), text, media, dateTime: at,
-          collaborators: ig === 'TRIAL' ? [] : (card.collaborators ?? '').split(/[\s,]+/).filter(Boolean), showReelOnFeed: card.showReelOnFeed ?? true,
-          firstComment: card.firstComment?.trim() || undefined, altText: card.altText, autoPublish: !manual.length, draft,
-        });
-        if (!r) throw new Error('Inicia sesión para programar.');
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error((j.error ?? `Error ${r.status}`) + (ig === 'TRIAL' ? ' · Si Instagram no os deja reels de prueba, cambiadlo a Reel.' : ''));
-        api.patchPost(t.id, { ...base, mcChanged: undefined, metricool: { at: new Date().toISOString(), by: state.currentUser, ok: true, id: j.id ?? 'ok', when: at } });
+        // Un pack de historias son varias historias: una por archivo, un minuto después de la anterior
+        const parts = story ? media.map((m, k) => ({ k, media: [m], at: plusMinutes(at, k) })) : [{ k: 0, media, at }];
+        const done = (packDone.current[t.id] ??= new Set<number>());
+        let lastId = '';
+        for (const part of parts) {
+          if (done.has(part.k)) continue;
+          const r = await apiFetch('/api/metricool/schedule', {
+            blogId: client.metricoolBlogId, networks: nets, type: ig, fbType: card.fbType ?? (ig === 'TRIAL' ? 'REEL' : ig), text, media: part.media, dateTime: part.at,
+            collaborators: ig === 'TRIAL' ? [] : (card.collaborators ?? '').split(/[\s,]+/).filter(Boolean), showReelOnFeed: card.showReelOnFeed ?? true,
+            firstComment: card.firstComment?.trim() || undefined, altText: story ? undefined : card.altText, autoPublish: !manual.length, draft,
+          });
+          if (!r) throw new Error('Inicia sesión para programar.');
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) {
+            const why = (j.error ?? `Error ${r.status}`) + (ig === 'TRIAL' ? ' · Si Instagram no os deja reels de prueba, cambiadlo a Reel.' : '');
+            throw new Error(parts.length > 1 ? `Historia ${part.k + 1} de ${parts.length}: ${why}${done.size ? ` (las ${done.size} anteriores sí están; al reintentar no se repiten)` : ''}` : why);
+          }
+          done.add(part.k);
+          lastId = j.id ?? lastId;
+        }
+        delete packDone.current[t.id];
+        api.patchPost(t.id, { ...base, mcChanged: undefined, metricool: { at: new Date().toISOString(), by: state.currentUser, ok: true, id: lastId || 'ok', when: at } });
         if (!draft && !marksOf(t.task).programado) toggleMark(api, state, t.task, 'programado', true);
         if (!story && card.copy?.trim()) {
           const prev = (client.lastCopies ?? []).filter((x) => x.text !== card.copy!.trim());
           api.updateClient(client.id, { lastCopies: [{ at: new Date().toISOString(), text: card.copy.trim() }, ...prev].slice(0, 30) });
         }
-        setResults((x) => ({ ...x, [t.id]: { ok: true, msg: draft ? 'Borrador en Metricool (sin copy)' : manual.length ? `Programado con aviso al móvil · ${fmtShort(date)} ${time}` : `Programado · ${fmtShort(date)} ${time}` } }));
+        const what = story && media.length > 1 ? `${media.length} historias programadas` : 'Programado';
+        setResults((x) => ({ ...x, [t.id]: { ok: true, msg: draft ? 'Borrador en Metricool (sin copy)' : manual.length ? `${what} con aviso al móvil · ${fmtShort(date)} ${time}` : `${what} · ${fmtShort(date)} ${time}` } }));
         ok++;
       } catch (e) {
         setResults((x) => ({ ...x, [t.id]: { ok: false, msg: (e as Error).message } }));
@@ -723,13 +758,26 @@ function Uploader({ onClose }: { onClose: () => void }) {
         key={t.id}
         className={`up-piece${drag?.over === t.id ? ' over' : ''}${sel ? ' pick' : ''}${scheduled ? ' done' : ''}${res && !res.ok ? ' fail' : ''}`}
         data-drop={t.id}
+        data-full={ids.length ? '1' : undefined}
         onClick={() => (sel ? tapTarget(t.id) : setPiece(t.id))}
       >
         <div className={`up-cover${t.story ? ' story' : ''}`}>
-          {first?.thumb ? <img src={first.thumb} alt="" draggable={false} /> : <span className="up-dropz">{t.story ? 'Suelta la historia' : 'Suelta aquí'}</span>}
-          <span className={`up-type t-${ig.toLowerCase()}`}>{typeLabel(ig, ids.length)}</span>
+          {first?.thumb ? <img src={first.thumb} alt="" draggable={false} /> : <span className="up-dropz">{t.story ? 'Suelta aquí las historias' : 'Suelta aquí'}</span>}
+          <span className={`up-type t-${ig.toLowerCase()}`}>{t.story && ids.length > 1 ? `Pack de ${ids.length}` : typeLabel(ig, ids.length)}</span>
           {ids.length > 1 && <span className="up-cnt">{ids.length}</span>}
           {first?.video && <span className="up-vid"><Play />{fmtSecs(first.secs)}</span>}
+          {ids.length > 1 && (
+            <span className="up-strip">
+              {ids.slice(1, 5).map((x) => (byId[x]?.thumb ? <img key={x} src={byId[x].thumb} alt="" draggable={false} /> : <i key={x} />))}
+              {ids.length > 5 && <b>+{ids.length - 5}</b>}
+            </span>
+          )}
+          {drag && drag.over === t.id && ids.length > 0 && (
+            <span className="up-modes">
+              <span className={drag.mode === 'replace' ? 'on' : ''}>Suelta aquí para reemplazar</span>
+              <span className={drag.mode === 'add' ? 'on' : ''}>Suelta aquí para añadir{t.story ? ' otra historia' : ''}</span>
+            </span>
+          )}
         </div>
         <div className="up-pinfo">
           <div className="up-d">{fmtShort(t.date)}{t.next && <span className="up-star"> ★ siguiente</span>}</div>
@@ -964,7 +1012,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
 
 /* ---------- Ficha de una publicación (todo lo de Metricool) ---------- */
 function PieceSheet({ t, files, siblings, w, ig, check, live, onReorder, onUnplace, onView, onClose, onSchedule, busy, result }: {
-  t: Target; files: Item[]; siblings: Target[]; w: { date: string; time: string; star: boolean };
+  t: Target; files: Item[]; siblings: Target[]; w: { date: string; time: string; star: boolean; defDate: string; defTime: string };
   ig: IgType; check: { block: string[]; manual: string[]; info: string[] }; live: boolean;
   onReorder: (id: string, dir: -1 | 1) => void; onUnplace: (id: string) => void; onView: (i: Item) => void;
   onClose: () => void; onSchedule: () => void; busy: boolean; result?: Result;
@@ -1033,8 +1081,9 @@ function PieceSheet({ t, files, siblings, w, ig, check, live, onReorder, onUnpla
     }
   };
   const dates = [...new Set([...siblings.filter((s) => s.date >= today && s.task.prep !== 'programada').map((s) => s.date), t.date])].sort().slice(0, 5);
-  const curDate = d.scheduledAt?.slice(0, 10) ?? w.date;
-  const curTime = d.scheduledAt?.slice(11, 16) ?? w.time;
+  const curDate = d.scheduledAt?.slice(0, 10) ?? w.defDate;
+  const curTime = d.scheduledAt?.slice(11, 16) ?? w.defTime;
+  const customTime = !!d.scheduledAt && d.scheduledAt.slice(11, 16) !== w.defTime;
   const setWhen = (date: string, time: string) => set({ scheduledAt: `${date}T${time}` });
   const copyLen = (d.copy ?? '').length + (d.hashtagsText ? d.hashtagsText.length + 2 : 0);
   const tags = ((d.copy ?? '') + ' ' + (d.hashtagsText ?? '')).match(/#[\p{L}\d_]+/gu)?.length ?? 0;
@@ -1139,10 +1188,13 @@ function PieceSheet({ t, files, siblings, w, ig, check, live, onReorder, onUnpla
                 {dates.map((x) => <button key={x} className={`chip-btn${curDate === x ? ' on' : ''}`} onClick={() => setWhen(x, curTime)}>{fmtShort(x)}{x === t.date ? ' ★' : ''}</button>)}
                 <input className="input ps2-date" type="date" min={today} value={curDate} onChange={(e) => e.target.value && setWhen(e.target.value, curTime)} />
               </div>
-              <span className="ps2-lab">Hora{story ? ' · la de siempre de las historias' : w.star ? ' · ★ = la mejor según Metricool' : ''}</span>
+              <span className="ps2-lab">Hora{customTime ? ` · se publicará a las ${curTime} (personalizada)` : ` · se publicará a las ${curTime}`}{story && files.length > 1 ? ` · las ${files.length} historias, un minuto entre cada una` : ''}</span>
               <div className="up-chips">
-                <button className={`chip-btn${!d.scheduledAt ? ' on' : ''}`} onClick={() => set({ scheduledAt: undefined })}>{w.time}{w.star || story ? ' ★' : ''}</button>
-                <input className="input ps2-date" type="time" value={curTime} onChange={(e) => e.target.value && setWhen(curDate, e.target.value)} />
+                <button className={`chip-btn${!customTime ? ' on' : ''}`} onClick={() => set({ scheduledAt: d.scheduledAt && d.scheduledAt.slice(0, 10) !== w.defDate ? `${d.scheduledAt.slice(0, 10)}T${w.defTime}` : undefined })}>{w.defTime} ★ {story ? 'la de siempre' : w.star ? 'la mejor' : 'la de siempre'}</button>
+                <label className={`ps2-custom${customTime ? ' on' : ''}`}>
+                  <span>{customTime ? 'Tu hora' : 'Otra hora'}</span>
+                  <input className="input ps2-date" type="time" value={curTime} onChange={(e) => e.target.value && setWhen(curDate, e.target.value)} />
+                </label>
               </div>
             </div>
             <div className="ps2-card">

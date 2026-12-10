@@ -5,7 +5,7 @@ import { celebrate } from '../lib/celebrate';
 import { pieceTitle } from '../domain/plans';
 import type { Task } from '../domain/types';
 import { useStore } from '../store/store';
-import { batchProgress, isBatch, isDone, isPiece, itemsOf, kindLabel, pieceState } from '../domain/selectors';
+import { batchProgress, customTitle, isBatch, isDone, isPiece, itemsOf, kindLabel, pieceState, pieceType } from '../domain/selectors';
 import { fmtRelative, fmtShort, type ISODate } from '../domain/dates';
 import { Avatar, ClientChip, toast } from './ui';
 import { NoteBadges } from './Notes';
@@ -169,17 +169,21 @@ function usePieceSwipe(t: Task) {
   };
 }
 
+const ACTION: Record<string, string> = { crear: 'Crear', subir: 'Subir', revisar: 'Revisar' };
+
 function Meta({ t, today, showClient = true, showDate, hideKind }: { t: Task; today: ISODate; showClient?: boolean; showDate?: boolean; hideKind?: boolean }) {
   const { state } = useStore();
   const client = state.clients.find((c) => c.id === t.clientId);
   const project = state.projects.find((p) => p.id === t.projectId);
   const tl = timeLabel(t);
   const late = t.date < today && !isDone(state, t);
+  const ptype = pieceType(state, t);
   return (
     <div className="meta">
       {showClient && client && <ClientChip client={client} />}
+      {ptype && <span className={`ktype k-${ptype.toLowerCase()}`}>{ptype}</span>}
       {project && <span className={`chip sw-${project.swatch}`}>{project.name}</span>}
-      {!hideKind && <span className="tag">{kindLabel(t)}</span>}
+      {!hideKind && <span className="tag">{ptype ? ACTION[t.action ?? ''] ?? kindLabel(t) : kindLabel(t)}</span>}
       {tl && <span className="tag"><Clock />{tl}</span>}
       {t.priority && <span className="pill prio"><Star />Prioridad</span>}
       {late && !isPiece(t) && <span className="pill bad">Atrasada · {fmtShort(t.date)}</span>}
@@ -204,6 +208,7 @@ export function PieceRow({ t, showClient = true, showDate }: { t: Task; showClie
         </div>
         <div className="meta">
           {showClient && <Meta t={t} today={today} />}
+          {!showClient && pieceType(state, t) && <span className={`ktype k-${pieceType(state, t)!.toLowerCase()}`}>{pieceType(state, t)}</span>}
           {!showClient && timeLabel(t) && <span className="tag"><Clock />{timeLabel(t)}</span>}
           {!showClient && t.priority && <span className="pill prio"><Star />Prioridad</span>}
           <PiecePill t={t} today={today} />
@@ -286,7 +291,7 @@ function SingleCreate({ it, t, done, showClient }: { it: Task; t: Task; done: bo
     <Swipe {...sw}>
       <div className={`trow${done ? ' is-done' : ''}${tint}`}>
         <div className="body" onClick={() => openTask(t.id)}>
-          <div className="title">{t.kind === 'story' ? (state.posts[it.id]?.title ? `Crear historia «${state.posts[it.id].title}»` : `Crear ${it.title !== 'Story' ? it.title.toLowerCase() : 'story'}`) : state.posts[it.id]?.title ? `Crear ${(state.posts[it.id].format || 'post').toLowerCase()} «${state.posts[it.id].title}»` : 'Crear post'} · se sube {fmtRelative(it.date, today)}</div>
+          <div className="title">{customTitle(t) ?? (customTitle(it) ? `Crear «${customTitle(it)}»` : null) ?? (t.kind === 'story' ? (state.posts[it.id]?.title ? `Crear historia «${state.posts[it.id].title}»` : `Crear ${it.title !== 'Story' ? it.title.toLowerCase() : 'story'}`) : state.posts[it.id]?.title ? `Crear ${(state.posts[it.id].format || 'post').toLowerCase()} «${state.posts[it.id].title}»` : 'Crear post')} · se sube {fmtRelative(it.date, today)}</div>
           <Meta t={t} today={today} showClient={showClient} hideKind />
         </div>
         <RowActions t={it} />

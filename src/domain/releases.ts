@@ -5,6 +5,21 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.5',
+    date: '2026-12-10',
+    title: 'Packs de historias, copys y planes a medida',
+    items: [
+      { e: '📚', t: 'Packs de historias y carruseles de 10', d: 'En Subir publicaciones, una historia puede llevar varios archivos (se suben seguidas, un minuto entre cada una). Al soltar encima: mitad de arriba reemplaza, mitad de abajo añade.' },
+      { e: '🕒', t: 'Hora clara', d: 'Se ve si va a «la de siempre / la mejor ★» o a una hora vuestra, y se marca al momento.' },
+      { e: '✍️', t: 'Botón «Copys»', d: 'En Crear post y Subir post (la misma ficha) y en el chat de Banano: elegís marca y cuántas publicaciones, y os da propuestas para guardar en la ficha.' },
+      { e: '🏷️', t: 'Nombres y etiquetas en las tareas', d: 'El título que pongáis en Detalles (p. ej. «Subir cartel de horario») es el que sale en Inicio y Tareas, con una etiqueta Story, Post, Reel o Carrusel junto a la marca.' },
+      { e: '🎂', t: 'Día especial', d: 'En el plan, una publicación se puede mover a un día concreto sin tocar las demás ni los días de siempre de la marca, y volver a su día cuando queráis.' },
+      { e: '🗓️', t: 'Planes a medida', d: 'Rodaje mensual, Campaña o Rodaje exprés; solo posts, posts + historias o solo Meta Ads; cualquier número de publicaciones, packs de historias por semana y campaña de Meta Ads con su página en el PDF.' },
+      { e: '🎓', t: 'Profesional', d: 'Para marcas como Equilibri: pestaña con el texto técnico de cada foto para Canva (copiar y pedir cambio) y, en Ajustes, sus documentos técnicos. Banano los leerá más adelante.' },
+      { e: '🛠️', t: 'Arreglos', d: 'La app ya no se queda sin poder bajar tras arrastrar fotos; Metricool encuentra sus herramientas aunque cambien de nombre; el chat de Banano no se corta con los emojis; Crear post marca los pasos en su publicación.' },
+    ],
+  },
+  {
     v: '1.4',
     date: '2026-12-10',
     title: 'Subir publicaciones, nueva versión',

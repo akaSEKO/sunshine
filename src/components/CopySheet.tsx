@@ -1,0 +1,157 @@
+// «Copys» de una publicación: se abre desde «Crear post» y desde «Subir post» (es la misma ficha),
+// así el copy que se deja hecho al crearla está listo el día de subirla.
+import { useEffect, useState } from 'react';
+import { Check, Copy, Loader2, Sparkles } from 'lucide-react';
+import { useStore } from '../store/store';
+import { Modal, toast } from './ui';
+import { DictTextarea } from './Mic';
+import { writeCopies, type CopyPost } from '../lib/assistant';
+import type { AppState } from '../domain/types';
+import { cloudEnabled } from '../lib/supabase';
+import { fmtShort } from '../domain/dates';
+import { useMedia } from '../lib/media';
+
+/** Lo que Banano necesita saber de una publicación para escribir su copy (sacado del plan si lo hay). */
+export function copyPostFor(state: AppState, id: string): CopyPost | null {
+  const task = state.tasks[id];
+  if (!task) return null;
+  const card = state.posts[id];
+  const plan = card?.fromPlan ? state.plans.find((p) => p.id === card.fromPlan!.planId) : undefined;
+  const item = plan && card?.fromPlan && !card.fromPlan.story ? plan.items[card.fromPlan.idx] : undefined;
+  const idea = [
+    item?.description || card?.idea,
+    item?.how ? `Cómo se hizo (contexto, no lo describas plano a plano): ${item.how.replace(/\n+/g, ' / ')}` : '',
+    item?.pillar ? `Pilar: ${item.pillar}` : '',
+  ].filter(Boolean).join(' · ');
+  return { id, kind: item?.format ?? card?.format ?? 'Post', date: fmtShort(task.date), title: item?.concept || card?.title || task.title, idea, thumbs: [] };
+}
+export const TOPIC_HINT = 'habla del tema de la publicación en general (por ejemplo el plato o el ingrediente), no de cada foto o plano';
+
+let opener: ((id: string) => void) | null = null;
+export const openCopys = (pieceId: string) => opener?.(pieceId);
+
+export function CopysHost() {
+  const [id, setId] = useState<string | null>(null);
+  useEffect(() => {
+    opener = setId;
+    return () => {
+      opener = null;
+    };
+  }, []);
+  return id ? <CopySheet pieceId={id} onClose={() => setId(null)} /> : null;
+}
+
+const STYLES = ['Más cercano', 'Más corto', 'Con pregunta al final', 'Más SEO local', 'Más divertido'];
+
+/** Miniatura de las fotos que ya tenga la ficha, para que Banano las vea (si no hay, escribe por el plan). */
+function useThumbs(refs: string[]) {
+  const a = useMedia(refs[0]);
+  const b = useMedia(refs[1]);
+  const c = useMedia(refs[2]);
+  return [a, b, c].filter(Boolean) as string[];
+}
+async function toB64(url: string): Promise<string | null> {
+  try {
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.src = url;
+    await im.decode();
+    const k = Math.min(1, 360 / Math.max(im.naturalWidth, im.naturalHeight));
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(im.naturalWidth * k);
+    cv.height = Math.round(im.naturalHeight * k);
+    cv.getContext('2d')!.drawImage(im, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/jpeg', 0.7).split(',')[1];
+  } catch {
+    return null;
+  }
+}
+
+function CopySheet({ pieceId, onClose }: { pieceId: string; onClose: () => void }) {
+  const { state, api, today } = useStore();
+  const task = state.tasks[pieceId];
+  const card = state.posts[pieceId];
+  const client = state.clients.find((c) => c.id === task?.clientId);
+  const plan = card?.fromPlan ? state.plans.find((p) => p.id === card.fromPlan!.planId) : undefined;
+  const item = plan && card?.fromPlan && !card.fromPlan.story ? plan.items[card.fromPlan.idx] : undefined;
+  const [copy, setCopy] = useState(card?.copy ?? '');
+  const [tags, setTags] = useState(card?.hashtagsText ?? '');
+  const [opts, setOpts] = useState<string[]>([]);
+  const [style, setStyle] = useState<string | null>(null);
+  const [hint, setHint] = useState('');
+  const [busy, setBusy] = useState(false);
+  const imgs = useThumbs((card?.media ?? (card?.image ? [card.image] : [])).filter((m) => !/\.(mp4|mov|m4v|webm)(\?|$)/i.test(m)));
+  if (!task || !client) return null;
+  const title = item?.concept || card?.title || task.title;
+  const kind = item?.format ?? card?.format ?? 'Post';
+
+  const propose = async () => {
+    if (!cloudEnabled) return toast('En la vista previa Banano no puede escribir.');
+    setBusy(true);
+    try {
+      const thumbs = (await Promise.all(imgs.map(toB64))).filter(Boolean) as string[];
+      const idea = [
+        item?.description || card?.idea,
+        item?.how ? `Cómo se hizo (contexto, no lo describas plano a plano): ${item.how.replace(/\n+/g, ' / ')}` : '',
+        item?.pillar ? `Pilar: ${item.pillar}` : '',
+      ].filter(Boolean).join(' · ');
+      const want = [
+        'habla del tema de la publicación en general (por ejemplo el plato o el ingrediente), no de cada foto o plano',
+        style ? style.toLowerCase() : '',
+        hint.trim(),
+      ].filter(Boolean).join('; ');
+      const r = await writeCopies(state, today, client.id, [{ id: pieceId, kind, date: fmtShort(task.date), title, idea, thumbs }], 3, want);
+      if (!r[0]?.options?.length) throw new Error('Banano no ha podido escribir ahora. Prueba otra vez.');
+      setOpts(r[0].options);
+      if (r[0].hashtags?.length && !tags.trim()) setTags(r[0].hashtags.join(' '));
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = () => {
+    api.patchPost(pieceId, { copy: copy.trim(), hashtagsText: tags.trim(), copyBy: card?.copy === copy && card?.copyBy === 'banano' ? 'banano' : undefined });
+    toast('Copy guardado: estará también el día de subirla.');
+    onClose();
+  };
+
+  return (
+    <Modal
+      title="Copys"
+      sub={`${client.name} · ${kind} · ${title} · ${fmtShort(task.date)}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn ghost" onClick={async () => { await navigator.clipboard?.writeText([copy.trim(), tags.trim()].filter(Boolean).join('\n\n')).catch(() => undefined); toast('Copy y hashtags copiados'); }} disabled={!copy.trim()}><Copy />Copiar</button>
+          <button className="btn primary" onClick={save}><Check />Hecho</button>
+        </>
+      }
+    >
+      <div className="cs">
+        <div className="cs-ask">
+          <div className="up-chips">
+            {STYLES.map((x) => <button key={x} className={`chip-btn${style === x ? ' on' : ''}`} onClick={() => setStyle((s) => (s === x ? null : x))}>{x}</button>)}
+          </div>
+          <input className="input" value={hint} onChange={(e) => setHint(e.target.value)} placeholder="Algo más que quieras (opcional): menciona el horario, habla de la abuela…" />
+          <button className="btn" onClick={propose} disabled={busy}>{busy ? <Loader2 className="spin" /> : <Sparkles />}{opts.length ? 'Otras 3 propuestas' : 'Banano: 3 propuestas'}</button>
+          <p className="muted" style={{ margin: 0, fontSize: 12 }}>Banano usa lo que pone el plan ({item ? 'título, idea y cómo se hizo' : 'título e idea'}){imgs.length ? ', las fotos de la ficha' : ''} y vuestra forma de escribir de {client.name}.</p>
+        </div>
+        {opts.length > 0 && (
+          <div className="ps2-opts">
+            {opts.map((o, i) => (
+              <button key={i} className={`ps2-opt${copy === o ? ' on' : ''}`} onClick={() => setCopy(o)}>{o}</button>
+            ))}
+          </div>
+        )}
+        <label className="ps2-lab">El copy (elige una propuesta y retócala, o escríbelo tú)</label>
+        <DictTextarea value={copy} onChange={setCopy} minHeight={150} placeholder="El copy de la publicación…" />
+        <label className="ps2-lab">Hashtags</label>
+        <input className="input" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="#onda #castellon…" />
+        {(client.analysis?.hashtags?.length ?? 0) > 0 && (
+          <button className="chip-btn" style={{ justifySelf: 'start' }} onClick={() => setTags([...new Set([...tags.split(/\s+/).filter(Boolean), ...client.analysis!.hashtags.slice(0, 12)])].join(' '))}># SEO local de {client.name}</button>
+        )}
+      </div>
+    </Modal>
+  );
+}

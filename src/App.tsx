@@ -23,6 +23,7 @@ import Login from './pages/Login';
 import { Assistant } from './components/Assistant';
 import { PublisherHost } from './components/Publisher';
 import { UploaderHost } from './components/Uploader';
+import { CopysHost } from './components/CopySheet';
 import { RowMenuHost } from './components/RowMenu';
 import { AppMenu, GlassNav, Hub, Splash, tabIndex, Wordmark } from './components/Shell';
 import { forUser, isDone, isPiece, pieceState } from './domain/selectors';
@@ -216,6 +217,7 @@ export default function App() {
       <TaskSheetHost />
       <PublisherHost />
       <UploaderHost />
+      <CopysHost />
       <ShootDayHost />
       <ShootListHost />
       <BirthdaySurprise ready={boot === 'app' && !splashOn} />

@@ -1,10 +1,10 @@
 // Comunicación con el ayudante (Claude) a través del servidor de Sunshine.
-import type { AppState, Client, ContentPlan, ShootScript, StoryBlock, StoryDesign, Task } from '../domain/types';
+import type { AppState, Client, ContentPlan, MetaAdsPlan, PlanKind, PlanLabel, ShootScript, StoryBlock, StoryDesign, Task } from '../domain/types';
 import type { AssistantContext } from '../domain/assistant';
 import { capitalize, weekdayName, weekday, type ISODate } from '../domain/dates';
 import { forUser, isPiece, kindLabel, pieceState } from '../domain/selectors';
 import { apiFetch } from './notify';
-import { pieceTitle } from '../domain/plans';
+import { adsBrief, pieceTitle } from '../domain/plans';
 import { PLAN_EXAMPLE } from '../domain/planExamples';
 import { ideasForPlan } from '../domain/ideas';
 import { completeScript } from '../domain/script';
@@ -59,16 +59,27 @@ export interface PlanProposal {
 }
 
 /** Propone (o revisa) el plan de contenido de una marca para un mes. */
-export async function quickPlan(state: AppState, today: ISODate, opts: { clientId: string; month: string; count: number; stories?: number; hints?: string; current?: PlanProposal; change?: string }) {
+export async function quickPlan(state: AppState, today: ISODate, opts: { clientId: string; month: string; count: number; stories?: number; perWeek?: number; hints?: string; current?: PlanProposal; change?: string; label?: PlanLabel; kind?: PlanKind; ads?: MetaAdsPlan }) {
   const c = state.clients.find((x) => x.id === opts.clientId);
   const mesNum = Number(opts.month.slice(5, 7)) - 1;
   const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const prev = state.plans
     .filter((p) => p.clientId === opts.clientId && p.month < opts.month)
     .sort((a, b) => b.month.localeCompare(a.month))[0];
-  let ask = `Plan de contenido de ${meses[mesNum]} ${opts.month.slice(0, 4)} para ${c?.name} (id ${opts.clientId}, mes ${opts.month}). ${opts.count} piezas para el feed, cada una con «cómo lo haremos» en pasos.`;
-  if (opts.stories) ask += `\nAdemás, feed de historias: ${opts.stories} packs de historias elaboradas (unos 3 por semana, en orden de publicación). Cada pack son 1-4 historias (vídeos, fotos, textos o encuestas) que se suben el mismo día y cuentan algo juntas; que no repitan las ideas del feed.`;
+  const onlyAds = opts.kind === 'ads';
+  let ask = onlyAds
+    ? `Plan de Meta Ads de ${meses[mesNum]} ${opts.month.slice(0, 4)} para ${c?.name} (id ${opts.clientId}, mes ${opts.month}). Es SOLO una campaña de anuncios, no feed orgánico: ${opts.count} piezas, una por anuncio (reels o carruseles pensados para anuncio: gancho en los 3 primeros segundos, oferta o motivo claro, llamada a la acción concreta), cada una con «cómo lo haremos» en pasos. En «pillar» pon el objetivo del anuncio.`
+    : `Plan de contenido de ${meses[mesNum]} ${opts.month.slice(0, 4)} para ${c?.name} (id ${opts.clientId}, mes ${opts.month}). ${opts.count} piezas para el feed, cada una con «cómo lo haremos» en pasos.`;
+  if (opts.label === 'Rodaje exprés') ask += '\nTipo: rodaje exprés. Se graba todo en una sesión corta (una mañana, un solo sitio): piezas sencillas de grabar, pocas localizaciones y pocos cambios de vestuario o montaje.';
+  else if (opts.label === 'Campaña') ask += '\nTipo: campaña. Todo el plan gira alrededor de una campaña o fecha concreta (mira las pistas): las piezas cuentan la campaña desde varios ángulos y van creciendo hasta el día clave.';
+  if (!onlyAds && opts.stories) ask += `\nAdemás, feed de historias: ${opts.stories} packs de historias elaboradas (unos ${opts.perWeek || 3} por semana, en orden de publicación). Cada pack son 1-4 historias (vídeos, fotos, textos o encuestas) que se suben el mismo día y cuentan algo juntas; que no repitan las ideas del feed.`;
   else ask += '\nSin feed de historias.';
+  if (opts.ads) {
+    const b = adsBrief(opts.ads);
+    ask += onlyAds
+      ? `\nDatos de la campaña: ${b || 'sin concretar todavía'}.`
+      : `\nAdemás hay campaña de Meta Ads (${b || 'sin concretar'}). ${opts.ads.promote ? 'Ten en cuenta la pieza que se promociona' : 'Elige la pieza del feed que mejor funcione como anuncio y añade al final de su descripción «(Para anuncio)»'}; y en las necesidades de rodaje incluye lo que haga falta grabar para los anuncios.`;
+  }
   if (opts.hints) ask += `\nPistas del cliente y nuestras: ${opts.hints}`;
   ask += `\nEjemplo real de cómo escribimos los planes (imita el estilo, el tono hacia el cliente y el nivel de detalle; NO copies las ideas${opts.clientId === PLAN_EXAMPLE.clientId ? ', que además ya se usaron en diciembre' : ''}):\n${PLAN_EXAMPLE.items.map((i, k) => `${k + 1}. ${i.format} · ${i.concept} · ${i.pillar} · ${i.description}`).join('\n')}\nNecesidades: ${PLAN_EXAMPLE.shootingIntro}\nLista: ${PLAN_EXAMPLE.shootingList.join(', ')}`;
   const ideas = ideasForPlan(state, opts.clientId, opts.month);
@@ -236,6 +247,7 @@ const brandDossier = (c: Client) =>
     (c.lastCopies ?? []).length ? `Copys reales de ${c.name} (imita su tono, longitud y emojis; no los repitas):\n${(c.lastCopies ?? []).slice(0, 15).map((x) => `«${x.text.slice(0, 600)}»`).join('\n')}` : '',
     c.hashtags?.length ? `Hashtags guardados: ${c.hashtags.join(' ')}` : '',
     c.ctas?.length ? `CTAs: ${c.ctas.join(' · ')}` : '',
+    c.pro?.on && c.pro.notes ? `Datos técnicos de ${c.name} (solo para no equivocarte en lo que dices; en el copy NO uses lenguaje técnico: sigue cercano y con SEO local):\n${c.pro.notes.slice(0, 4000)}` : '',
   ].filter(Boolean).join('\n\n');
 
 /** Banano escribe el copy de cada publicación mirando sus fotos. n = copys por publicación. */
@@ -244,7 +256,7 @@ export async function writeCopies(state: AppState, today: ISODate, clientId: str
   if (!c) return [];
   const content: Block[] = [{ type: 'text', text: `Marca: ${c.name} (id ${c.id}). Hoy es ${today}.\n\n${brandDossier(c)}` }];
   for (const p of posts) {
-    content.push({ type: 'text', text: `Publicación ${p.id} · ${p.kind} del ${p.date} · «${p.title}»${p.idea ? ` · idea: ${p.idea.slice(0, 300)}` : ''} · ${p.thumbs.length} foto(s)/vídeo(s):` });
+    content.push({ type: 'text', text: `Publicación ${p.id} · ${p.kind} del ${p.date} · «${p.title}»${p.idea ? ` · idea: ${p.idea.slice(0, 900)}` : ''} · ${p.thumbs.length} foto(s)/vídeo(s):` });
     for (const t of p.thumbs.slice(0, 4)) content.push(img(t));
   }
   content.push({ type: 'text', text: `Escribe ${n === 1 ? 'el copy' : `${n} copys distintos`} de cada publicación, como lo escribiríamos nosotros para esta marca, hablando de lo que se ve.${hint ? ` Nos gustaría: ${hint}.` : ''}` });

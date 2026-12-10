@@ -115,6 +115,26 @@ export function kindLabel(t: Pick<Task, 'kind' | 'action'>): string {
   return base[t.kind];
 }
 
+/** Título puesto a mano en Detalles (p. ej. «Subir cartel de horario»); undefined si es el genérico. */
+const GENERIC_TITLE = /^(crear|subir|revisar)?\s*(story|stories|post|historia|historias|reel|carrusel)$/i;
+export function customTitle(t: Pick<Task, 'title' | 'kind' | 'action'>): string | undefined {
+  const s = t.title?.trim();
+  if (!s || GENERIC_TITLE.test(s) || s === kindLabel(t)) return undefined;
+  return s;
+}
+
+/** Tipo de pieza para la etiqueta de la lista: Story / Post / Reel / Carrusel. */
+export function pieceType(state: AppState, t: Task): 'Story' | 'Post' | 'Reel' | 'Carrusel' | undefined {
+  if (t.kind !== 'story' && t.kind !== 'post') return undefined;
+  if (t.kind === 'story') return 'Story';
+  const pid = isPiece(t) ? t.id : t.items?.length === 1 ? t.items[0] : undefined;
+  const card = pid ? state.posts[pid] : undefined;
+  if (card?.pubType === 'STORY') return 'Story';
+  if (card?.format === 'Reel' || card?.pubType === 'REEL' || card?.igType === 'REEL') return 'Reel';
+  if (card?.format === 'Carrusel') return 'Carrusel';
+  return 'Post';
+}
+
 // ---------- Notas ----------
 
 /** Tarea de referencia para las notas: el "crear post/story" usa las notas de su pieza. */

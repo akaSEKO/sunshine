@@ -1,6 +1,7 @@
 // Planes de contenido: fechas, colores por marca y paso al feed.
-import type { AppState, Client, ContentPlan, PlanFields, PlanItem, PostCard, StoryPack, Task } from './types';
+import type { AppState, Client, ContentPlan, MetaAdsPlan, PlanFields, PlanItem, PostCard, StoryPack, Task } from './types';
 import { monthName } from './dates';
+import { customTitle } from './selectors';
 
 /** Fecha desde la que empieza el plan: la elegida o, si no, el día 1 del mes del plan. */
 export const planStart = (plan: Pick<ContentPlan, 'month' | 'startFrom'>) => plan.startFrom ?? `${plan.month}-01`;
@@ -223,6 +224,8 @@ export function unsyncPlan(state: AppState, planId: string): Record<string, Post
 
 /** Nombre que se ve en la tarea: «Reel · Soplamos las velas» si la ficha tiene título. */
 export function pieceTitle(state: AppState, t: Task): string {
+  const custom = customTitle(t);
+  if (custom) return custom;
   const card = t.kind === 'post' || t.kind === 'story' ? state.posts[t.id] : undefined;
   if (card?.title) return t.kind === 'story' ? `Historia · ${card.title}` : `${card.format || 'Post'} · ${card.title}`;
   return t.title;
@@ -283,4 +286,17 @@ export function transferDraft(plan: ContentPlan, at = new Date().toISOString()):
     shootingList: [...d.shootingList],
     draft: { ...d, transferredAt: at },
   };
+}
+
+/** Texto para Banano con todo lo elegido. */
+export function adsBrief(ads: MetaAdsPlan): string {
+  return [
+    ads.count ? `${ads.count} anuncio${ads.count > 1 ? 's' : ''}` : '',
+    ads.objective ? `objetivo: ${ads.objective}` : '',
+    ads.budget ? `presupuesto: ${ads.budget}` : '',
+    ads.from || ads.to ? `fechas: ${ads.from ?? '?'} → ${ads.to ?? '?'}` : '',
+    ads.audience ? `público: ${ads.audience}` : '',
+    ads.promote ? `se promociona: ${ads.promote}` : '',
+    ads.notes ? `notas del cliente: ${ads.notes}` : '',
+  ].filter(Boolean).join(' · ');
 }

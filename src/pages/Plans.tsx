@@ -2,10 +2,10 @@ import { RealFeed } from '../components/RealFeed';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { IdeaEditor } from './IdeaBox';
 import {
-  ArrowDown, ArrowUp, Check, GalleryHorizontal, History, Image as ImageIcon, ImagePlus, Maximize2, Play, CalendarCheck, CalendarDays, ChevronDown, ChevronRight, Clapperboard, Download, ExternalLink, FileText, Film, Instagram, Library, Lightbulb, Link2, Loader2, PenLine, Plus, RefreshCw, Replace, Sparkles, Trash2, Type, Undo2, X,
+  ArrowDown, ArrowUp, Check, GalleryHorizontal, History, Image as ImageIcon, ImagePlus, Maximize2, Play, CalendarCheck, CalendarDays, ChevronDown, ChevronRight, Clapperboard, Download, ExternalLink, FileText, Film, Instagram, Library, Lightbulb, Link2, Loader2, Megaphone, PenLine, Plus, RefreshCw, Replace, Sparkles, Trash2, Type, Undo2, X,
 } from 'lucide-react';
 import { uid, useStore } from '../store/store';
-import type { Client, ContentIdea, ContentPlan, PieceRef, PlanItem, ShootShot, StoryPack, StoryPiece } from '../domain/types';
+import type { Client, ContentIdea, ContentPlan, PieceRef, PlanItem, ShootShot, StoryPack, StoryPiece, Task } from '../domain/types';
 import { howLines } from '../domain/scriptSync';
 import { shotOf } from '../domain/script';
 import { ideasForPlan } from '../domain/ideas';
@@ -17,6 +17,7 @@ import type { ShootScript } from '../domain/types';
 import { cloudEnabled } from '../lib/supabase';
 import { missingTables } from '../store/cloud';
 import { PlanCopies, PlanMedia } from '../components/PlanTools';
+import { AdsFields, PlanSetup, planWeeks, setupOf, setupPatch, setupSummary, type SetupVal } from '../components/PlanSetup';
 import { exportPlanPdf, PlanDocEditor, PlanPreview, type DocEdit } from '../components/PlanDoc';
 import { ClientChip, Field, Modal, Seg, toast, BackLink, TileRow } from '../components/ui';
 import { go, href, replaceRoute } from '../router';
@@ -28,7 +29,6 @@ import { ideaTitle } from '../domain/ideas';
 
 const FORMATS: PlanItem['format'][] = ['Reel', 'Carrusel', 'Carrusel mixto', 'Estático'];
 const KINDS: StoryPiece['kind'][] = ['Vídeo', 'Foto', 'Texto', 'Encuesta'];
-const STORY_OPTS = [{ v: '0', l: 'Sin historias' }, { v: '8', l: '8' }, { v: '12', l: '12' }, { v: '16', l: '16' }];
 const blankPack = (): StoryPack => ({ concept: '', pillar: '', description: '', pieces: [{ kind: 'Vídeo', desc: '' }, { kind: 'Foto', desc: '' }], how: '' });
 const AUTO_KEY = 'sunshine.plan.auto';
 type PlanTab = 'plan' | 'refs' | 'guion' | 'copys' | 'montajes' | 'calendario';
@@ -98,7 +98,7 @@ export default function Plans() {
               <small>{c.name.toUpperCase()}</small>
               <b>PLAN {monthUpper(p.month)}</b>
               <span className="plan-dots">{items.map((it, i) => <i key={i} style={{ background: itemColor(c, it, i + 1, items.length) }} />)}</span>
-              <em>{stage(p).label}{items.length ? ` · ${items.length} posts` : ''}</em>
+              <em>{p.label ? `${p.label} · ` : ''}{stage(p).label}{items.length ? ` · ${items.length} ${p.kind === 'ads' ? 'anuncios' : 'posts'}` : ''}</em>
             </a>
           );
         })}
@@ -113,9 +113,11 @@ function NewPlan({ onClose, clientId }: { onClose: () => void; clientId?: string
   const clients = state.clients.filter((c) => !c.archived);
   const [cid, setCid] = useState(clientId ?? clients[0]?.id ?? '');
   const [month, setMonth] = useState(addMonths(`${today.slice(0, 7)}-01`, 1).slice(0, 7));
-  const [count, setCount] = useState('9');
-  const lastStories = (id: string) => [...state.plans].filter((p) => p.clientId === id).sort((a, b) => b.month.localeCompare(a.month))[0]?.storyCount ?? 0;
-  const [sCount, setSCount] = useState(String(lastStories(clientId ?? clients[0]?.id ?? '') || '0'));
+  const lastSetup = (id: string): SetupVal => {
+    const last = [...state.plans].filter((p) => p.clientId === id).sort((a, b) => b.month.localeCompare(a.month))[0];
+    return last ? { ...setupOf(last), ads: undefined, ...(last.kind === 'ads' ? { kind: 'posts' as const, count: 9 } : {}) } : setupOf({});
+  };
+  const [setup, setSetup] = useState<SetupVal>(() => lastSetup(clientId ?? clients[0]?.id ?? ''));
   const [hints, setHints] = useState('');
   const [start, setStart] = useState('');
   const startDefault = month === today.slice(0, 7) ? today : `${month}-01`;
@@ -123,7 +125,7 @@ function NewPlan({ onClose, clientId }: { onClose: () => void; clientId?: string
   const create = (auto: boolean) => {
     if (exists) return go({ name: 'plan', id: exists.id });
     const plan: ContentPlan = {
-      id: `${cid}:${month}:${uid().slice(0, 4)}`, clientId: cid, month, status: 'borrador', items: [], count: Number(count), storyCount: Number(sCount) || undefined, hints: hints.trim() || undefined,
+      id: `${cid}:${month}:${uid().slice(0, 4)}`, clientId: cid, month, status: 'borrador', items: [], ...setupPatch(setup, planWeeks(month, start || startDefault)), hints: hints.trim() || undefined,
       shootingIntro: '', shootingList: [], createdAt: new Date().toISOString(), createdBy: state.currentUser,
       startFrom: start || startDefault,
     };
@@ -150,17 +152,13 @@ function NewPlan({ onClose, clientId }: { onClose: () => void; clientId?: string
       <div className="form">
         <div className="row2">
           <Field label="Marca">
-            <select className="select" value={cid} onChange={(e) => { setCid(e.target.value); setSCount(String(lastStories(e.target.value) || '0')); }}>
+            <select className="select" value={cid} onChange={(e) => { setCid(e.target.value); setSetup(lastSetup(e.target.value)); }}>
               {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </Field>
           <Field label="Mes"><input className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></Field>
         </div>
-        <Field label="Publicaciones del feed"><Seg value={count} onChange={setCount} options={[{ v: '6', l: '6' }, { v: '9', l: '9' }, { v: '12', l: '12' }]} /></Field>
-        <Field label="Feed de historias (packs elaborados)">
-          <Seg value={sCount} onChange={setSCount} options={STORY_OPTS} />
-        </Field>
-        <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>12 packs son 3 a la semana. Para historias sencillas de cada día (como las de Sabor a Colombia), «Sin historias».</p>
+        <PlanSetup value={setup} onChange={setSetup} weeks={planWeeks(month, start || startDefault)} />
         <Field label="Pistas para Banano (opcional)">
           <textarea className="textarea" value={hints} onChange={(e) => setHints(e.target.value)} placeholder="Ej.: nos han pedido un reel de Navidad con gorro; queremos dar protagonismo a los desayunos…" />
         </Field>
@@ -220,8 +218,8 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
   const client = plan && state.clients.find((c) => c.id === plan.clientId);
   const [busy, setBusy] = useState<'' | 'gen' | 'change' | 'pdf-doc' | 'pdf-plan'>('');
   const [change, setChange] = useState('');
-  const [count, setCount] = useState('');
-  const [sCount, setSCount] = useState('');
+  const count = '' as string;
+  const sCount = '' as string;
   const [showPreview, setShowPreview] = useState(false);
   const [editing, setEditing] = useState<'' | 'doc' | 'plan'>('');
   const history = useRef<ContentPlan[]>([]);
@@ -243,7 +241,8 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
       const n = Number(count) || d?.items.length || plan.count || plan.items.length || 9;
       const sn = sCount !== '' ? Number(sCount) : withChange && d ? d.stories?.length ?? 0 : plan.storyCount ?? plan.stories?.length ?? 0;
       const r = await quickPlan(state, today, {
-        clientId: plan.clientId, month: plan.month, count: n, stories: sn, hints: plan.hints,
+        clientId: plan.clientId, month: plan.month, count: n, stories: plan.kind === 'ads' ? 0 : sn, perWeek: plan.storyPerWeek, hints: plan.hints,
+        label: plan.label, kind: plan.kind, ads: plan.ads,
         current: withChange && d ? { items: d.items, stories: d.stories, shootingIntro: d.shootingIntro, shootingList: d.shootingList } : undefined,
         change: withChange,
       });
@@ -430,14 +429,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
         {!draft && busy !== 'gen' && (
           <div className="form">
             <div className="row2">
-              <div className="form" style={{ gap: 10 }}>
-                <Field label="Publicaciones">
-                  <Seg value={count || String(plan.count ?? (plan.items.length || 9))} onChange={setCount} options={[{ v: '6', l: '6' }, { v: '9', l: '9' }, { v: '12', l: '12' }]} />
-                </Field>
-                <Field label="Feed de historias">
-                  <Seg value={sCount || String(plan.storyCount ?? 0)} onChange={setSCount} options={STORY_OPTS} />
-                </Field>
-              </div>
+              <PlanSetup value={setupOf(plan)} onChange={(v) => up(setupPatch(v, planWeeks(plan.month, plan.startFrom)))} weeks={planWeeks(plan.month, plan.startFrom)} />
               <Field label="Pistas para Banano (opcional)">
                 <DictTextarea minHeight={44} value={plan.hints ?? ''} onChange={(v) => up({ hints: v || undefined })} placeholder="Navidad, desayunos, una chica que pose…" />
               </Field>
@@ -500,7 +492,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
       <BackLink to={{ name: 'planes' }}>Planes de contenido</BackLink>
       <header className="pe-hero" style={{ ['--c' as string]: planMain(client) }}>
         <div className="pe-hero-t">
-          <small>{client.name.toUpperCase()} · {plan.items.length || draft?.items.length || plan.count || 9} publicaciones{packs.length ? ` · ${packs.length} packs de historias` : ''}</small>
+          <small>{client.name.toUpperCase()} · {setupSummary(plan, plan.items.length || draft?.items.length || plan.count || 9, packs.length || plan.storyCount || 0)}</small>
           <h1>Plan de {monthLabel(plan.month).toLowerCase()}</h1>
           <span className="pe-hero-dots">{(plan.items.length ? plan.items : draft?.items ?? []).map((it, i, a) => <i key={i} style={{ background: itemColor(client, it, i + 1, a.length) }} />)}</span>
         </div>
@@ -627,6 +619,13 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
           </>
       </section>
       )}
+      {plan.ads && (hasPlan || !!draft || plan.items.length > 0) && (
+        <details className="card pe-banano pe-ads">
+          <summary><Megaphone /><span><b>Meta Ads</b><small>{[plan.ads.count ? `${plan.ads.count} anuncio${plan.ads.count > 1 ? 's' : ''}` : '', plan.ads.objective, plan.ads.budget, plan.ads.promote].filter(Boolean).join(' · ') || 'Campaña sin concretar: tocad para rellenarla'}</small></span><ChevronDown className="pe-banano-ch" /></summary>
+          <AdsFields ads={plan.ads} items={plan.items.length ? plan.items : draft?.items} onChange={(a) => up({ ads: a })} />
+          {plan.kind !== 'ads' && <button className="btn ghost" style={{ marginTop: 10 }} onClick={() => { if (confirm('¿Quitar la campaña de Meta Ads de este plan?')) up({ ads: undefined }); }}>Quitar Meta Ads del plan</button>}
+        </details>
+      )}
       {hasPlan && (
         <details className="card pe-banano">
           <summary><Sparkles /><span><b>{draft ? 'Propuesta de Banano' : 'Generar con Banano'}</b><small>{draft ? 'El PDF original que generó Banano: para verlo, pedirle cambios o volver a usarlo' : 'Para que Banano proponga el plan del mes'}</small></span><ChevronDown className="pe-banano-ch" /></summary>
@@ -704,6 +703,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
               })}
             </select>
           }
+          special={assign[openPost] ? <SpecialDay task={assign[openPost]!} onPin={() => !plan.items[openPost].slot && setItem(openPost, { slot: assign[openPost]!.id })} /> : null}
           onSet={(p) => setItem(openPost, p)}
           onMove={(d) => { const j = openPost + d; if (j < 0 || j >= plan.items.length) return; move(openPost, d); setOpenPost(j); }}
           onRemove={() => { const i = openPost; const before = plan; setOpenPost(null); up({ items: plan.items.filter((_, k) => k !== i) }); toast(`Publicación ${i + 1} quitada (también del guion).`, () => api.upsertPlan(before)); }}
@@ -1153,9 +1153,9 @@ function FeedBoard({ plan, client, dates, onOpen }: { plan: ContentPlan; client:
 
 /** Al tocar una publicación del tablero: todo lo suyo por pestañas. */
 function PostSheet({
-  n, item, client, total, date, whenSelect, onSet, onMove, onRemove, onLibrary, onApply, onUnlink, onClose,
+  n, item, client, total, date, whenSelect, special, onSet, onMove, onRemove, onLibrary, onApply, onUnlink, onClose,
 }: {
-  n: number; item: PlanItem; client: Client; total: number; date?: string; whenSelect: ReactNode;
+  n: number; item: PlanItem; client: Client; total: number; date?: string; whenSelect: ReactNode; special?: ReactNode;
   onSet: (p: Partial<PlanItem>) => void; onMove: (d: -1 | 1) => void; onRemove: () => void; onLibrary: () => void; onApply: (i: ContentIdea) => void; onUnlink: () => void; onClose: () => void;
 }) {
   const [tab, setTab] = useState<'idea' | 'planos' | 'ref' | 'foto'>(item.concept ? 'planos' : 'idea');
@@ -1208,7 +1208,7 @@ function PostSheet({
                 {FORMATS.map((f) => <option key={f}>{f}</option>)}
               </select>
             </Field>
-            <Field label="Día">{whenSelect}</Field>
+            <Field label="Día">{whenSelect}{special}</Field>
           </div>
           <Field label="Título"><input className="input" value={item.concept} onChange={(e) => onSet({ concept: e.target.value })} placeholder="Ej.: La masa que espera 48 horas" /></Field>
           <Field label="Pilar de contenido">
@@ -1247,5 +1247,27 @@ function PostSheet({
         </div>
       )}
     </Modal>
+  );
+}
+
+/** «Día especial»: mueve solo esta publicación a un día concreto (un cumpleaños, una fecha señalada)
+ * sin tocar el resto ni los días habituales de la marca. */
+function SpecialDay({ task, onPin }: { task: Task; onPin: () => void }) {
+  const { api, today } = useStore();
+  const [open, setOpen] = useState(false);
+  const orig = /:(\d{4}-\d{2}-\d{2})$/.exec(task.id)?.[1];
+  const moved = !!orig && orig !== task.date;
+  return (
+    <div className="sd">
+      {moved ? (
+        <span className="sd-on">⭐ Día especial: {fmtShort(task.date)} <button className="linklike" onClick={() => { api.moveTask(task.id, orig!); toast(`Vuelve a su día: ${fmtShort(orig!)}`); }}>Volver a su día ({fmtShort(orig!)})</button></span>
+      ) : open ? (
+        <label className="sd-pick">Solo esta publicación, el día:
+          <input className="input" type="date" min={today} defaultValue={task.date} onChange={(e) => { if (!e.target.value || e.target.value === task.date) return; onPin(); api.moveTask(task.id, e.target.value); setOpen(false); toast(`Se publicará el ${fmtShort(e.target.value)}. Las demás siguen en sus días.`); }} />
+        </label>
+      ) : (
+        <button className="chip-btn" onClick={() => setOpen(true)}>⭐ Cambiar a un día especial</button>
+      )}
+    </div>
   );
 }
