@@ -18,7 +18,6 @@ import Clients from './pages/Clients';
 import ClientDetail from './pages/ClientDetail';
 import Shoots from './pages/Shoots';
 import Projects from './pages/Projects';
-import Flash from './pages/Flash';
 import Login from './pages/Login';
 import { Assistant } from './components/Assistant';
 import { ComposerHost } from './components/Composer';
@@ -163,7 +162,7 @@ export default function App() {
       case 'cliente': return <ClientDetail id={route.id} />;
       case 'rodajes': return <Shoots />;
       case 'proyectos': return <Projects />;
-      case 'ideas': return <Flash />;
+      case 'ideas': return <IdeaBox />;
       case 'fotos': return <PhotoEdit />;
       case 'planes': return <Plans />;
       case 'plan': return <PlanEditor id={route.id} tab={route.tab} />;

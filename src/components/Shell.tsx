@@ -40,7 +40,6 @@ export function accessCatalog(me: 'jenni' | 'sergio'): Access[] {
     { key: 'planes', label: 'Plan', icon: LayoutTemplate, c: '#8cc8ff', c2: '#3f8cff', route: { name: 'planes' } },
     { key: 'fotos', label: 'Edición de foto', icon: WandSparkles, c: '#ffab84', c2: '#ff6f3c', route: { name: 'fotos' } },
     { key: 'cobros', label: 'Cobros y gastos', icon: Euro, c: '#c6e86a', c2: '#7fbf1f', route: { name: 'cobros' } },
-    { key: 'ideas', label: 'Ideas Flash', icon: Zap, c: '#6fe0d8', c2: '#13b5a8', route: { name: 'ideas' } },
     { key: 'creador', label: 'Creador', icon: Images, c: '#ffb3d9', c2: '#e14fa0', route: { name: 'creador' } },
     { key: 'caja', label: 'Biblioteca', icon: Lightbulb, c: '#fff08a', c2: '#f5b800', route: { name: 'caja' } },
     { key: 'subir', label: 'Metricool', icon: ImageUp, c: '#ffd27a', c2: '#f29a16', route: { name: 'metricool' } },

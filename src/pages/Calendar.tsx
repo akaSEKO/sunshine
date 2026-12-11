@@ -71,7 +71,8 @@ export default function Calendar() {
   const [over, setOver] = useState<string | null>(null);
 
   const visible = useMemo(
-    () => Object.values(state.tasks).filter((t) => (!client || t.clientId === client) && forUser(t, person) && matchType(t, type)),
+    // Lo que se publica (subir post/story) está en Metricool; aquí quedan rodajes, reuniones y el trabajo
+    () => Object.values(state.tasks).filter((t) => !isPiece(t) && (!client || t.clientId === client) && forUser(t, person) && matchType(t, type)),
     [state.tasks, client, person, type],
   );
   const byDay = useMemo(() => {
@@ -285,7 +286,7 @@ export default function Calendar() {
     <>
       <div className="page-head">
         <div>
-          <p className="kicker">Calendario general</p>
+          <p className="kicker">Rodajes, reuniones y trabajo · lo que se publica está en <a href="#metricool">Metricool</a></p>
           <h1>{title}</h1>
         </div>
         <div className="actions">
@@ -313,8 +314,6 @@ export default function Calendar() {
           <select className="select" value={type} onChange={(e) => setType(e.target.value as TypeF)} aria-label="Filtrar por tipo">
             <option value="todos">Todos los tipos</option>
             <option value="crear">Crear (producción)</option>
-            <option value="post">Subir post</option>
-            <option value="story">Subir story</option>
             <option value="meta_ad">Meta Ads</option>
             <option value="rodaje">Rodajes</option>
             <option value="reunion">Reuniones</option>

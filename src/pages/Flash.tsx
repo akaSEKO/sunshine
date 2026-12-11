@@ -7,20 +7,33 @@ import { AssigneeSeg, Field, Modal, Seg, toast } from '../components/ui';
 import { AttachmentChips, FlashComposer } from '../components/Flash';
 import { ASSIGNEE_LABEL } from '../domain/selectors';
 
-export default function Flash() {
+/** Notas rápidas (antes «Ideas Flash»): ahora viven dentro de la Biblioteca. */
+export default function Flash({ embedded }: { embedded?: boolean } = {}) {
   const { state } = useStore();
   const [filter, setFilter] = useState<'inbox' | 'todas' | 'archivadas'>('inbox');
+  const [open, setOpen] = useState(!embedded);
   const list = state.flash.filter((f) => (filter === 'archivadas' ? f.archived : !f.archived && (filter === 'todas' || (!f.clientId && !f.assignee))));
+  const inbox = state.flash.filter((f) => !f.archived && !f.clientId && !f.assignee).length;
+  if (embedded && !open)
+    return (
+      <section className="card flash-mini">
+        <FlashComposer />
+        {state.flash.some((f) => !f.archived) && <button type="button" className="linklike" onClick={() => setOpen(true)}>Ver las notas rápidas{inbox ? ` (${inbox} sin clasificar)` : ''}</button>}
+      </section>
+    );
   return (
     <>
-      <div className="page-head">
-        <div>
-          <p className="kicker">Apuntar rápido, ordenar después</p>
-          <h1>Ideas Flash</h1>
+      {!embedded && (
+        <div className="page-head">
+          <div>
+            <p className="kicker">Apuntar rápido, ordenar después</p>
+            <h1>Notas rápidas</h1>
+          </div>
         </div>
-      </div>
+      )}
       <section className="card">
         <FlashComposer />
+        {embedded && <button type="button" className="linklike" onClick={() => setOpen(false)}>Ocultar las notas</button>}
       </section>
       <div className="cal-tools" style={{ marginTop: 18 }}>
         <Seg value={filter} onChange={setFilter} options={[{ v: 'inbox', l: 'Sin clasificar' }, { v: 'todas', l: 'Activas' }, { v: 'archivadas', l: 'Archivadas' }]} />

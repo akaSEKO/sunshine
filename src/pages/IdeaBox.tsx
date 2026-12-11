@@ -1,5 +1,6 @@
 // Biblioteca: referencias (reels, carruseles, historias) e ideas propias por marca, con su texto y hashtags de Instagram.
 // Banano las analiza (qué son, cómo se harían, en qué época encajan) y las usa al generar los planes de contenido.
+import Flash from './Flash';
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react';
 import { Brain, Compass, ExternalLink, Instagram, Search, ImagePlus, Lightbulb, Link2, Loader2, PenLine, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { uid, useStore } from '../store/store';
@@ -95,12 +96,13 @@ export default function IdeaBox({ clientId, embedded }: { clientId?: string; emb
       {!embedded && (
         <div className="page-head">
           <div>
-            <p className="kicker">Reels y carruseles que os gustan, por marca · Banano los usa en los planes</p>
+            <p className="kicker">Notas rápidas y referencias que os gustan, por marca · Banano las usa en los planes</p>
             <h1>Biblioteca</h1>
           </div>
           <button className="btn primary" onClick={() => { ui('open'); setEditing('new'); }}><Plus />Añadir</button>
         </div>
       )}
+      {!embedded && <Flash embedded />}
       {!embedded && (
         <div className="chips-row" style={{ marginBottom: 12 }}>
           <button className="chip-btn" aria-pressed={brand === 'todas'} onClick={() => setBrand('todas')}>Todas</button>

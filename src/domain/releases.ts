@@ -5,6 +5,15 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.9',
+    date: '2026-12-11',
+    title: 'Menos sitios repetidos',
+    items: [
+      { e: '📒', t: 'Notas rápidas en la Biblioteca', d: 'Ideas Flash ya no es una sección aparte: arriba de la Biblioteca se apunta igual, y las notas siguen ahí.' },
+      { e: '🗓️', t: 'Calendario más claro', d: 'Ahora es para rodajes, reuniones y trabajo. Lo que se publica está en Metricool.' },
+    ],
+  },
+  {
     v: '1.8',
     date: '2026-12-11',
     title: 'Metricool dentro de Sunshine',
