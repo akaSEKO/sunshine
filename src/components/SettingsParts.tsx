@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Brain, ChevronDown, ExternalLink, FileText, GraduationCap, ImagePlus, Loader2, Plus, X } from 'lucide-react';
+import { Brain, Check, ChevronDown, ExternalLink, FileText, GraduationCap, ImagePlus, Loader2, Plus, X } from 'lucide-react';
 import { learnNow } from '../lib/brandMemory';
 import { analyzeBrand, learnPerformance } from '../lib/assistant';
 import { readPdfText } from '../lib/pdfPoems';
@@ -293,68 +293,24 @@ export function ClientTemplates() {
 }
 
 /** Ficha completa: texto todo lo largo que haga falta; Banano solo lo lee cuando trabaja en esta marca. */
-function BrandBrief({ c }: { c: Client }) {
-  const { api, state, today } = useStore();
-  const [v, setV] = useState(c.brief ?? '');
-  const [busy, setBusy] = useState(false);
-  useEffect(() => setV(c.brief ?? ''), [c.brief]);
-  const analyze = async (client: Client) => {
-    if (!cloudEnabled) return;
-    setBusy(true);
-    try {
-      const analysis = await analyzeBrand(state, today, client);
-      api.updateClient(c.id, { analysis });
-      toast(`Banano ya ha analizado ${c.name}.`);
-    } catch (e) {
-      toast((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const save = () => {
-    const brief = v.trim() || undefined;
-    if ((brief ?? '') === (c.brief ?? '').trim()) return;
-    api.updateClient(c.id, { brief });
-    // Si la ficha cambia de verdad, Banano la vuelve a analizar solo
-    if (brief && Math.abs(brief.length - (c.brief ?? '').length) > 80) void analyze({ ...c, brief });
-  };
+/** Lo que Banano ha sacado de la marca (se ve en el paso «Aprender»). */
+function BrandAnalysis({ c }: { c: Client }) {
+  const { api } = useStore();
   const a = c.analysis;
+  if (!a) return null;
   return (
-    <>
-      <Field label="Ficha completa de la marca (todo lo largo que queráis)">
-        <textarea
-          className="textarea"
-          style={{ minHeight: 160 }}
-          value={v}
-          onChange={(e) => setV(e.target.value)}
-          onBlur={save}
-          placeholder={`Dónde está ${c.name}, quién lo lleva y cómo se llaman, cómo son y cómo hablan, la carta y los precios, las valoraciones (TripAdvisor, Google…), la historia del local, lo que nunca hay que decir…`}
-        />
-        <span className="muted" style={{ fontSize: 12 }}>Se guarda sola al salir del cuadro y Banano la analiza. La lee cuando escribe copys o planes de {c.name}; no hace falta pulsar «Aprender ahora».</span>
-      </Field>
-      <div className="perf">
-        <div className="perf-h">
-          <div className="label">Análisis de Banano</div>
-          <button type="button" className="btn sm" disabled={busy || !cloudEnabled || (!c.brief && !(c.lastCopies ?? []).length)} onClick={() => void analyze(c)}>{busy ? <Loader2 className="spin" /> : <Brain />}{a ? 'Volver a analizar' : 'Analizar la marca'}</button>
-        </div>
-        {a ? (
-          <div className="perf-b">
-            <p style={{ margin: 0 }}>{a.summary}</p>
-            <p style={{ margin: 0 }}><b>Personalidad:</b> {a.personality}</p>
-            <p style={{ margin: 0 }}><b>A quién hablan:</b> {a.audience}</p>
-            <p style={{ margin: 0 }}><b>Cómo escribir:</b> {a.voice}</p>
-            {a.words.length > 0 && <p style={{ margin: 0 }}><b>Sus palabras:</b> {a.words.join(' · ')}</p>}
-            {a.avoid.length > 0 && <p style={{ margin: 0 }}><b>Nunca:</b> {a.avoid.join(' · ')}</p>}
-            {a.seo.length > 0 && <p style={{ margin: 0 }}><b>Búsquedas locales:</b> {a.seo.join(' · ')}</p>}
-            {a.hashtags.length > 0 && <p style={{ margin: 0 }}><b>Hashtags de SEO local:</b> {a.hashtags.join(' ')}</p>}
-            {a.gaps && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Le falta saber: {a.gaps}</p>}
-            <p className="muted" style={{ fontSize: 12, margin: 0 }}>Del {new Date(a.at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })} · <button type="button" className="linklike" onClick={() => api.updateClient(c.id, { analysis: undefined })}>Borrar</button></p>
-          </div>
-        ) : (
-          <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Cuando escribáis la ficha (o haya copys guardados), Banano saca la personalidad de la marca, a quién le habla, cómo escribirle, las búsquedas locales y los hashtags de SEO de Castellón. Es la base de todos sus copys.</p>
-        )}
-      </div>
-    </>
+    <div className="perf-b mem-analysis">
+      <p style={{ margin: 0 }}>{a.summary}</p>
+      <p style={{ margin: 0 }}><b>Personalidad:</b> {a.personality}</p>
+      <p style={{ margin: 0 }}><b>A quién hablan:</b> {a.audience}</p>
+      <p style={{ margin: 0 }}><b>Cómo escribir:</b> {a.voice}</p>
+      {a.words.length > 0 && <p style={{ margin: 0 }}><b>Sus palabras:</b> {a.words.join(' · ')}</p>}
+      {a.avoid.length > 0 && <p style={{ margin: 0 }}><b>Nunca:</b> {a.avoid.join(' · ')}</p>}
+      {a.seo.length > 0 && <p style={{ margin: 0 }}><b>Búsquedas locales:</b> {a.seo.join(' · ')}</p>}
+      {a.hashtags.length > 0 && <p style={{ margin: 0 }}><b>Hashtags de SEO local:</b> {a.hashtags.join(' ')}</p>}
+      {a.gaps && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Le falta saber: {a.gaps}</p>}
+      <p className="muted" style={{ fontSize: 12, margin: 0 }}>Del {new Date(a.at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })} · <button type="button" className="linklike" onClick={() => api.updateClient(c.id, { analysis: undefined })}>Borrar</button></p>
+    </div>
   );
 }
 
@@ -426,61 +382,117 @@ function ProBaseEditor({ c }: { c: Client }) {
   );
 }
 
+/** Memoria de una marca, por pasos grandes: 1 copys, 2 información, 3 lo más importante, 4 aprender (y extra: profesional). */
 function BrandMemory({ c }: { c: Client }) {
   const { api, state, today } = useStore();
   const up = (p: Partial<Client>) => api.updateClient(c.id, p);
   const copies = c.lastCopies ?? [];
   const auto = c.autoKnowledge ?? [];
-  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState(1);
+  const [brief, setBrief] = useState(c.brief ?? '');
+  useEffect(() => setBrief(c.brief ?? ''), [c.brief]);
+  const saveBrief = () => { const v = brief.trim() || undefined; if ((v ?? '') !== (c.brief ?? '').trim()) up({ brief: v }); };
+  const [busy, setBusy] = useState('');
   const learn = async () => {
-    setBusy(true);
+    saveBrief();
+    const cur = { ...c, brief: brief.trim() || undefined };
     try {
-      const add = await learnNow(state, today, { ...c, learnedAt: undefined });
+      if (cur.brief || copies.length) {
+        setBusy('Banano está leyendo la información y los copys…');
+        up({ analysis: await analyzeBrand(state, today, cur) });
+      }
+      setBusy('Repasando planes, biblioteca y lo que dice el cliente…');
+      const add = await learnNow(state, today, { ...cur, learnedAt: undefined });
       up({ autoKnowledge: [...auto, ...add].slice(-40), learnedAt: new Date().toISOString() });
-      toast(add.length ? `Banano ha aprendido ${add.length} ${add.length === 1 ? 'cosa' : 'cosas'} de ${c.name}.` : `Nada nuevo que apuntar de ${c.name}.`);
+      toast(`Listo: Banano ya conoce ${c.name}${add.length ? ` (+${add.length} cosas nuevas)` : ''}.`);
     } catch (e) {
       toast((e as Error).message);
     } finally {
-      setBusy(false);
+      setBusy('');
     }
   };
+  const steps = [
+    { n: 1, t: 'Copys', s: copies.length ? `${copies.length} guardados` : 'Pegad copys que os gusten', done: copies.length >= 3 },
+    { n: 2, t: 'Información general', s: c.brief ? `${c.brief.length} letras` : 'Todo sobre el sitio', done: (c.brief ?? '').length > 200 },
+    { n: 3, t: 'Lo más importante', s: (c.knowledge ?? []).length ? `${(c.knowledge ?? []).length} datos` : 'Lo que nunca puede fallar', done: (c.knowledge ?? []).length > 0 },
+    { n: 4, t: 'Aprender', s: c.analysis ? `Hecho el ${new Date(c.analysis.at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}` : 'Un solo botón', done: !!c.analysis },
+  ];
+  const next = (n: number) => () => setStep(n);
   return (
     <Section
       title={<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className={`dot-sw sw-${c.swatch}`} />{c.name}</span>}
-      sub={`${(c.knowledge ?? []).length + auto.length} datos · ${copies.length} copys`}
+      sub={`${steps.filter((x) => x.done).length} de 4 pasos · ${copies.length} copys`}
     >
-      <div className="form">
-        <div className="mem-auto">
-          <div className="mem-auto-h">
-            <div className="label">Aprendido solo{c.learnedAt ? ` · última vez el ${new Date(c.learnedAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}` : ''}</div>
-            <button type="button" className="btn sm" disabled={busy || !cloudEnabled} onClick={learn}>{busy ? <Loader2 className="spin" /> : <Brain />}Aprender ahora</button>
-          </div>
-          {auto.length ? (
-            <ul className="mem-auto-list">
-              {auto.map((k) => (
-                <li key={k.at + k.text}>
-                  <span>{k.text}</span>
-                  <button type="button" aria-label="Olvidar" onClick={() => up({ autoKnowledge: auto.filter((x) => x !== k) })}><X /></button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Cada semana Banano repasa los planes, los copys, la biblioteca y lo que dice el cliente, y apunta aquí lo que merece la pena recordar.</p>
-          )}
-        </div>
-        <BrandBrief c={c} />
-        <ProBaseEditor c={c} />
-        <Field label="Lo más importante de la marca (cómo se hace, tono, datos, lo que nunca hay que decir…)">
-          <ListEditor multiline items={c.knowledge ?? []} onChange={(knowledge) => up({ knowledge })} placeholder="Las masas de BIG fermentan 48 h y se hornean a 450 °C…" />
-        </Field>
-        <Field label="Copys de la marca (los que usáis se guardan solos; aquí podéis añadir otros de ejemplo)">
-          <ListEditor
-            multiline
-            items={copies.map((x) => x.text)}
-            onChange={(v) => up({ lastCopies: [...v.filter((text) => !copies.some((x) => x.text === text)).map((text) => ({ at: new Date().toISOString(), text })), ...copies.filter((x) => v.includes(x.text))].slice(0, 15) })}
-            placeholder="Pega un copy que os guste de esta marca"
-          />
-        </Field>
+      <div className="mem-steps">
+        {steps.map((x) => (
+          <button key={x.n} type="button" className={`mem-step${step === x.n ? ' on' : ''}${x.done ? ' done' : ''}`} onClick={() => setStep(x.n)}>
+            <span className="mem-n">{x.done ? <Check /> : x.n}</span>
+            <b>{x.t}</b>
+            <small>{x.s}</small>
+          </button>
+        ))}
+        <button type="button" className={`mem-step extra${step === 5 ? ' on' : ''}${c.pro?.on ? ' done' : ''}`} onClick={() => setStep(5)}>
+          <span className="mem-n"><GraduationCap /></span>
+          <b>Extra: Profesional</b>
+          <small>{c.pro?.on ? 'Activado' : 'Solo marcas técnicas'}</small>
+        </button>
+      </div>
+
+      <div className="mem-panel">
+        {step === 1 && (
+          <>
+            <h4>Paso 1 · Copys de {c.name}</h4>
+            <p className="muted">Pegad aquí copys que os gusten de esta marca (uno por cuadro). Los que programáis se guardan solos. Con 3 o más, Banano ya escribe con vuestro estilo.</p>
+            <ListEditor
+              multiline
+              items={copies.map((x) => x.text)}
+              onChange={(v) => up({ lastCopies: [...v.filter((text) => !copies.some((x) => x.text === text)).map((text) => ({ at: new Date().toISOString(), text })), ...copies.filter((x) => v.includes(x.text))].slice(0, 15) })}
+              placeholder="Pega un copy que os guste de esta marca"
+            />
+            <button type="button" className="btn primary mem-next" onClick={next(2)}>Siguiente: información general</button>
+          </>
+        )}
+        {step === 2 && (
+          <>
+            <h4>Paso 2 · Información general</h4>
+            <p className="muted">Decidle todo lo que queráis del sitio. No hace falta orden: dónde está, quién lo lleva y cómo se llaman, cómo son y cómo hablan, la carta y los precios, las reseñas (TripAdvisor, Google…), la historia del local, el horario…</p>
+            <textarea className="textarea" style={{ minHeight: 200 }} value={brief} onChange={(e) => setBrief(e.target.value)} onBlur={saveBrief} placeholder={`Todo sobre ${c.name}…`} />
+            <button type="button" className="btn primary mem-next" onClick={() => { saveBrief(); setStep(3); }}>Siguiente: lo más importante</button>
+          </>
+        )}
+        {step === 3 && (
+          <>
+            <h4>Paso 3 · Lo más importante</h4>
+            <p className="muted">Lo que nunca puede fallar: datos exactos, cómo se hace algo, el tono, y lo que no hay que decir nunca. Una cosa por cuadro.</p>
+            <ListEditor multiline items={c.knowledge ?? []} onChange={(knowledge) => up({ knowledge })} placeholder="Las masas fermentan 48 h · Nunca decir «barato» · El domingo cierran…" />
+            <button type="button" className="btn primary mem-next" onClick={next(4)}>Siguiente: aprender</button>
+          </>
+        )}
+        {step === 4 && (
+          <>
+            <h4>Paso 4 · Aprender</h4>
+            <p className="muted">Un solo botón: Banano lee los copys, la información y lo más importante, saca la personalidad de {c.name} y repasa los planes, la biblioteca y lo que dice el cliente. Pulsadlo cada vez que cambiéis algo.</p>
+            <button type="button" className="btn primary mem-learn" disabled={!!busy || !cloudEnabled} onClick={() => void learn()}>
+              {busy ? <Loader2 className="spin" /> : <Brain />}{busy || (c.analysis ? 'Volver a aprender' : 'Aprender')}
+            </button>
+            {!cloudEnabled && <p className="muted" style={{ fontSize: 12.5 }}>En la vista previa Banano no está conectado.</p>}
+            <BrandAnalysis c={c} />
+            {auto.length > 0 && (
+              <div className="mem-auto">
+                <div className="label">Lo que ha aprendido solo{c.learnedAt ? ` · ${new Date(c.learnedAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}` : ''}</div>
+                <ul className="mem-auto-list">
+                  {auto.map((k) => (
+                    <li key={k.at + k.text}>
+                      <span>{k.text}</span>
+                      <button type="button" aria-label="Olvidar" onClick={() => up({ autoKnowledge: auto.filter((x) => x !== k) })}><X /></button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
+        {step === 5 && <ProBaseEditor c={c} />}
       </div>
     </Section>
   );
@@ -490,8 +502,8 @@ export function AssistantMemory() {
   const { state } = useStore();
   return (
     <div className="sections nested">
-      <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
-        Lo que el ayudante sabe de cada marca. Cada copy que preparáis en «Programar» se guarda aquí solo, y una vez a la semana Banano aprende por su cuenta de los planes, la biblioteca de Instagram y lo que dice el cliente. También aprende si le decís en el chat «recuerda que…».
+      <p className="muted" style={{ fontSize: 13.5, marginTop: 0 }}>
+        Elegid una marca y seguid los 4 pasos: copys, información, lo más importante y «Aprender». Banano lo usa para escribir copys y planes.
       </p>
       {state.clients.filter((c) => !c.archived).map((c) => <BrandMemory key={c.id} c={c} />)}
     </div>

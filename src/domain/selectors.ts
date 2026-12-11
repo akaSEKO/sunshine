@@ -170,3 +170,15 @@ export function taskLabel(state: AppState, t: Task): string {
   const base = t.kind === 'story' || t.kind === 'post' ? kindLabel(t) : t.title;
   return [base, c?.name, fmtShort(t.date)].filter(Boolean).join(' · ');
 }
+
+/** Ventaja de una marca: cuántos días seguidos, desde hoy, tienen todo lo que se publica ya programado (o hecho). */
+export function advantage(state: AppState, today: ISODate, clientId: string): { days: number; nextGap?: ISODate; ready: number } {
+  const pieces = Object.values(state.tasks).filter((t) => isPiece(t) && t.clientId === clientId && t.date >= today && t.status !== 'omitida');
+  const open = pieces.filter((t) => t.status === 'pendiente' && t.prep !== 'programada').sort((a, b) => a.date.localeCompare(b.date));
+  const ready = pieces.length - open.length;
+  if (!open.length) {
+    const last = pieces.map((t) => t.date).sort().pop();
+    return { days: last ? Math.round((Date.parse(last) - Date.parse(today)) / 86400000) + 1 : 0, ready };
+  }
+  return { days: Math.round((Date.parse(open[0].date) - Date.parse(today)) / 86400000), nextGap: open[0].date, ready };
+}

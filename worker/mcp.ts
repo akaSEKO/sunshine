@@ -238,7 +238,7 @@ export class Metricool {
 /* ---------- Herramientas: Metricool cambia sus nombres según la versión, así que se buscan por lo que hacen ---------- */
 type Tool = { name: string; description?: string; inputSchema?: any };
 const low = (x: string) => x.toLowerCase().replace(/[^a-z]/g, '');
-type Want = 'brands' | 'schedule' | 'best' | 'igPosts' | 'igReels';
+type Want = 'brands' | 'schedule' | 'best' | 'igPosts' | 'igReels' | 'scheduled';
 export function findTool(tools: Tool[], want: Want): Tool | undefined {
   const by = (f: (n: string) => boolean) => tools.find((t) => f(low(t.name)));
   switch (want) {
@@ -251,19 +251,22 @@ export function findTool(tools: Tool[], want: Want): Tool | undefined {
       );
     case 'best':
       return by((n) => /best/.test(n) && /time/.test(n));
+    case 'scheduled':
+      return by((n) => /schedul/.test(n) && /(get|list)/.test(n) && !/(create|update|delete|best|review)/.test(n));
     case 'igPosts':
       return by((n) => /instagram/.test(n) && /post/.test(n) && /(get|list)/.test(n)) ?? by((n) => /(get|list)posts$/.test(n) && !/schedul|brand/.test(n));
     case 'igReels':
       return by((n) => /instagram/.test(n) && /reel/.test(n) && /(get|list)/.test(n)) ?? by((n) => /(get|list)reels$/.test(n));
   }
 }
-type Sem = Partial<Record<'brand' | 'start' | 'end' | 'network' | 'timezone' | 'date', string | number>>;
+type Sem = Partial<Record<'brand' | 'start' | 'end' | 'network' | 'timezone' | 'date' | 'extended', string | number | boolean>>;
 const SEM: [keyof Sem, RegExp][] = [
   ['brand', /blog|brand/],
   ['timezone', /timezone|^tz$/],
   ['network', /provider|network|social|platform/],
   ['start', /start|init|from|since|begin/],
   ['end', /^end|enddate|todate|until|^to$|finish/],
+  ['extended', /extendedrange/],
   ['date', /^date$|datetime|publicationdate|scheduledat|scheduledate/],
 ];
 /** Rellena los parámetros de una herramienta según su esquema (o con los nombres de siempre si no lo da). */
@@ -277,7 +280,7 @@ export function fill(tool: Tool, sem: Sem, fallback: Record<string, unknown>): R
     if (!hit || sem[hit[0]] === undefined) continue;
     const v = sem[hit[0]]!;
     const t = props[k]?.type;
-    out[k] = t === 'integer' || t === 'number' ? Number(v) : t === 'string' ? String(v) : v;
+    out[k] = t === 'integer' || t === 'number' ? Number(v) : t === 'boolean' ? v === true || v === 'true' : t === 'string' ? String(v) : v;
   }
   return out;
 }
@@ -454,4 +457,30 @@ export async function mcpCapabilities(sb: SupabaseClient) {
     last: await mcpLastSchedule(sb).catch(() => null),
     technical: tools.map((t) => ({ name: t.name, description: (t.description ?? '').slice(0, 400), inputSchema: t.inputSchema })),
   };
+}
+
+export interface McScheduled { id: string; date: string; text: string; image?: string; networks: string[]; type?: string; draft?: boolean; url?: string }
+
+/** Lo que ya está programado en Metricool entre dos días (para verlo en el calendario de Sunshine). */
+export async function mcpScheduled(sb: SupabaseClient, blogId: string, from: string, to: string): Promise<McScheduled[]> {
+  const m = new Metricool(sb);
+  const t = await toolFor(m, 'scheduled', 'ver lo programado');
+  const iso = /iso|8601|t00/i.test(JSON.stringify(t.inputSchema ?? {}));
+  const args = fill(t, { brand: blogId, start: iso ? withOffset(`${from}T00:00`) : `${from}T00:00:00`, end: iso ? withOffset(`${to}T23:59`) : `${to}T23:59:59`, timezone: 'Europe/Madrid', extended: false }, { blog_id: Number(blogId), start: `${from}T00:00:00`, end: `${to}T23:59:59`, timezone: 'Europe/Madrid', extendedRange: false });
+  const res = await m.call(t.name, args);
+  const list: any[] = Array.isArray(res) ? res : res?.data ?? res?.posts ?? res?.items ?? [];
+  return list.map((p) => {
+    const pd = p.publicationDate?.dateTime ?? p.publicationDate ?? p.date ?? '';
+    const media: string[] = Array.isArray(p.media) ? p.media.map((x: any) => (typeof x === 'string' ? x : x?.url ?? x?.thumbnailUrl)).filter(Boolean) : [];
+    return {
+      id: String(p.id ?? p.uuid ?? Math.random()),
+      date: String(pd).slice(0, 16),
+      text: typeof p.text === 'string' ? p.text.slice(0, 500) : '',
+      image: p.videoThumbnailUrl ?? p.thumbnailUrl ?? media[0],
+      networks: Array.isArray(p.providers) ? p.providers.map((x: any) => String(x?.network ?? x)).filter(Boolean) : [],
+      type: p.instagramData?.type ?? p.facebookData?.type ?? undefined,
+      draft: !!p.draft,
+      url: p.plannerUrl ?? undefined,
+    };
+  }).filter((p) => p.date);
 }

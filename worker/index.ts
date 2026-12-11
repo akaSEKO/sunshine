@@ -14,7 +14,7 @@ import { generateVapidKeys, sendPush, type PushSubscriptionJSON, type VapidKeys 
 import { CATEGORIES, plan, type Category, type Notif, type Prefs } from './jobs';
 import { assistant } from './assistant';
 import { brands, schedule, scheduleBody, type McEnv } from './metricool';
-import { connectFinish, connectStart, connected as mcpConnected, disconnect as mcpDisconnect, mcpBestHour, mcpBrands, mcpCapabilities, mcpInstagram, mcpSchedule } from './mcp';
+import { connectFinish, connectStart, connected as mcpConnected, disconnect as mcpDisconnect, mcpBestHour, mcpBrands, mcpCapabilities, mcpInstagram, mcpScheduled, mcpSchedule } from './mcp';
 import { inbox, shortcutToken } from './public';
 import { igInfo, imageDataUrl } from './instagram';
 import { weeklyBackup } from './backup';
@@ -308,6 +308,16 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
       return json({ hour: await mcpBestHour(sb, String(body.blogId), String(body.date)) });
     } catch {
       return json({ hour: null });
+    }
+  }
+  if (path === '/api/metricool/scheduled') {
+    if (!(await mcpConnected(sb))) return json({ posts: [], off: true });
+    const ok = (d: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(d));
+    if (!body?.blogId || !ok(body.from) || !ok(body.to)) return json({ error: 'Faltan la marca o las fechas' }, 400);
+    try {
+      return json({ posts: await mcpScheduled(sb, String(body.blogId), String(body.from), String(body.to)) });
+    } catch (e) {
+      return mcpErr(e);
     }
   }
   if (path === '/api/metricool/feed') {

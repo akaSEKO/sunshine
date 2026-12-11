@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 export type Route =
   | { name: 'inicio' }
   | { name: 'foco' }
+  | { name: 'metricool' }
   | { name: 'cobros' }
   | { name: 'calendario' }
   | { name: 'tareas'; user: 'jenni' | 'sergio' }
@@ -24,6 +25,7 @@ export function parse(hash: string): Route {
   const h = hash.replace(/^#/, '');
   if (h === 'calendario') return { name: 'calendario' };
   if (h === 'foco') return { name: 'foco' };
+  if (h === 'metricool') return { name: 'metricool' };
   if (h === 'cobros') return { name: 'cobros' };
   if (h === 'tareas-jenni') return { name: 'tareas', user: 'jenni' };
   if (h === 'tareas-sergio') return { name: 'tareas', user: 'sergio' };

@@ -5,6 +5,18 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.8',
+    date: '2026-12-11',
+    title: 'Metricool dentro de Sunshine',
+    items: [
+      { e: '📅', t: 'Metricool, como la app', d: 'Calendario del mes por marca (con lo que está programado de verdad en Metricool), el día con su lista y el botón amarillo para crear. «Nueva publicación» igual que en Metricool: fecha y hora, redes, tipo, texto, multimedia, más opciones, errores e Instagram.' },
+      { e: '🔘', t: 'Un solo sitio para programar', d: 'Todos los botones de «Programar» abren el mismo editor. Para muchas fotos a la vez: «Subir varias» dentro de Metricool.' },
+      { e: '🧠', t: 'Memoria de Banano por pasos', d: '1 copys, 2 información general, 3 lo más importante y 4 un solo botón «Aprender».' },
+      { e: '📈', t: 'Ventaja', d: 'En Inicio: cuántos días por delante tiene cada marca con todo programado. El objetivo: un mes.' },
+      { e: '🧼', t: 'Más limpia', d: 'Tareas, clientes y «Hoy se sube» en blanco con la raya del color de la marca (temas claro y oscuro).' },
+    ],
+  },
+  {
     v: '1.7',
     date: '2026-12-11',
     title: 'Más ordenada',

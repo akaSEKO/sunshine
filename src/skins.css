@@ -487,3 +487,25 @@
 :root[data-skin] .btn.mc-btn { color: #2a1a0c; background: linear-gradient(135deg, #ffe08a, #f7a46b); box-shadow: none; }
 :root[data-skin] .plan-step-n:not(.done) { background: color-mix(in srgb, var(--ink) 14%, var(--surface)); color: var(--ink); }
 .plan-sq { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); }
+
+/* ---------- 1.7: botones grandes de la entrada con el estilo de cada tema ---------- */
+:root[data-skin^='cozy'] .hub-big {
+  background-color: var(--surface); background-image: var(--aida), var(--noise); background-size: 5px 5px, 180px 180px;
+  outline: 2px dashed color-mix(in srgb, var(--c2) 60%, transparent); outline-offset: -8px;
+  box-shadow: inset 0 -4px 0 var(--c2), 0 1px 0 rgba(60, 40, 20, 0.08), 0 10px 22px rgba(60, 40, 20, 0.12);
+}
+:root[data-skin^='cozy'] .hub-big b { font-family: var(--display); font-weight: 600; letter-spacing: -0.01em; }
+:root[data-skin^='poet'] .hub-big {
+  background-color: var(--surface); background-image: var(--blotch), var(--noise); background-size: 420px, 180px;
+  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+  box-shadow: inset 0 -3px 0 var(--c2), 0 1px 1px rgba(60, 30, 10, 0.12), 0 8px 18px rgba(60, 30, 10, 0.14), inset 0 0 30px rgba(140, 90, 40, 0.14);
+}
+:root[data-skin^='poet'] .hub-big b { font-family: var(--display); font-weight: 400; letter-spacing: 0; font-size: 21px; }
+:root[data-skin^='poet'] .hub-all { font-family: var(--script); font-size: 22px; text-decoration: none; color: var(--accent); }
+:root[data-skin='siete-nodos'] .hub-big {
+  background-color: rgba(248, 245, 236, 0.9); backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  box-shadow: inset 0 -3px 0 var(--c2), inset 0 0 0 1px rgba(217, 178, 90, 0.45), 0 14px 34px rgba(10, 20, 60, 0.28); color: #1c2f5c;
+}
+:root[data-skin='siete-nodos'] .hub-big b { font-family: var(--display); font-weight: 600; letter-spacing: 0; color: #1c2f5c; }
+:root[data-skin='siete-nodos'] .hub-big small { color: #3a4a6e; }
+:root[data-skin='siete-nodos'] .hub-all { color: #f6dfa2; text-shadow: 0 1px 8px rgba(10, 20, 60, 0.7); }

@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { ArrowUpRight, Camera, ImageUp, Plus, Shuffle } from 'lucide-react';
-import { openUploader } from '../components/Uploader';
+import { go } from '../router';
 import { useStore } from '../store/store';
 import { TileRow } from '../components/ui';
 import {
-  forUser, isDone, isPiece, madeNotScheduled, missedStories, monthRange, overdue, pieceState, progress, weekRange, byKind,
+  advantage, forUser, isDone, isPiece, madeNotScheduled, missedStories, monthRange, overdue, pieceState, progress, weekRange, byKind,
 } from '../domain/selectors';
 import { addDays, capitalize, diffDays, fmtDayMonth, fmtLong, fmtRelative, fmtShort, weekday } from '../domain/dates';
 import type { Task, UserId } from '../domain/types';
@@ -131,7 +131,7 @@ export default function Home() {
         tiles={[
           { key: 'tarea', label: 'Nueva tarea', sub: 'Para hoy u otro día', icon: Plus, c: '#ff7a45', onClick: () => setNewTask(true) },
           { key: 'grabar', label: 'Hoy toca grabación', sub: 'Os dejo el día libre', icon: Camera, c: '#5b7cff', onClick: () => openShootDay({}) },
-          { key: 'subir', label: 'Metricool', sub: 'Subir y programar', icon: ImageUp, c: '#f2a516', onClick: openUploader },
+          { key: 'subir', label: 'Metricool', sub: 'Subir y programar', icon: ImageUp, c: '#f2a516', onClick: () => go({ name: 'metricool' }) },
         ]}
       />
 
@@ -141,6 +141,27 @@ export default function Home() {
         <Stat swatch="butter" title="Sin programar" n={unscheduled.length} sub="hechas, falta Metricool" onClick={() => scrollTo('sin-programar')} />
         <Stat swatch="lilac" title="Atrasadas" n={late.length} sub={late.length ? 'de días anteriores' : 'Nada pendiente de atrás'} onClick={() => scrollTo('trabajo')} />
       </div>
+
+      <section className="card adv">
+        <div className="card-h">
+          <h2>Ventaja</h2>
+          <span className="sub">Días por delante con todo programado · objetivo: 1 mes</span>
+        </div>
+        <div className="adv-list">
+          {clients.map((c) => {
+            const a = advantage(state, today, c.id);
+            const p = Math.min(100, Math.round((a.days / 30) * 100));
+            return (
+              <button key={c.id} type="button" className={`adv-row sw-${c.swatch}`} onClick={() => { try { localStorage.setItem('sunshine.mc.brand', c.id); } catch { /* */ } go({ name: 'metricool' }); }}>
+                <b>{c.name}</b>
+                <span className="adv-bar"><i style={{ width: `${Math.max(3, p)}%` }} /></span>
+                <span className="adv-n">{a.days === 0 ? 'Al día' : `${a.days} ${a.days === 1 ? 'día' : 'días'}`}</span>
+                {a.nextGap && <small>Lo siguiente sin programar: {fmtShort(a.nextGap)}</small>}
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       <div className="home">
         <div>

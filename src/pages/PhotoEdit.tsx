@@ -1,3 +1,4 @@
+import { openComposer } from '../components/Composer';
 import { useRef, useState } from 'react';
 import { CalendarCheck, Check, Copy, ImagePlus, MessageCircle, Palette, X } from 'lucide-react';
 import { useStore } from '../store/store';
@@ -75,7 +76,7 @@ function BrandCard({ c }: { c: Client }) {
         )}
         <div className="photo-row">
           {c.canvaFeed && <a className="btn sm canva" href={c.canvaFeed} target="_blank" rel="noopener noreferrer"><Palette />Canva</a>}
-          <a className="btn sm mc-btn" href={plannerUrl(c)} target="_blank" rel="noopener noreferrer"><CalendarCheck />Ir a Metricool</a>
+          <button type="button" className="btn sm mc-btn" onClick={() => openComposer({ clientId: c.id })}><CalendarCheck />Programar en Metricool</button>
         </div>
       </div>
     </section>
@@ -96,7 +97,7 @@ export default function PhotoEdit() {
       <ol className="photo-steps">
         <li><b>1</b><span>Elegid la foto en su marca y tocad <em>Copiar foto</em>.</span></li>
         <li><b>2</b><span><em>Abrir ChatGPT y pegar</em>: pedid los retoques («menos brillo»…) y descargadla.</span></li>
-        <li><b>3</b><span>Volved aquí y tocad <em>Ir a Metricool</em>.</span></li>
+        <li><b>3</b><span>Volved aquí y tocad <em>Programar en Metricool</em>.</span></li>
       </ol>
       <div className="photo-grid">
         {clients.map((c) => <BrandCard key={c.id} c={c} />)}

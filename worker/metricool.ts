@@ -26,6 +26,8 @@ export interface ScheduleInput {
   firstComment?: string;
   autoPublish?: boolean;
   draft?: boolean;
+  /** Etiqueta «Contenido generado por IA» de Instagram */
+  aiGenerated?: boolean;
 }
 
 function headers(env: McEnv) {
@@ -97,6 +99,7 @@ export async function scheduleBody(sb: SupabaseClient, inp: ScheduleInput, r2Sig
       type: inp.type === 'TRIAL' ? 'TRIAL_REEL' : inp.type,
       ...(reel ? { showReelOnFeed: inp.showReelOnFeed !== false } : {}),
       ...(collaborators.length && inp.type !== 'TRIAL' ? { collaborators: collaborators.map((username) => ({ username, deleted: false })) } : {}),
+      ...(inp.aiGenerated ? { isAiGenerated: true } : {}),
     };
   }
   if (inp.networks.includes('facebook')) body.facebookData = { type: inp.fbType ?? (inp.type === 'TRIAL' ? 'REEL' : inp.type) };

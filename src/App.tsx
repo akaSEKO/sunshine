@@ -21,7 +21,7 @@ import Projects from './pages/Projects';
 import Flash from './pages/Flash';
 import Login from './pages/Login';
 import { Assistant } from './components/Assistant';
-import { PublisherHost } from './components/Publisher';
+import { ComposerHost } from './components/Composer';
 import { UploaderHost } from './components/Uploader';
 import { CopysHost } from './components/CopySheet';
 import { RowMenuHost } from './components/RowMenu';
@@ -35,6 +35,7 @@ import { ui } from './lib/uisound';
 // Pantallas pesadas: se cargan al abrirlas (la app arranca antes)
 const Settings = lazy(() => import('./pages/Settings'));
 const Focus = lazy(() => import('./pages/Focus'));
+const MetricoolPage = lazy(() => import('./pages/Metricool'));
 const Finance = lazy(() => import('./pages/Finance'));
 const PhotoEdit = lazy(() => import('./pages/PhotoEdit'));
 const Plans = lazy(() => import('./pages/Plans'));
@@ -155,6 +156,7 @@ export default function App() {
     switch (route.name) {
       case 'calendario': return <Calendar />;
       case 'foco': return <Focus />;
+      case 'metricool': return <MetricoolPage />;
       case 'cobros': return <Finance />;
       case 'tareas': return <Tasks user={route.user} />;
       case 'clientes': return <Clients />;
@@ -213,7 +215,7 @@ export default function App() {
       {menu && <AppMenu onClose={() => setMenu(false)} />}
       {flash && <FlashSheet onClose={() => setFlash(false)} />}
       <TaskSheetHost />
-      <PublisherHost />
+      <ComposerHost />
       <UploaderHost />
       <CopysHost />
       <ShootDayHost />
