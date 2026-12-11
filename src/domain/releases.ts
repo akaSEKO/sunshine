@@ -5,6 +5,16 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.12',
+    date: '2026-12-11',
+    title: 'Borrar de Metricool y textos profesionales con Banano',
+    items: [
+      { e: '🗑️', t: 'Borrar de Metricool', d: 'En el calendario de Metricool, cada publicación programada tiene su papelera (y dentro, «Borrar de Metricool»). Si Metricool no deja borrar desde fuera, la pasa a borrador para que no se publique.' },
+      { e: '🎓', t: 'Profesional, completo', d: 'Detecta de qué va (p. ej. «dolor de pies») y se puede cambiar. Elegís historias (1-4) o carrusel (1-10) y Banano escribe el texto técnico de cada foto, con su botón de copiar, «otra versión» y «qué quieres que cambie».' },
+      { e: '✍️', t: 'Alargar el copy', d: 'Abajo del todo en «Copys»: «4 frases más largo», «2 párrafos más»… o lo que le digáis, y Banano lo cambia (con «Deshacer»).' },
+    ],
+  },
+  {
     v: '1.11',
     date: '2026-12-11',
     title: 'Historias de todas las marcas, de 2 semanas en 2 semanas',

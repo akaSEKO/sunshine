@@ -13,8 +13,8 @@ import { addDays } from '../src/domain/dates';
 import { generateVapidKeys, sendPush, type PushSubscriptionJSON, type VapidKeys } from './webpush';
 import { CATEGORIES, plan, type Category, type Notif, type Prefs } from './jobs';
 import { assistant } from './assistant';
-import { brands, schedule, scheduleBody, type McEnv } from './metricool';
-import { connectFinish, connectStart, connected as mcpConnected, disconnect as mcpDisconnect, mcpBestHour, mcpBrands, mcpCapabilities, mcpInstagram, mcpScheduled, mcpSchedule } from './mcp';
+import { brands, removePost, schedule, scheduleBody, type McEnv } from './metricool';
+import { connectFinish, connectStart, connected as mcpConnected, disconnect as mcpDisconnect, mcpBestHour, mcpBrands, mcpCapabilities, mcpDelete, mcpInstagram, mcpScheduled, mcpSchedule } from './mcp';
 import { inbox, shortcutToken } from './public';
 import { igInfo, imageDataUrl } from './instagram';
 import { weeklyBackup } from './backup';
@@ -290,6 +290,22 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     if ('error' in prep) return json({ error: prep.error }, 400);
     try {
       return json(await mcpSchedule(sb, String(body.blogId), prep.body));
+    } catch (e) {
+      return mcpErr(e);
+    }
+  }
+  if (path === '/api/metricool/delete') {
+    const id = String(body?.id ?? '');
+    const blogId = String(body?.blogId ?? '');
+    const date = String(body?.date ?? '');
+    if (!id || !blogId || !/^\d{4}-\d{2}-\d{2}/.test(date)) return json({ error: 'Faltan la marca, la publicación o el día' }, 400);
+    if (viaApi) {
+      const r = await removePost(env, blogId, id);
+      return json(r.data, r.status);
+    }
+    if (!(await mcpConnected(sb))) return json({ error: 'Metricool sin conectar: Ajustes → Conexiones → Conectar Metricool.' }, 503);
+    try {
+      return json({ ok: true, ...(await mcpDelete(sb, blogId, id, date)) });
     } catch (e) {
       return mcpErr(e);
     }

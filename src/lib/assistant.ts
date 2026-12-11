@@ -439,3 +439,78 @@ Devuelve la historia corregida completa (top, bottom y logo, con los textos aunq
   if (!tu?.input) throw new Error('Banano no ha podido corregirla. Prueba otra vez.');
   return tu.input as StoryFixResult;
 }
+
+/* ---------- Profesional: texto técnico dentro de cada foto ---------- */
+const docCache = new Map<string, string>();
+/** Lo que se puede leer de los PDFs técnicos de la marca (hasta ~30.000 letras). */
+async function proDocsText(c: Client): Promise<string> {
+  const docs = (c.pro?.docs ?? []).filter((d) => d.chars !== 0).slice(0, 4);
+  if (!docs.length) return '';
+  const { resolveMedia } = await import('./media');
+  const { readPdfText } = await import('./pdfPoems');
+  const out: string[] = [];
+  for (const d of docs) {
+    let txt = docCache.get(d.ref);
+    if (txt === undefined) {
+      try {
+        const url = await resolveMedia(d.ref);
+        const blob = url ? await (await fetch(url)).blob() : null;
+        txt = blob ? (await readPdfText(new File([blob], d.name, { type: 'application/pdf' }), 40)).replace(/\s+/g, ' ').trim() : '';
+      } catch { txt = ''; }
+      docCache.set(d.ref, txt);
+    }
+    if (txt) out.push(`«${d.name}»:\n${txt.slice(0, 30000 / docs.length)}`);
+  }
+  return out.join('\n\n');
+}
+export async function proTexts(
+  state: AppState, today: ISODate, clientId: string,
+  o: { topic: string; format: 'story' | 'carrusel'; count: number; idea?: string; current?: string[]; change?: string; only?: number; thumbs?: string[] },
+): Promise<{ texts: string[]; topic?: string }> {
+  const c = state.clients.find((x) => x.id === clientId);
+  if (!c) throw new Error('Falta la marca');
+  const docs = await proDocsText(c);
+  const what = o.format === 'story' ? `${o.count} historia${o.count === 1 ? '' : 's'} seguidas` : o.count === 1 ? 'un post de una sola foto' : `un carrusel de ${o.count} fotos`;
+  const content: Block[] = [{
+    type: 'text',
+    text: `Marca: ${c.name} (id ${c.id}). Hoy es ${today}.
+${c.pro?.notes ? `Datos técnicos de la marca:\n${c.pro.notes.slice(0, 6000)}\n` : ''}${docs ? `Documentos técnicos de la marca (la fuente de verdad: no digas nada que los contradiga):\n${docs}\n` : ''}${c.brief ? `Ficha de la marca:\n${c.brief.slice(0, 4000)}\n` : ''}
+Pieza: ${what}. Tema: ${o.topic || '(sin tema: elige uno útil para la marca y dilo en topic)'}.${o.idea ? `\nIdea de la pieza: ${o.idea.slice(0, 1500)}` : ''}
+
+Escribe el TEXTO TÉCNICO que va escrito dentro de cada ${o.format === 'story' ? 'historia' : 'foto del carrusel'} (lo ponemos encima en Canva). No es el copy: el copy va aparte y es cercano; esto es la información profesional, rigurosa y clara, para que quien la lea aprenda algo de verdad.
+- Exactamente ${o.count} texto${o.count === 1 ? '' : 's'}, uno por ${o.format === 'story' ? 'historia' : 'foto'}, en orden, sin numerarlos.
+- ${o.format === 'story' ? 'Historias: cortos (1 a 3 frases breves cada uno); que se lean en 3 segundos.' : o.count === 1 ? 'Una sola foto: un titular y 2-3 líneas con lo esencial.' : 'Carrusel: la 1 es la portada (titular corto que engancha); las del medio, una idea o dato por foto (título corto + 1-3 líneas); la última, un cierre o conclusión práctica.'}
+- Términos técnicos correctos, pero que lo entienda un paciente o cliente. Sin emojis ni hashtags. Nada inventado: si no estás seguro de un dato, no lo pongas.${o.thumbs?.length ? '\n- Te paso las fotos en orden: que cada texto encaje con su foto.' : ''}${o.current?.some((x) => x.trim()) ? `\n\nTextos actuales:\n${o.current.map((x, i) => `${i + 1}. ${x}`).join('\n')}` : ''}${o.change ? `\n\nCambia esto: ${o.change}${o.only ? ` (solo el texto ${o.only}; los demás, igual que están)` : ''}` : ''}`,
+  }];
+  (o.thumbs ?? []).slice(0, o.count).forEach((t, i) => content.push({ type: 'text', text: `Foto ${i + 1}:` }, img(t)));
+  const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'pro_texts');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  const x = (tu?.input ?? {}) as { texts?: string[]; topic?: string };
+  const texts = (x.texts ?? []).map((t) => String(t).replace(/^\s*\d+[.)-]\s*/, '').trim());
+  if (!texts.length) throw new Error('Banano no ha podido escribirlos. Prueba otra vez.');
+  while (texts.length < o.count) texts.push('');
+  return { texts: texts.slice(0, o.count), topic: x.topic };
+}
+
+/** Cambia el copy que ya hay según lo que digáis («4 frases más largo», «2 párrafos más», «más cercano»…). */
+export async function rewriteCopy(state: AppState, today: ISODate, clientId: string, copy: string, change: string, ctx: { kind?: string; title?: string; idea?: string }): Promise<string> {
+  const c = state.clients.find((x) => x.id === clientId);
+  if (!c) throw new Error('Falta la marca');
+  const words = copy.trim().split(/\s+/).filter(Boolean).length;
+  const content: Block[] = [{
+    type: 'text',
+    text: `Marca: ${c.name} (id ${c.id}). Hoy es ${today}.\n\n${brandDossier(c)}\n\nPublicación: ${ctx.kind ?? 'post'} · «${ctx.title ?? ''}»${ctx.idea ? ` · idea: ${ctx.idea.slice(0, 1200)}` : ''}
+
+Copy actual (${words} palabras):
+«${copy.trim()}»
+
+Cambio que piden: ${change}
+
+Reescríbelo haciendo EXACTAMENTE ese cambio. Si piden «más largo» con una cantidad (frases, párrafos, líneas), añade justo esa cantidad, con contenido de verdad (no relleno ni repetir lo mismo). Si piden más largo sin cantidad, que tenga al menos un 50 % más. Mantén lo que funciona, el tono de la marca, los emojis con la misma medida y la llamada a la acción. Sin hashtags.`,
+  }];
+  const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'rewrite_copy');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  const out = String((tu?.input as { copy?: string } | undefined)?.copy ?? '').trim();
+  if (!out) throw new Error('Banano no ha podido cambiarlo. Prueba otra vez.');
+  return out;
+}

@@ -126,3 +126,13 @@ export async function schedule(env: McEnv, sb: SupabaseClient, inp: ScheduleInpu
   }
   return { status: 200, data: { ok: true, id } };
 }
+
+/** Borra una publicación programada (API de Metricool, planes Advanced). */
+export async function removePost(env: McEnv, blogId: string, id: string) {
+  if (!env.METRICOOL_TOKEN || !env.METRICOOL_USER_ID) return { status: 503, data: { error: 'Falta conectar Metricool.' } };
+  const url = `${BASE}/v2/scheduler/posts/${encodeURIComponent(id)}?blogId=${encodeURIComponent(blogId)}&userId=${encodeURIComponent(env.METRICOOL_USER_ID)}`;
+  const r = await fetch(url, { method: 'DELETE', headers: headers(env) });
+  const raw = await r.text();
+  if (!r.ok) return { status: 502, data: { error: explain(r.status, raw) } };
+  return { status: 200, data: { ok: true, mode: 'deleted' } };
+}

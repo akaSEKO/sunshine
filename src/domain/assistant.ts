@@ -324,6 +324,27 @@ const fixBlock = {
 };
 export const CREATOR_TOOLS = [
   {
+    name: 'rewrite_copy',
+    description: 'Reescribe el copy de una publicación haciendo exactamente el cambio que piden (más largo, más párrafos, más cercano…), con el tono de la marca.',
+    input_schema: {
+      type: 'object',
+      properties: { copy: str('el copy nuevo, completo, listo para pegar (sin hashtags al final)') },
+      required: ['copy'],
+    },
+  },
+  {
+    name: 'pro_texts',
+    description: 'Escribe el texto técnico que va DENTRO de cada foto (historia o diapositiva de carrusel), uno por foto, en el orden de las fotos.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        texts: { type: 'array', items: { type: 'string' }, description: 'exactamente un texto por foto, en orden; sin numerar' },
+        topic: str('de qué va, en pocas palabras (solo si no te lo han dado)'),
+      },
+      required: ['texts'],
+    },
+  },
+  {
     name: 'fix_story',
     description: 'Corrige una historia que no ha gustado según los números que han marcado encima de la imagen y sus comentarios. Cambia lo mínimo para arreglar exactamente lo que dicen.',
     input_schema: {

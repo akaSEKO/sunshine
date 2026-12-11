@@ -341,7 +341,7 @@ function BrandAnalysis({ c }: { c: Client }) {
   );
 }
 
-/** Profesional: pestaña de textos técnicos y base de documentos técnicos de la marca (la lectura de PDFs llega más adelante). */
+/** Profesional: pestaña de textos técnicos y base de documentos técnicos de la marca (Banano los lee al escribir). */
 function ProBaseEditor({ c }: { c: Client }) {
   const { api } = useStore();
   const pro = c.pro ?? {};
@@ -401,7 +401,7 @@ function ProBaseEditor({ c }: { c: Client }) {
             <input type="file" accept="application/pdf,.pdf" multiple hidden disabled={busy} onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
           </label>
           <p className="note" style={{ margin: 0, fontSize: 12.5 }}>
-            En construcción: de momento los PDFs solo se guardan aquí. Cuando estén todos, Banano los leerá para escribir los textos de «Profesional» con los datos exactos.
+            Banano lee estos PDFs (hasta 4, las primeras 40 páginas) al escribir los textos de «Profesional», para poner los datos exactos. Los escaneados (0 letras) no se pueden leer: pasadlos a texto.
           </p>
         </>
       )}

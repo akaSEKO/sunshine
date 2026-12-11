@@ -486,3 +486,65 @@ export async function mcpScheduled(sb: SupabaseClient, blogId: string, from: str
     };
   }).filter((p) => p.date);
 }
+
+/* ---------- Borrar una publicación programada ----------
+   Si Metricool tiene herramienta de borrar, se borra. Si no (su MCP de ahora no la tiene), se pasa a borrador:
+   así no se publica, y queda en Metricool para quitarla del todo desde su app. */
+async function rawScheduled(m: Metricool, blogId: string, id: string, date: string): Promise<any | undefined> {
+  const t = await toolFor(m, 'scheduled', 'ver lo programado');
+  const from = date.slice(0, 10);
+  const prev = new Date(`${from}T12:00:00Z`);
+  prev.setUTCDate(prev.getUTCDate() - 1);
+  const next = new Date(`${from}T12:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  const a = prev.toISOString().slice(0, 10);
+  const b = next.toISOString().slice(0, 10);
+  const iso = /iso|8601|t00/i.test(JSON.stringify(t.inputSchema ?? {}));
+  const args = fill(t, { brand: blogId, start: iso ? withOffset(`${a}T00:00`) : `${a}T00:00:00`, end: iso ? withOffset(`${b}T23:59`) : `${b}T23:59:59`, timezone: 'Europe/Madrid', extended: false }, { blog_id: Number(blogId), start: `${a}T00:00:00`, end: `${b}T23:59:59`, timezone: 'Europe/Madrid', extendedRange: false });
+  const res = await m.call(t.name, args);
+  const list: any[] = Array.isArray(res) ? res : res?.data ?? res?.posts ?? res?.items ?? [];
+  return list.find((p) => String(p.id ?? p.uuid) === id || String(p.uuid ?? '') === id);
+}
+function argsFor(tool: Tool, v: { id: string; uuid?: string; blogId: string; date?: string; info?: Record<string, unknown> }) {
+  const props: Record<string, any> = tool.inputSchema?.properties ?? {};
+  const out: Record<string, unknown> = {};
+  const typed = (k: string, x: unknown) => (props[k]?.type === 'integer' || props[k]?.type === 'number' ? Number(x) : props[k]?.type === 'string' ? (typeof x === 'string' ? x : JSON.stringify(x)) : x);
+  for (const k of Object.keys(props)) {
+    const n = low(k);
+    if (/^(id|postid|post_id|scheduledpostid)$/.test(n)) out[k] = typed(k, v.id);
+    else if (/uuid/.test(n) && v.uuid) out[k] = typed(k, v.uuid);
+    else if (/blog|brand/.test(n)) out[k] = typed(k, v.blogId);
+    else if (/date/.test(n) && v.date) out[k] = typed(k, v.date);
+    else if (/^(info|post|data|body|payload|publication)$/.test(n) && v.info) out[k] = typed(k, v.info);
+  }
+  if (!Object.keys(props).length) return { id: v.id, blogId: v.blogId, ...(v.info ? { info: v.info } : {}) };
+  return out;
+}
+export async function mcpDelete(sb: SupabaseClient, blogId: string, id: string, date: string): Promise<{ mode: 'deleted' | 'draft' }> {
+  const m = new Metricool(sb);
+  const tools = await m.tools();
+  const del = tools.find((t) => /delete|remove/i.test(t.name) && /schedul|post/i.test(t.name) && !/review|approv/i.test(t.name));
+  const p = await rawScheduled(m, blogId, id, date);
+  if (!p) throw new Error('Esa publicación ya no está en Metricool (puede que ya se haya borrado o publicado).');
+  const realId = String(p.id ?? p.uuid);
+  if (del) {
+    const args = argsFor(del, { id: realId, uuid: p.uuid ? String(p.uuid) : undefined, blogId });
+    const lack = missing(del, args);
+    if (lack.length) throw new Error(`No sé rellenar «${lack.join(', ')}» de ${del.name}.`);
+    await m.call(del.name, args);
+    return { mode: 'deleted' };
+  }
+  const upd = tools.find((t) => /update/i.test(t.name) && /schedul|post/i.test(t.name) && !/review|approv/i.test(t.name));
+  if (!upd) throw new Error('Metricool no deja borrar ni cambiar publicaciones desde fuera: borradla desde su app.');
+  const pd = p.publicationDate?.dateTime ?? p.publicationDate ?? date;
+  const tz = p.publicationDate?.timezone ?? 'Europe/Madrid';
+  const info: Record<string, unknown> = { ...p, draft: true, autoPublish: false };
+  const args = argsFor(upd, { id: realId, uuid: p.uuid ? String(p.uuid) : undefined, blogId, date: withOffset(String(pd).slice(0, 16), tz), info });
+  const lack = missing(upd, args);
+  if (lack.length) throw new Error(`No sé rellenar «${lack.join(', ')}» de ${upd.name}.`);
+  await m.call(upd.name, args);
+  // Comprobar que de verdad ha quedado en borrador
+  const after = await rawScheduled(m, blogId, realId, date).catch(() => undefined);
+  if (after && !after.draft) throw new Error('Metricool no ha aceptado el cambio: borradla desde su app.');
+  return { mode: after ? 'draft' : 'deleted' };
+}

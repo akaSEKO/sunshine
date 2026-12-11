@@ -2,7 +2,7 @@
 // multimedia, más opciones, errores, configuración global y de Instagram, y notas. Programa de verdad
 // en Metricool (o lo guarda en la ficha si la marca aún no está en Metricool).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, ChevronRight, Clock, Copy as CopyIcon, FileText, Film, ImagePlus, Loader2, MoreHorizontal, Settings2, Sparkles, TriangleAlert, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Clock, Copy as CopyIcon, FileText, Film, ImagePlus, Loader2, MoreHorizontal, Settings2, Sparkles, Trash2, TriangleAlert, X } from 'lucide-react';
 import type { AppState, Client, PostCard, Task } from '../domain/types';
 import { useStore } from '../store/store';
 import { toast } from './ui';
@@ -15,6 +15,7 @@ import { isPiece } from '../domain/selectors';
 import { openCopys } from './CopySheet';
 import { ui } from '../lib/uisound';
 import { syncMcBrands } from '../lib/mcBrands';
+import { deletedMsg, deleteFromMetricool, forgetScheduled } from '../lib/mcDelete';
 
 export type IgType = 'POST' | 'REEL' | 'STORY' | 'TRIAL';
 export interface ComposerOpts {
@@ -394,6 +395,26 @@ function Composer({ opts, onClose }: { opts: ComposerOpts; onClose: (ok: boolean
         </Section>
 
         {busy && <p className="mcx-busy"><Loader2 className="spin" />{busy}</p>}
+        {card?.metricool?.ok && client?.metricoolBlogId && (
+          <button type="button" className="mcx-cta danger" disabled={!!busy} onClick={async () => {
+            const when = card.metricool!.when ?? card.scheduledAt ?? '';
+            if (!when) return toast('No sé a qué hora estaba programada.');
+            if (!cloudEnabled) return toast('En la vista previa no se borra.');
+            if (!confirm(`¿Borrar de Metricool esta publicación de ${client.name} (${fmtShort(when.slice(0, 10))} a las ${when.slice(11, 16)})? No se puede deshacer.`)) return;
+            setBusy('Borrando de Metricool…');
+            try {
+              const mode = await deleteFromMetricool(client, when, card.metricool!.id);
+              forgetScheduled(api, state, client.id, when, card.metricool!.id);
+              ui('pick');
+              toast(deletedMsg(mode));
+              onClose(true);
+            } catch (e) {
+              toast(`No se ha borrado: ${(e as Error).message}`);
+            } finally {
+              setBusy('');
+            }
+          }}><Trash2 />Borrar de Metricool</button>
+        )}
         <button type="button" className="mcx-cta" disabled={!!busy || nErr > 0 || (!toMetricool && !taskId)} onClick={() => void go()}>
           {busy ? <Loader2 className="spin" /> : <Check />}
           {toMetricool ? `Programar · ${DIAS[weekday(date)]} ${d} ${MESES[mo - 1].toLowerCase()} a las ${time}` : 'Guardar en Sunshine'}

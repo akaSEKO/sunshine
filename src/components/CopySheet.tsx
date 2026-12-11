@@ -1,11 +1,11 @@
 // «Copys» de una publicación: se abre desde «Crear post» y desde «Subir post» (es la misma ficha),
 // así el copy que se deja hecho al crearla está listo el día de subirla.
 import { useEffect, useState } from 'react';
-import { Check, Copy, Loader2, Sparkles } from 'lucide-react';
+import { Check, Copy, Loader2, Sparkles, Undo2, WandSparkles } from 'lucide-react';
 import { useStore } from '../store/store';
 import { Modal, toast } from './ui';
 import { DictTextarea } from './Mic';
-import { writeCopies, type CopyPost } from '../lib/assistant';
+import { rewriteCopy, writeCopies, type CopyPost } from '../lib/assistant';
 import type { AppState } from '../domain/types';
 import { cloudEnabled } from '../lib/supabase';
 import { fmtShort } from '../domain/dates';
@@ -80,6 +80,9 @@ function CopySheet({ pieceId, onClose }: { pieceId: string; onClose: () => void 
   const [style, setStyle] = useState<string | null>(null);
   const [hint, setHint] = useState('');
   const [busy, setBusy] = useState(false);
+  const [change, setChange] = useState('');
+  const [changing, setChanging] = useState(false);
+  const [prev, setPrev] = useState<string | null>(null);
   const imgs = useThumbs((card?.media ?? (card?.image ? [card.image] : [])).filter((m) => !/\.(mp4|mov|m4v|webm)(\?|$)/i.test(m)));
   if (!task || !client) return null;
   const title = item?.concept || card?.title || task.title;
@@ -108,6 +111,23 @@ function CopySheet({ pieceId, onClose }: { pieceId: string; onClose: () => void 
       toast((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  };
+  /** Banano cambia el copy de arriba como le digáis (más largo, más párrafos, más cercano…). */
+  const reshape = async (what = change.trim()) => {
+    if (!what || !copy.trim()) return;
+    if (!cloudEnabled) return toast('En la vista previa Banano no puede escribir.');
+    setChanging(true);
+    try {
+      const out = await rewriteCopy(state, today, client.id, copy, what, { kind, title, idea: item?.description || card?.idea });
+      setPrev(copy);
+      setCopy(out);
+      setChange('');
+      toast('Copy cambiado. Si no os gusta, «Deshacer».');
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setChanging(false);
     }
   };
   const save = () => {
@@ -151,6 +171,22 @@ function CopySheet({ pieceId, onClose }: { pieceId: string; onClose: () => void 
         {(client.analysis?.hashtags?.length ?? 0) > 0 && (
           <button className="chip-btn" style={{ justifySelf: 'start' }} onClick={() => setTags([...new Set([...tags.split(/\s+/).filter(Boolean), ...client.analysis!.hashtags.slice(0, 12)])].join(' '))}># SEO local de {client.name}</button>
         )}
+        <div className="cs-change">
+          <label className="ps2-lab">¿Qué quieres que cambie del copy?</label>
+          <div className="up-chips">
+            {['4 frases más largo', '2 párrafos más', 'Más largo', 'Más corto', 'Más cercano', 'Con más SEO local'].map((x) => (
+              <button key={x} className="chip-btn" disabled={changing || !copy.trim()} onClick={() => void reshape(x)}>{x}</button>
+            ))}
+          </div>
+          <div className="cs-change-in">
+            <input className="input" value={change} onChange={(e) => setChange(e.target.value)} disabled={changing}
+              placeholder="Dilo como quieras: «hazlo 3 frases más largo y habla del horario»"
+              onKeyDown={(e) => e.key === 'Enter' && void reshape()} />
+            <button className="btn" disabled={changing || !change.trim() || !copy.trim()} onClick={() => void reshape()}>{changing ? <Loader2 className="spin" /> : <WandSparkles />}Cambiar</button>
+          </div>
+          {prev !== null && <button className="btn sm ghost" style={{ justifySelf: 'start' }} onClick={() => { const cur = copy; setCopy(prev); setPrev(cur); }}><Undo2 />Deshacer</button>}
+          {!copy.trim() && <small className="muted">Primero tiene que haber un copy (elige una propuesta o escríbelo).</small>}
+        </div>
       </div>
     </Modal>
   );

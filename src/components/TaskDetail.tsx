@@ -14,7 +14,7 @@ const PlanSheet = lazy(() =>
 import {
   CalendarCheck, Check, Clapperboard, ExternalLink, FileText, Film, Image as ImageIcon, Images,
   LayoutGrid, Megaphone, MessageCircle, Pencil, Send, Smartphone, Sparkles, Star, Trash2, Upload, Users, X,
-  Type, GraduationCap, Copy, Plus, WandSparkles, Hand,
+  Type, GraduationCap, Copy, Plus, WandSparkles, Hand, Loader2, RotateCcw, Undo2, Eraser,
 } from 'lucide-react';
 import { useMedia } from '../lib/media';
 import { useStore } from '../store/store';
@@ -32,6 +32,12 @@ import { BatchRow, timeLabel } from './tasks';
 import { go } from '../router';
 import { openShootList } from './ShootDay';
 import { StoryBankPicker, isEmptyStory } from './StoryBank';
+import { defaultFormat, detectTopic, MAX_COUNT } from '../domain/proTexts';
+import { proTexts } from '../lib/assistant';
+import { cloudEnabled } from '../lib/supabase';
+import { thumbB64 } from '../lib/storyRender';
+import { resolveMedia } from '../lib/media';
+import { ui } from '../lib/uisound';
 
 const WHO: Record<string, string> = { jenni: 'Jenni', sergio: 'Sergio', ambos: 'Los dos' };
 
@@ -415,56 +421,158 @@ function ProThumb({ src, n }: { src?: string; n: number }) {
 }
 
 function ProPanel({ d }: { d: D }) {
-  const { api, state } = useStore();
+  const { api, state, today } = useStore();
   const piece = d.piece!;
   const card = d.card;
+  const pro = card?.pro ?? {};
   const media = card?.media ?? [];
-  const texts = card?.pro?.texts ?? [];
-  const rows = Math.max(1, media.length, texts.length);
+  const auto = detectTopic(d.t, card, d.planItem, piece);
+  const topic = pro.topic ?? auto;
+  const format = pro.format ?? defaultFormat(d.t, card);
+  const max = MAX_COUNT[format];
+  const count = Math.min(max, pro.count ?? (media.length || (format === 'story' ? 1 : 3)));
+  const texts = Array.from({ length: count }, (_, i) => pro.texts?.[i] ?? '');
+  const has = texts.some((x) => x.trim());
+  const [editTopic, setEditTopic] = useState(false);
+  const [topicDraft, setTopicDraft] = useState(topic);
+  const [change, setChange] = useState('');
+  const [busy, setBusy] = useState<'' | 'gen' | 'change' | number>('');
   const [ask, setAsk] = useState('');
   const [asking, setAsking] = useState(false);
-  const save = (pro: NonNullable<PostCard['pro']>) => api.patchPost(piece.id, { pro: Object.keys(pro).length ? pro : undefined });
+  const save = (p: Partial<NonNullable<PostCard['pro']>>) => {
+    const next = { ...pro, ...p };
+    for (const k of Object.keys(next) as (keyof typeof next)[]) if (next[k] === undefined) delete next[k];
+    api.patchPost(piece.id, { pro: Object.keys(next).length ? next : undefined });
+  };
   const setText = (i: number, v: string) => {
-    const arr = Array.from({ length: rows }, (_, k) => texts[k] ?? '');
+    const arr = [...texts];
     arr[i] = v;
-    while (arr.length && !arr[arr.length - 1].trim() && arr.length > media.length) arr.pop();
-    save({ ...card?.pro, texts: arr.some((x) => x.trim()) ? arr : undefined });
+    save({ texts: arr.some((x) => x.trim()) ? arr : undefined, by: undefined });
   };
-  const copy = async (v: string) => {
-    try { await navigator.clipboard.writeText(v); toast('Copiado: pégalo en Canva.'); } catch { toast('No se ha podido copiar.'); }
+  const copy = async (v: string, what = 'Copiado: pégalo en Canva.') => {
+    try { await navigator.clipboard.writeText(v); toast(what); } catch { toast('No se ha podido copiar.'); }
   };
-  const req = card?.pro?.request;
+  const thumbs = async () => {
+    const out: string[] = [];
+    for (const m of media.slice(0, count)) {
+      if (/\.(mp4|mov|m4v|webm)(\?|$)/i.test(m)) continue;
+      try { const u = await resolveMedia(m); if (u) out.push(await thumbB64(u, 480)); } catch { /* sin foto */ }
+    }
+    return out;
+  };
+  const run = async (kind: 'gen' | 'change' | number, changeTxt?: string) => {
+    if (!cloudEnabled) return toast('En la vista previa Banano no puede escribir.');
+    if (!d.client) return;
+    setBusy(kind);
+    try {
+      const r = await proTexts(state, today, d.client.id, {
+        topic, format, count, idea: card?.idea || card?.script || d.planItem?.description,
+        current: kind === 'gen' ? undefined : texts,
+        change: kind === 'gen' ? undefined : changeTxt || (typeof kind === 'number' ? 'escríbelo de otra manera' : undefined),
+        only: typeof kind === 'number' ? kind + 1 : undefined,
+        thumbs: await thumbs(),
+      });
+      const next = typeof kind === 'number' ? texts.map((x, i) => (i === kind ? r.texts[i] ?? x : x)) : r.texts;
+      save({ texts: next, prev: has ? texts : undefined, by: 'banano', topic: !topic && r.topic ? r.topic : pro.topic });
+      if (kind === 'change') setChange('');
+      ui('pick');
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy('');
+    }
+  };
+  const req = pro.request;
   const sendAsk = () => {
     const text = ask.trim();
     if (!text) return;
-    save({ ...card?.pro, request: { text, by: state.currentUser, at: new Date().toISOString() } });
+    save({ request: { text, by: state.currentUser, at: new Date().toISOString() } });
     api.addNote(piece, `Cambio en los textos de Profesional: ${text}`);
     setAsk('');
     setAsking(false);
     toast('Cambio pedido: le llega como nota.');
   };
+  const n = format === 'story' ? 'historia' : 'foto';
   return (
     <div className="pro-panel">
-      <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Texto técnico que va dentro de cada foto. El copy sigue siendo cercano; lo técnico va aquí.</p>
+      <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>El texto técnico que va <b>dentro</b> de cada {format === 'story' ? 'historia' : 'foto'} (en Canva). El copy de debajo sigue siendo cercano y va en «Copys».</p>
       {req && (
         <div className="note warn pro-req">
           <span><b>Cambio pedido{req.by !== state.currentUser ? ` por ${req.by === 'jenni' ? 'Jenni' : 'Sergio'}` : ''}:</b> {req.text}</span>
-          <button className="btn sm" onClick={() => { const { request: _r, ...rest } = card?.pro ?? {}; save(rest); }}><Check />Hecho</button>
+          <button className="btn sm" onClick={() => save({ request: undefined })}><Check />Hecho</button>
         </div>
       )}
-      {Array.from({ length: rows }, (_, i) => (
+
+      <div className="pro-topic">
+        <span className="pro-l">De qué va</span>
+        {editTopic ? (
+          <div className="pro-topic-ed">
+            <input className="input" autoFocus value={topicDraft} onChange={(e) => setTopicDraft(e.target.value)} placeholder="p. ej. dolor de pies en pacientes de más de 70 años"
+              onKeyDown={(e) => { if (e.key === 'Enter') { save({ topic: topicDraft.trim() || undefined }); setEditTopic(false); } if (e.key === 'Escape') setEditTopic(false); }} />
+            <button className="btn sm primary" onClick={() => { save({ topic: topicDraft.trim() || undefined }); setEditTopic(false); }}><Check />Vale</button>
+          </div>
+        ) : (
+          <button type="button" className={`pro-topic-v${topic ? '' : ' empty'}`} onClick={() => { setTopicDraft(topic); setEditTopic(true); }} title="Tocar para cambiarlo">
+            {topic || 'Sin tema: toca para decir de qué va (o Banano elige uno)'}
+            <Pencil />
+          </button>
+        )}
+        {pro.topic && auto && pro.topic !== auto && !editTopic && <button type="button" className="linklike pro-auto" onClick={() => save({ topic: undefined })}>Volver a «{auto}»</button>}
+      </div>
+
+      <div className="pro-opts">
+        <div className="seg" role="group" aria-label="Formato">
+          {(['story', 'carrusel'] as const).map((f) => (
+            <button key={f} type="button" aria-pressed={format === f} onClick={() => { ui('tap'); save({ format: f, count: Math.min(MAX_COUNT[f], count) }); }}>{f === 'story' ? 'Historias' : 'Carrusel'}</button>
+          ))}
+        </div>
+        <div className="pro-count" role="group" aria-label={`Cuántas ${n}s`}>
+          <span>{format === 'story' ? 'Historias' : 'Fotos'}</span>
+          {Array.from({ length: max }, (_, i) => i + 1).map((k) => (
+            <button key={k} type="button" aria-pressed={count === k} onClick={() => { ui('tap'); save({ count: k }); }}>{k}</button>
+          ))}
+        </div>
+      </div>
+
+      <div className="pro-gen">
+        <button className="btn primary" disabled={!!busy || !cloudEnabled} onClick={() => { if (has && !confirm('¿Escribirlos todos de nuevo? Los de ahora se pueden recuperar con «Deshacer».')) return; void run('gen'); }}>
+          {busy === 'gen' ? <Loader2 className="spin" /> : <Sparkles />}{has ? 'Generar de nuevo' : `Generar ${count} texto${count === 1 ? '' : 's'}`}
+        </button>
+        {has && <button className="btn sm ghost" onClick={() => copy(texts.map((x, i) => `${i + 1}. ${x}`).join('\n\n'), 'Copiados todos, numerados.')}><Copy />Copiar todos</button>}
+        {pro.prev && <button className="btn sm ghost" onClick={() => save({ texts: pro.prev, prev: texts })}><Undo2 />Deshacer</button>}
+        {has && <button className="btn sm ghost danger" onClick={() => { if (confirm('¿Borrar todos los textos?')) save({ texts: undefined, prev: texts, by: undefined }); }}><Trash2 />Borrar todo</button>}
+      </div>
+      {!cloudEnabled && <p className="note warn" style={{ margin: 0 }}>En la vista previa Banano no escribe: aquí solo se pueden escribir a mano.</p>}
+
+      {texts.map((v, i) => (
         <div className="pro-row" key={i}>
           <ProThumb src={media[i]} n={i + 1} />
           <div className="pro-txt">
-            <textarea className="textarea" value={texts[i] ?? ''} onChange={(e) => setText(i, e.target.value)} placeholder={media[i] ? `Texto para la foto ${i + 1}` : 'Texto para la foto (cuando subáis las fotos, sale una por cada una)'} />
-            <button className="btn sm ghost" disabled={!(texts[i] ?? '').trim()} onClick={() => copy(texts[i] ?? '')}><Copy />Copiar</button>
+            <textarea className="textarea" value={v} onChange={(e) => setText(i, e.target.value)}
+              placeholder={busy === 'gen' ? 'Banano está escribiendo…' : `Texto de la ${n} ${i + 1}${format === 'carrusel' && count > 1 ? (i === 0 ? ' (portada)' : i === count - 1 ? ' (cierre)' : '') : ''}`} />
+            <div className="pro-acts">
+              <button className="btn sm" disabled={!v.trim()} onClick={() => copy(v)}><Copy />Copiar</button>
+              <button className="btn sm ghost" disabled={!!busy || !cloudEnabled} onClick={() => void run(i)} title="Que Banano escriba solo esta de otra manera">{busy === i ? <Loader2 className="spin" /> : <RotateCcw />}Otra versión</button>
+              <button className="btn sm ghost" disabled={!v} onClick={() => setText(i, '')} title="Vaciar este texto"><Eraser />Borrar</button>
+            </div>
           </div>
         </div>
       ))}
+
+      <div className="pro-change">
+        <span className="pro-l">¿Qué quieres que cambie?</span>
+        <div className="pro-change-in">
+          <input className="input" value={change} onChange={(e) => setChange(e.target.value)} placeholder="p. ej. más cercano · la 2 más corta · añade el dato de la plantilla"
+            onKeyDown={(e) => e.key === 'Enter' && change.trim() && has && void run('change', change.trim())} />
+          <button className="btn" disabled={!change.trim() || !has || !!busy || !cloudEnabled} onClick={() => void run('change', change.trim())}>
+            {busy === 'change' ? <Loader2 className="spin" /> : <WandSparkles />}Cambiar
+          </button>
+        </div>
+        {!has && <small className="muted">Primero generad los textos (o escribidlos).</small>}
+      </div>
+
       <div className="chips-row">
-        {!media.length && <button className="btn sm ghost" onClick={() => setText(rows, '')}><Plus />Otro texto</button>}
-        <button className="btn sm" onClick={() => setAsking((v) => !v)}><MessageCircle />Pedir cambio</button>
-        <button className="btn sm ghost" disabled title="Pronto: con los documentos técnicos de la marca"><Sparkles />Banano (pronto)</button>
+        <button className="btn sm ghost" onClick={() => setAsking((v) => !v)}><MessageCircle />Pedir un cambio a {state.currentUser === 'jenni' ? 'Sergio' : 'Jenni'}</button>
       </div>
       {asking && (
         <div className="pro-ask">
@@ -472,7 +580,11 @@ function ProPanel({ d }: { d: D }) {
           <button className="btn primary sm" disabled={!ask.trim()} onClick={sendAsk}><Send />Pedir</button>
         </div>
       )}
-      {!(d.client?.pro?.docs?.length) && <p className="muted" style={{ fontSize: 12, margin: 0 }}>Cuando subáis los documentos técnicos de {d.client?.name} en Ajustes, Banano podrá proponer estos textos.</p>}
+      <p className="muted" style={{ fontSize: 12, margin: 0 }}>
+        {d.client?.pro?.docs?.length || d.client?.pro?.notes
+          ? `Banano usa los datos técnicos${d.client?.pro?.docs?.length ? ` y los ${d.client.pro.docs.length} documento${d.client.pro.docs.length === 1 ? '' : 's'}` : ''} de ${d.client?.name}.`
+          : `Si subís los documentos técnicos de ${d.client?.name} (Memoria de la marca → Profesional), Banano los usará para no equivocarse.`}
+      </p>
     </div>
   );
 }

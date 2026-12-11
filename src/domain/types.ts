@@ -170,7 +170,17 @@ export interface PostCard {
   /** «Lo cojo yo»: quién está haciendo esta pieza (caduca a las 12 h) */
   claim?: { by: UserId; at: string };
   /** Profesional: texto técnico para poner dentro de cada foto (en Canva) y cambio pedido */
-  pro?: { texts?: string[]; request?: { text: string; by: UserId; at: string } };
+  pro?: {
+    texts?: string[];
+    request?: { text: string; by: UserId; at: string };
+    /** De qué va (lo detecta Sunshine del título o del plan; se puede cambiar) */
+    topic?: string;
+    format?: 'story' | 'carrusel';
+    count?: number;
+    /** Textos de antes del último cambio de Banano (para deshacer) */
+    prev?: string[];
+    by?: 'banano';
+  };
   pubType?: 'POST' | 'REEL' | 'STORY';
   networks?: ('instagram' | 'tiktok' | 'facebook')[];
   /** Tipo en Instagram (incluye reel de prueba) y en Facebook */

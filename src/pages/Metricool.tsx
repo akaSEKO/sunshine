@@ -1,7 +1,7 @@
 // Metricool: el calendario de cada marca como en la app de Metricool (mes, día, botón amarillo),
 // con lo que hay que publicar desde Sunshine y lo que ya está programado de verdad en Metricool.
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarCheck, ChevronDown, ChevronLeft, ChevronRight, ImageUp, Plus, RefreshCw } from 'lucide-react';
+import { CalendarCheck, ChevronDown, Loader2, Trash2, ChevronLeft, ChevronRight, ImageUp, Plus, RefreshCw } from 'lucide-react';
 import type { Task } from '../domain/types';
 import { useStore } from '../store/store';
 import { isPiece, pieceState } from '../domain/selectors';
@@ -14,6 +14,7 @@ import { useMedia } from '../lib/media';
 import { ui } from '../lib/uisound';
 import { syncMcBrands } from '../lib/mcBrands';
 import { toast } from '../components/ui';
+import { deletedMsg, deleteFromMetricool, forgetScheduled } from '../lib/mcDelete';
 
 const MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const MES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -87,6 +88,26 @@ export default function MetricoolPage() {
   const dayList = day ? byDay[day] ?? [] : [];
   const dayMc = day ? mc[day] ?? [] : [];
   // Lo de Metricool que no es una publicación de Sunshine ya marcada (para no verlo dos veces)
+  const [deleting, setDeleting] = useState('');
+  /** Borrar de Metricool (con confirmación). */
+  const remove = async (clientId: string, when: string, label: string, mcId?: string) => {
+    const c = clientOf(clientId);
+    if (!c) return;
+    if (!cloudEnabled) return toast('En la vista previa no se borra.');
+    if (!confirm(`¿Borrar de Metricool ${label}? No se puede deshacer.`)) return;
+    setDeleting(mcId ?? when);
+    try {
+      const mode = await deleteFromMetricool(c, when, mcId);
+      forgetScheduled(api, state, c.id, when, mcId);
+      ui('pick');
+      toast(deletedMsg(mode));
+      await load();
+    } catch (e) {
+      toast(`No se ha borrado: ${(e as Error).message}`);
+    } finally {
+      setDeleting('');
+    }
+  };
   const loose = dayMc.filter((p) => !dayList.some((t) => state.posts[t.id]?.metricool?.when?.slice(0, 16) === p.date.slice(0, 16)));
 
   return (
@@ -143,8 +164,11 @@ export default function MetricoolPage() {
             const c = clientOf(t.clientId ?? '');
             const card = state.posts[t.id];
             const st = pieceState(t);
+            const inMc = card?.metricool?.ok ? dayMc.find((p) => p.date.slice(0, 16) === card.metricool?.when?.slice(0, 16)) : undefined;
+            const kindL = t.kind === 'story' ? 'la historia' : 'la publicación';
             return (
-              <button key={t.id} type="button" className="mcx-item" onClick={() => openComposer({ taskId: t.id })}>
+              <div key={t.id} className="mcx-iw">
+              <button type="button" className="mcx-item" onClick={() => openComposer({ taskId: t.id })}>
                 <span className="th"><Img src={card?.image ?? card?.media?.find((x) => !/\.(mp4|mov|m4v|webm)/i.test(x))} /></span>
                 <span className="tx">
                   <b>{card?.scheduledAt?.slice(11, 16) ?? t.time ?? 'Sin hora'} · {c?.name}</b>
@@ -153,6 +177,13 @@ export default function MetricoolPage() {
                 </span>
                 <span className={`st ${st}`}>{STATE_L[st]}</span>
               </button>
+              {card?.metricool?.ok && c?.metricoolBlogId && day >= today && (
+                <button type="button" className="mcx-del" aria-label="Borrar de Metricool" title="Borrar de Metricool" disabled={!!deleting}
+                  onClick={() => void remove(c.id, card.metricool!.when ?? `${t.date}T${card.scheduledAt?.slice(11, 16) ?? t.time ?? '00:00'}`, `${kindL} de ${c.name} del ${Number(t.date.slice(8))} a las ${(card.metricool!.when ?? '').slice(11, 16)}`, inMc?.id.split(':').slice(1).join(':'))}>
+                  {deleting && deleting === (inMc?.id.split(':').slice(1).join(':') ?? card.metricool.when) ? <Loader2 className="spin" /> : <Trash2 />}
+                </button>
+              )}
+              </div>
             );
           })}
           {loose.map((p) => (
@@ -163,7 +194,19 @@ export default function MetricoolPage() {
                 <small>En Metricool{p.type ? ` · ${p.type === 'STORY' ? 'Historia' : p.type === 'REEL' ? 'Reel' : 'Post'}` : ''}{p.draft ? ' · borrador' : ''}</small>
                 {p.text && <small className="cp">{p.text.slice(0, 80)}</small>}
               </span>
-              <span className="st programada">Programada</span>
+              <span className={`st ${p.draft ? 'sin-programar' : 'programada'}`}>{p.draft ? 'Borrador' : 'Programada'}</span>
+              {(() => {
+                const [cid, ...rest] = p.id.split(':');
+                const mid = rest.join(':');
+                const c = clientOf(cid);
+                const kind = p.type === 'STORY' ? 'la historia' : p.type === 'REEL' ? 'el reel' : 'la publicación';
+                return (
+                  <button type="button" className="mcx-del" aria-label="Borrar de Metricool" title="Borrar de Metricool" disabled={!!deleting}
+                    onClick={() => void remove(cid, p.date, `${kind} de ${c?.name ?? 'esta marca'} del ${Number(p.date.slice(8, 10))} a las ${p.date.slice(11, 16)}`, mid)}>
+                    {deleting === mid ? <Loader2 className="spin" /> : <Trash2 />}
+                  </button>
+                );
+              })()}
             </div>
           ))}
         </div>
