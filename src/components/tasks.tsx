@@ -5,7 +5,7 @@ import { celebrate } from '../lib/celebrate';
 import { pieceTitle } from '../domain/plans';
 import type { Task } from '../domain/types';
 import { useStore } from '../store/store';
-import { batchProgress, customTitle, isBatch, isDone, isPiece, itemsOf, kindLabel, pieceState, pieceType } from '../domain/selectors';
+import { batchProgress, claimOf, customTitle, isBatch, isDone, isPiece, itemsOf, kindLabel, pieceState, pieceType } from '../domain/selectors';
 import { fmtRelative, fmtShort, type ISODate } from '../domain/dates';
 import { Avatar, ClientChip, toast } from './ui';
 import { NoteBadges } from './Notes';
@@ -178,10 +178,12 @@ function Meta({ t, today, showClient = true, showDate, hideKind }: { t: Task; to
   const tl = timeLabel(t);
   const late = t.date < today && !isDone(state, t);
   const ptype = pieceType(state, t);
+  const claim = claimOf(state, isPiece(t) ? t.id : t.items?.length === 1 ? t.items[0] : undefined);
   return (
     <div className="meta">
       {showClient && client && <ClientChip client={client} />}
       {ptype && <span className={`ktype k-${ptype.toLowerCase()}`}>{ptype}</span>}
+      {claim && <span className={`claim ${claim.by}`} title="Lo tiene cogido">✋ {claim.by === 'jenni' ? 'Jenni' : 'Sergio'}</span>}
       {project && <span className={`chip sw-${project.swatch}`}>{project.name}</span>}
       {!hideKind && <span className="tag">{ptype ? ACTION[t.action ?? ''] ?? kindLabel(t) : kindLabel(t)}</span>}
       {tl && <span className="tag"><Clock />{tl}</span>}

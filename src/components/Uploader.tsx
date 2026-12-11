@@ -16,18 +16,19 @@ import { assignUploads, matchCopies, writeCopies, type UploadTarget } from '../l
 import { MAX_MB, when } from './Publisher';
 import { addDays, fmtShort } from '../domain/dates';
 
-let opener: (() => void) | null = null;
-export const openUploader = () => opener?.();
+let opener: ((o?: { semana?: boolean }) => void) | null = null;
+/** «Subir varias» (60 días) o «Semana lista» (las 2 próximas semanas: reparte, escribe y deja listo para programar). */
+export const openUploader = (o?: { semana?: boolean }) => opener?.(o);
 
 export function UploaderHost() {
-  const [on, setOn] = useState(false);
+  const [on, setOn] = useState<null | { semana?: boolean }>(null);
   useEffect(() => {
-    opener = () => setOn(true);
+    opener = (o) => setOn(o ?? {});
     return () => {
       opener = null;
     };
   }, []);
-  return on ? <Uploader onClose={() => setOn(false)} /> : null;
+  return on ? <Uploader semana={!!on.semana} onClose={() => setOn(null)} /> : null;
 }
 
 /* ---------- Miniaturas (ligeras aunque el original sea 4K) ---------- */
@@ -109,10 +110,10 @@ const plusMinutes = (at: string, k: number) => {
 const fmtSecs = (s?: number) => (s ? `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}` : '');
 const typeLabel = (t: IgType, n: number) => (t === 'STORY' ? 'Historia' : t === 'REEL' ? 'Reel' : t === 'TRIAL' ? 'Reel de prueba' : n > 1 ? 'Carrusel' : 'Post');
 
-function useTargets(): Target[] {
+function useTargets(days = 60): Target[] {
   const { state, today } = useStore();
   return useMemo(() => {
-    const limit = addDays(today, 60);
+    const limit = addDays(today, days);
     const open = Object.values(state.tasks)
       .filter((t) => t.action === 'subir' && (t.kind === 'post' || t.kind === 'story') && t.clientId && t.status === 'pendiente' && t.date >= today && t.date <= limit)
       .sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? '')));
@@ -134,7 +135,7 @@ function useTargets(): Target[] {
       }
     }
     return out;
-  }, [state.tasks, state.posts, state.clients, today]);
+  }, [state.tasks, state.posts, state.clients, today, days]);
 }
 
 interface Saved { items: Omit<Item, 'file'>[]; board: Board; msg: string; at: number }
@@ -158,10 +159,12 @@ const noScroll = (e: TouchEvent) => {
 const unlockScroll = () => document.removeEventListener('touchmove', noScroll);
 interface Drag { id: string; x: number; y: number; over?: string; before?: string; mode?: 'add' | 'replace' }
 
-function Uploader({ onClose }: { onClose: () => void }) {
+function Uploader({ onClose, semana }: { onClose: () => void; semana: boolean }) {
   useEffect(() => { void loadMediaLimits(); }, []);
   const { state, api, today } = useStore();
-  const targets = useTargets();
+  const targets = useTargets(semana ? 14 : 60);
+  const [doneN, setDoneN] = useState(0);
+  const autoRun = useRef<(() => Promise<void>) | null>(null);
   const saved = useRef(loadSaved());
   const [items, setItems] = useState<Item[]>(() => (saved.current?.items ?? []).map((i) => (i.st === 'ok' || i.st === 'grande' ? i : { ...i, st: 'perdido' as St })));
   const [board, setBoard] = useState<Board>(() => saved.current?.board ?? { [NONE]: [] });
@@ -273,6 +276,8 @@ function Uploader({ onClose }: { onClose: () => void }) {
       if (it.video) patch(it.id, { ...(await videoThumb(it.file!)), tried: true });
       else patch(it.id, { thumb: await imageThumb(it.file!), tried: true });
     }
+    // Semana lista: en cuanto están las miniaturas, Banano reparte y escribe los copys solo
+    if (semana && cloudEnabled && autoRun.current) await autoRun.current();
   };
 
   /* ---------- Tipo, hora y avisos de cada publicación ---------- */
@@ -500,6 +505,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
     setBusy('');
     await autoCopies(next);
   };
+  autoRun.current = () => distribute();
 
   /* ---------- Arrastrar (ratón: mover; dedo: mantener pulsado) ---------- */
   const press = useRef<{ id: string; x: number; y: number; touch: boolean; timer?: number; started: boolean } | null>(null);
@@ -667,6 +673,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
       }
     }
     setBusy('');
+    if (ok) setDoneN((n) => n + ok);
     toast(ok === list.length ? `Listo: ${ok} programada${ok === 1 ? '' : 's'}` : `${ok} de ${list.length} programadas.${firstErr ? ` Metricool dice: «${firstErr.slice(0, 160)}».` : ''} Las que fallaron se pueden reintentar (el motivo sale en cada una).`);
   };
 
@@ -800,13 +807,14 @@ function Uploader({ onClose }: { onClose: () => void }) {
     <Modal
       wide
       cls="up-sheet"
-      title="Subir varias a la vez"
-      sub={n ? `${n} archivo${n === 1 ? '' : 's'} · ${placed} colocado${placed === 1 ? '' : 's'}${items.some((i) => i.st === 'cola' || i.st === 'subiendo') ? ' · subiendo…' : ''}` : 'Suelta todo lo del móvil, di qué va dónde y Banano lo reparte y escribe los copys.'}
+      title={semana ? 'Semana lista' : 'Subir varias a la vez'}
+      sub={n ? `${n} archivo${n === 1 ? '' : 's'} · ${placed} colocado${placed === 1 ? '' : 's'}${items.some((i) => i.st === 'cola' || i.st === 'subiendo') ? ' · subiendo…' : ''}` : semana ? 'Soltad todo lo del rodaje: Banano lo reparte en las publicaciones de las 2 próximas semanas, escribe los copys con la memoria de cada marca y pone la mejor hora. Lo revisáis y se programa todo de una vez.' : 'Suelta todo lo del móvil, di qué va dónde y Banano lo reparte y escribe los copys.'}
       onClose={close}
       footer={
         <>
           {n > 0 && <button className="btn ghost sm" onClick={restart}><RotateCcw />Empezar de cero</button>}
           <span style={{ flex: 1 }} />
+          {doneN > 0 && <button className="btn" onClick={() => { location.hash = '#metricool'; onClose(); }}><CalendarCheck />Ver en el calendario</button>}
           {tab !== 'copys' && <button className="btn ghost" onClick={() => setTab('copys')}>Pegar copys</button>}
           {tab !== 'revisar' ? (
             <button className="btn primary" onClick={() => setTab('revisar')} disabled={!used.length}><CalendarCheck />Revisar y programar{readyN ? ` (${readyN})` : ''}</button>

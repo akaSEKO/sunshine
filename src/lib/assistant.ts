@@ -312,7 +312,7 @@ export async function learnStoryStyle(state: AppState, today: ISODate, clientId:
   const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'learn_story_style');
   const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
   if (!tu?.input) throw new Error('Banano no ha podido leer las historias. Prueba con otras.');
-  return tu.input as { summary: string; intro?: any; title?: any; info?: any; color?: string; accent?: string; shade?: string; examples?: StoryDesign[]; rules?: string };
+  return tu.input as { summary: string; intro?: any; title?: any; info?: any; color?: string; accent?: string; shade?: string; examples?: StoryDesign[]; rules?: string; fontsSeen?: string; layout?: string };
 }
 
 /** Banano separa las páginas de Canva: hechas (con texto encima) y sin usar (solo la foto). */
@@ -334,7 +334,7 @@ export async function sortStoryPages(state: AppState, today: ISODate, images: st
 /** Banano escribe los textos de cada historia nueva (tema y día ya decididos). */
 export async function storyTexts(
   state: AppState, today: ISODate, clientId: string,
-  kit: { examples: StoryDesign[]; rules?: string; summary?: string },
+  kit: { examples: StoryDesign[]; rules?: string; summary?: string; keep?: string; vary?: string; lessons?: string[] },
   items: { i: number; date: string; weekday: string; topic: string; hours?: string; data?: string }[],
 ) {
   const c = state.clients.find((x) => x.id === clientId);
@@ -345,7 +345,7 @@ export async function storyTexts(
 Así son las nuestras (una por línea):
 ${kit.examples.slice(0, 60).map(designTxt).join('\n')}
 Reglas: ${kit.rules || 'las mismas que en nuestras historias'}
-
+${kit.keep ? `Lo que NO cambia nunca: ${kit.keep}\n` : ''}${kit.vary ? `Lo que sí tiene que variar: ${kit.vary}\n` : ''}${kit.lessons?.length ? `Correcciones que ya os hemos hecho (no repitáis estos fallos):\n- ${kit.lessons.slice(-20).join('\n- ')}\n` : ''}
 Escribe una historia por cada una de estas, con el mismo tono, largo y composición que los ejemplos (mezcla las composiciones: titular arriba y logo abajo, logo arriba y titular abajo, saludo arriba y titular abajo…). No hace falta describir la foto. Usa el horario que te doy tal cual cuando lo haya y no pongas horario en las de comidas. Que no se repitan frases en días seguidos. Ningún bloque se queda pobre: si un bloque tiene texto, que lleve al menos dos partes (frase de entrada en cursiva + titular en negrita, o titular + línea pequeña); nunca un bloque con solo una frase suelta. Mira cada foto: si arriba es muy clara (plato blanco, pared, cielo), pon el texto principal abajo, y al revés.`,
   });
   items.forEach((p) => {
@@ -404,4 +404,38 @@ export async function storyBankIdeas(state: AppState, today: ISODate, clientId: 
   const r = await callAssistant([{ role: 'user', content: ask }], buildContext(state, today), 'story_bank');
   const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
   return (tu?.input?.ideas ?? []) as { text: string; kind: string }[];
+}
+
+/* ---------- «Esta no me gusta»: Banano corrige con los números marcados ---------- */
+export interface StoryFixResult {
+  top?: StoryDesign['top'] & { scale?: number; dy?: number };
+  bottom?: StoryDesign['bottom'] & { scale?: number; dy?: number };
+  logo?: StoryDesign['logo'];
+  template?: { logoW?: number; top?: number; bottom?: number; introScale?: number; titleScale?: number; infoScale?: number; color?: string; accent?: string; shade?: 'ninguno' | 'bordes' | 'oscurecer' };
+  changes: string;
+  lesson?: string;
+}
+export async function fixStory(
+  state: AppState, today: ISODate, clientId: string,
+  shot: string, design: StoryDesign, tpl: { logoW: number; top: number; bottom: number; sizes: unknown; color: string; accent: string; shade: string },
+  pins: { n: number; x: number; y: number; text: string }[], general: string, lessons: string[],
+): Promise<StoryFixResult> {
+  const c = state.clients.find((x) => x.id === clientId);
+  const content: Block[] = [
+    { type: 'text', text: `Historia de Instagram de ${c?.name ?? clientId} (1080×1920) que NO les gusta. Encima van círculos amarillos con números: cada número señala la parte de la que hablan.` },
+    img(shot),
+    {
+      type: 'text',
+      text: `Comentarios:\n${pins.map((p) => `${p.n}. (a ${Math.round(p.x * 100)}% del ancho y ${Math.round(p.y * 100)}% del alto) ${p.text || '(sin comentario: mira qué falla ahí)'}`).join('\n')}${general ? `\nEn general: ${general}` : ''}
+
+Diseño actual de esta historia (JSON): ${JSON.stringify(design)}
+Plantilla de la marca: logo ${tpl.logoW}px de ancho · línea de arriba ${tpl.top}px · línea de abajo ${tpl.bottom}px · tamaños ${JSON.stringify(tpl.sizes)} · texto ${tpl.color} · acento ${tpl.accent} · foto ${tpl.shade}.
+${lessons.length ? `Ya aprendido antes:\n- ${lessons.slice(-15).join('\n- ')}\n` : ''}
+Devuelve la historia corregida completa (top, bottom y logo, con los textos aunque no cambien). Si piden texto más grande, sube scale o el tamaño; si dicen que algo está muy abajo, mueve dy hacia arriba (negativo), etc. Si el fallo es de la plantilla, ponlo en template.`,
+    },
+  ];
+  const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'fix_story');
+  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  if (!tu?.input) throw new Error('Banano no ha podido corregirla. Prueba otra vez.');
+  return tu.input as StoryFixResult;
 }

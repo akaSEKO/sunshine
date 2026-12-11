@@ -14,12 +14,12 @@ const PlanSheet = lazy(() =>
 import {
   CalendarCheck, Check, Clapperboard, ExternalLink, FileText, Film, Image as ImageIcon, Images,
   LayoutGrid, Megaphone, MessageCircle, Pencil, Send, Smartphone, Sparkles, Star, Trash2, Upload, Users, X,
-  Type, GraduationCap, Copy, Plus, WandSparkles,
+  Type, GraduationCap, Copy, Plus, WandSparkles, Hand,
 } from 'lucide-react';
 import { useMedia } from '../lib/media';
 import { useStore } from '../store/store';
 import type { PostCard, Task } from '../domain/types';
-import { customTitle, isBatch, isPiece, itemsOf, kindLabel, notesOf, pieceState, taskLabel } from '../domain/selectors';
+import { claimOf, customTitle, isBatch, isPiece, itemsOf, kindLabel, notesOf, pieceState, taskLabel } from '../domain/selectors';
 import { capitalize, fmtLong, monthName } from '../domain/dates';
 import { withDays } from '../domain/plans';
 import { marksOf, toggleMark, type Mark } from '../lib/marks';
@@ -233,11 +233,36 @@ function Inside({ d, onClose, flat }: { d: D; onClose: () => void; flat?: boolea
 }
 
 /** Botones de acción grandes con icono. */
+/** Receta de edición de la marca, a la vista al crear. */
+function RecipeBox({ r }: { r: NonNullable<Client['recipe']> }) {
+  const rows: [string, string | undefined][] = [['Color', r.color], ['Tipografías', r.fonts], ['Exportar', r.export], ['Música', r.music], ['Siempre / nunca', r.notes]];
+  return (
+    <div className="recipe-box">
+      <b>Receta de edición</b>
+      {rows.filter(([, v]) => v).map(([k, v]) => <p key={k}><span>{k}</span>{v}</p>)}
+    </div>
+  );
+}
+
 function ActionTiles({ d, onClose }: { d: D; onClose: () => void }) {
+  const { state, api } = useStore();
   const { t, piece, client } = d;
   if (!t) return null;
   const canva = client && (piece?.kind === 'story' ? client.canvaStories : client.canvaFeed);
   const tiles: { l: string; s?: string; icon: ReactNode; on: () => void; tone?: string }[] = [];
+  // «Lo cojo yo»: para no hacer los dos la misma pieza
+  if (piece && piece.status === 'pendiente' && piece.prep !== 'programada') {
+    const cl = claimOf(state, piece.id);
+    const me = state.currentUser;
+    const who = (u: string) => (u === 'jenni' ? 'Jenni' : 'Sergio');
+    tiles.push(
+      !cl
+        ? { l: 'Lo cojo yo', s: 'para que no la haga el otro', icon: <Hand />, on: () => { api.patchPost(piece.id, { claim: { by: me, at: new Date().toISOString() } }); toast(`${who(me === 'jenni' ? 'sergio' : 'jenni')} verá que la tienes tú.`); }, tone: 'mc' }
+        : cl.by === me
+          ? { l: 'La tengo yo', s: 'tocar para soltarla', icon: <Hand />, on: () => api.patchPost(piece.id, { claim: undefined }), tone: 'claim' }
+          : { l: `La tiene ${who(cl.by)}`, s: 'mejor otra', icon: <Hand />, on: () => { if (confirm(`${who(cl.by)} está con esta. ¿Cogerla tú igualmente?`)) api.patchPost(piece.id, { claim: { by: me, at: new Date().toISOString() } }); }, tone: 'claim' },
+    );
+  }
   if (piece && piece.status !== 'hecha' && piece.status !== 'omitida')
     tiles.push({ l: 'Programar', s: 'en Metricool', icon: <Send />, on: () => openPublisher({ taskId: piece.id }), tone: 'mc' });
   if (canva) tiles.push({ l: 'Abrir Canva', s: piece?.kind === 'story' ? 'historias' : 'feed', icon: <ExternalLink />, on: () => window.open(canva, '_blank', 'noopener'), tone: 'canva' });
@@ -366,6 +391,7 @@ function Tabs({ d, onClose }: { d: D; onClose: () => void }) {
           )}
           <div className="td-block"><Inside d={d} onClose={onClose} /></div>
           <ActionTiles d={d} onClose={onClose} />
+          {d.client?.recipe && d.t?.action === 'crear' && <RecipeBox r={d.client.recipe} />}
         </>
       )}
       {tab === 'notas' && <div className="td-block"><NotesPanel task={d.t!} /></div>}

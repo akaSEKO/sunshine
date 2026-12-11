@@ -1,7 +1,7 @@
 // Metricool: el calendario de cada marca como en la app de Metricool (mes, día, botón amarillo),
 // con lo que hay que publicar desde Sunshine y lo que ya está programado de verdad en Metricool.
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, ImageUp, Plus, RefreshCw } from 'lucide-react';
+import { CalendarCheck, ChevronDown, ChevronLeft, ChevronRight, ImageUp, Plus, RefreshCw } from 'lucide-react';
 import type { Task } from '../domain/types';
 import { useStore } from '../store/store';
 import { isPiece, pieceState } from '../domain/selectors';
@@ -99,6 +99,7 @@ export default function MetricoolPage() {
         </div>
         <div className="mcx-head-r">
           {cloudEnabled && <button type="button" className="mcx-ic" aria-label="Actualizar" onClick={() => void load()}><RefreshCw className={loading ? 'spin' : ''} /></button>}
+          <button type="button" className="mcx-ic wide strong" onClick={() => openUploader({ semana: true })} title="Después de un rodaje: Banano reparte, escribe los copys y pone la hora de las 2 próximas semanas"><CalendarCheck />Semana lista</button>
           <button type="button" className="mcx-ic wide" onClick={() => openUploader()}><ImageUp />Subir varias</button>
         </div>
       </div>

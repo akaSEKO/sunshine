@@ -83,6 +83,8 @@ export interface Client {
   canvaStories?: string;
   /** Conversación de ChatGPT donde se editan las fotos de esta marca */
   chatgptPhotoUrl?: string;
+  /** Receta de edición: lo de siempre al editar esta marca */
+  recipe?: { color?: string; fonts?: string; export?: string; music?: string; notes?: string };
   /** Plantilla del plan de contenido */
   planColor?: string; // color principal (portada y lista)
   planPalette?: string[]; // colores de la cuadrícula del feed
@@ -165,6 +167,8 @@ export interface PostCard {
   notes?: string;
   /** Publicación (Metricool) */
   media?: string[];
+  /** «Lo cojo yo»: quién está haciendo esta pieza (caduca a las 12 h) */
+  claim?: { by: UserId; at: string };
   /** Profesional: texto técnico para poner dentro de cada foto (en Canva) y cambio pedido */
   pro?: { texts?: string[]; request?: { text: string; by: UserId; at: string } };
   pubType?: 'POST' | 'REEL' | 'STORY';
@@ -646,6 +650,8 @@ export interface StoryFont {
   upper?: boolean;
   /** Espaciado entre letras, en em */
   ls?: number;
+  /** Archivo de la fuente subido por vosotros (fuentes que no están en Google Fonts) */
+  src?: string;
 }
 export type StorySize = 'grande' | 'normal' | 'pequeño';
 /** Plantilla de las historias simples de una marca */
@@ -704,4 +710,12 @@ export interface StoryKit {
   seen?: string[];
   /** Ejemplos nuevos desde la última vez que Banano aprendió */
   fresh?: number;
+  /** Lo que Banano cree que son las tipografías y la colocación (al aprender) */
+  fontsSeen?: string;
+  layout?: string;
+  /** Lo que tiene que cambiar y lo que no, dicho por vosotros (Banano lo respeta siempre) */
+  keep?: string;
+  vary?: string;
+  /** Correcciones de «esta no me gusta» ya aprendidas (para no repetir los fallos) */
+  lessons?: string[];
 }

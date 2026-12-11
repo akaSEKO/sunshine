@@ -244,6 +244,32 @@ function Performance({ c, up }: { c: Client; up: (p: Partial<Client>) => void })
   );
 }
 
+/** Receta de edición de la marca (sale en cada «Crear post» y «Crear story»). */
+function RecipeEditor({ c }: { c: Client }) {
+  const { api } = useStore();
+  const r = c.recipe ?? {};
+  const [v, setV] = useState(r);
+  useEffect(() => setV(c.recipe ?? {}), [c.recipe]);
+  const save = () => { const clean = Object.fromEntries(Object.entries(v).filter(([, x]) => (x ?? '').trim())); api.updateClient(c.id, { recipe: Object.keys(clean).length ? clean : undefined }); };
+  const f = (k: keyof NonNullable<Client['recipe']>, label: string, ph: string) => (
+    <Field label={label}><input className="input" value={v[k] ?? ''} onChange={(e) => setV({ ...v, [k]: e.target.value })} onBlur={save} placeholder={ph} /></Field>
+  );
+  return (
+    <div className="recipe-ed">
+      <div className="label">Receta de edición (sale en cada «Crear post»)</div>
+      <div className="row2">
+        {f('color', 'Color / preset', 'Preset «Cálido 2» en Lightroom · LUT Kodak')}
+        {f('fonts', 'Tipografías', 'Títulos: Anton · Texto: Montserrat')}
+      </div>
+      <div className="row2">
+        {f('export', 'Exportar', 'Reels 1080×1920 60 fps · fotos 1080×1350')}
+        {f('music', 'Música', 'Latina alegre, sin voz al principio')}
+      </div>
+      {f('notes', 'Siempre / nunca', 'Logo abajo a la derecha · nunca filtros fríos')}
+    </div>
+  );
+}
+
 function ClientTpl({ c, brands }: { c: Client; brands: { blogId: string; name: string; instagram?: string }[] | null }) {
   const { api } = useStore();
   const up = (p: Partial<Client>) => api.updateClient(c.id, p);
@@ -268,6 +294,7 @@ function ClientTpl({ c, brands }: { c: Client; brands: { blogId: string; name: s
         <PlanTemplate c={c} up={up} />
         <Url c={c} up={up} k="canvaFeed" label="Canva · carpeta o diseño del feed" ph={`Enlace de «feed ${c.name}»`} />
         <Url c={c} up={up} k="chatgptPhotoUrl" label="ChatGPT · conversación de edición de fotos" ph={`Enlace de la conversación «Edición de foto» de ${c.name}`} />
+        <RecipeEditor c={c} />
         <Url c={c} up={up} k="canvaStories" label="Canva · historias" ph={`Enlace de «historias ${c.name}»`} />
         <Field label="Hashtags guardados"><ListEditor chips items={c.hashtags ?? []} onChange={(hashtags) => up({ hashtags })} placeholder="#onda #pizzanapoletana…" /></Field>
         <Field label="CTAs"><ListEditor items={c.ctas ?? []} onChange={(ctas) => up({ ctas })} placeholder="Reserva por DM 📩" /></Field>

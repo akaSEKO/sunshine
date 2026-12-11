@@ -1,6 +1,6 @@
 // Creador: herramientas por marca. De momento, «Historias»: fotos con texto arriba y abajo, como las nuestras.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Brain, Check, Download, ImagePlus, Images, Loader2, Palette, RefreshCw, Sparkles, Trash2, Undo2, Wand2, X } from 'lucide-react';
+import { ArrowLeft, Brain, CalendarCheck, Layers, Check, Download, ThumbsDown, ImagePlus, Images, Loader2, Palette, RefreshCw, Sparkles, Trash2, Undo2, Wand2, X } from 'lucide-react';
 import { useStore } from '../store/store';
 import type { Client, StoryBlock, StoryDesign, StoryFont, StoryKit, StoryTemplate } from '../domain/types';
 import { planImgRefs, planMain } from '../domain/plans';
@@ -12,20 +12,24 @@ import { href } from '../router';
 import { uploadMedia, useMedia, resolveMedia } from '../lib/media';
 import { cloudEnabled } from '../lib/supabase';
 import { learnStoryStyle, storyTexts } from '../lib/assistant';
-import { canvasBlob, drawStory, fixTemplate, loadStoryFonts, openImage, STORY_FONTS, thumbB64 } from '../lib/storyRender';
+import { canvasBlob, drawStory, fixTemplate, fontAvailable, loadStoryFonts, openImage, STORY_FONTS, thumbB64 } from '../lib/storyRender';
 import { anim, buzz, POP } from '../lib/motion';
 import { ui } from '../lib/uisound';
 import { StoryCanvas, useStoryImage, type Role, type Side } from '../components/StoryCanvas';
 import { CanvaImport, canvaDesignInfo, canvaStatus } from '../components/CanvaImport';
+import { StoryFix } from '../components/StoryFix';
+import { StoryBatch } from './StoryBatch';
+import { markStoryDone, scheduleStory, storyRuleOf, storyTimeOf } from '../lib/storySchedule';
 
-/** Marcas que ya tienen el creador preparado (el resto sale en blanco y negro hasta configurarlo). */
+/** Marcas que ya tienen el creador preparado (todas pueden entrar; las preparadas salen primero). */
 const READY = ['sabor'];
-const isReady = (c: Client) => READY.includes(c.id) || !!c.storyKit?.template;
+const isReady = (c: Client) => READY.includes(c.id) || !!c.storyKit?.template || !!c.storyKit?.examples?.length;
 
 export default function Creator({ id, tool }: { id?: string; tool?: string }) {
   const { state } = useStore();
   const client = id ? state.clients.find((c) => c.id === id) : undefined;
-  if (id && !client) return <section className="card"><p>Esta marca no existe. <a href="#creador">Volver</a></p></section>;
+  if (id && id !== 'lote' && !client) return <section className="card"><p>Esta marca no existe. <a href="#creador">Volver</a></p></section>;
+  if (id === 'lote') return <StoryBatch />;
   if (client && tool === 'historias') return <StoryCreator client={client} />;
   if (client) return <BrandTools client={client} />;
   return <Brands />;
@@ -40,9 +44,9 @@ function BrandCard({ c, i }: { c: Client; i: number }) {
   }, [i]);
   const n = c.storyKit?.refs.length ?? 0;
   return (
-    <a ref={ref} className={`cr-brand${isReady(c) ? '' : ' off'}`} href={href({ name: 'creador', id: c.id })} style={{ background: planMain(c) }} onClick={() => ui('tap')}>
+    <a ref={ref} className={`cr-brand${isReady(c) ? '' : ' fresh'}`} href={href({ name: 'creador', id: c.id })} style={{ background: planMain(c) }} onClick={() => ui('tap')}>
       {imgs.logo ? <img src={imgs.logo} alt="" /> : <b>{c.name}</b>}
-      <small>{c.name}{isReady(c) ? (n ? ` · ${n} ejemplos` : '') : ' · sin preparar'}</small>
+      <small>{c.name}{isReady(c) ? (n ? ` · ${n} ejemplos` : '') : ' · preparadla en 2 minutos'}</small>
     </a>
   );
 }
@@ -58,6 +62,10 @@ function Brands() {
           <h1>Creador</h1>
         </div>
       </div>
+      <a className="cr-lote" href={href({ name: 'creador', id: 'lote' })} onClick={() => ui('enter')}>
+        <span className="app-ic" style={{ ['--c' as string]: '#ffd36b', ['--c2' as string]: '#ff9f1c', width: 56, height: 56, borderRadius: 18 }}><Layers size={26} color="#fff" /></span>
+        <span><b>Historias en lote</b><small>Varias marcas a la vez: soltad las fotos y salen 2 semanas de historias, listas para programar</small></span>
+      </a>
       <div className="cr-brands">
         {[...clients].sort((a, b) => Number(isReady(b)) - Number(isReady(a))).map((c, i) => <BrandCard key={c.id} c={c} i={i} />)}
       </div>
@@ -98,12 +106,12 @@ function BrandTools({ client }: { client: Client }) {
 }
 
 /* ---------- Historias ---------- */
-type Topic = NonNullable<StoryDesign['topic']>;
-interface Item { id: string; file: File; date: string; topic: Topic; design: StoryDesign; src?: 'vuestra' | 'nueva'; edited?: boolean; thumb?: string; thumbKey?: string; ok?: boolean }
+export type Topic = NonNullable<StoryDesign['topic']>;
+export interface Item { id: string; file: File; date: string; topic: Topic; design: StoryDesign; src?: 'vuestra' | 'nueva'; edited?: boolean; thumb?: string; thumbKey?: string; ok?: boolean }
 type Mode = 'vuestras' | 'mitad' | 'nuevas';
 
 /** Logo de la marca listo para dibujar. */
-function useLogo(client: Client, t: StoryTemplate) {
+export function useLogo(client: Client, t: StoryTemplate) {
   const [logo, setLogo] = useState<ImageBitmap | HTMLImageElement | null>(null);
   const ref = t.logo ?? planImgRefs(client).logo;
   useEffect(() => {
@@ -159,7 +167,65 @@ const FONT_OPTS = STORY_FONTS.flatMap((f) => f.weights.flatMap((w) => (f.italic 
   k: `${f.family}|${w}|${it ? 'i' : ''}`,
   l: `${f.label} ${w === 400 ? '' : w === 300 ? 'fina' : w === 700 ? 'negrita' : 'extranegrita'}${it ? ' cursiva' : ''}`.replace(/\s+/g, ' ').trim(),
 }))));
-const designLine = (d: StoryDesign) => {
+/** Tipografía: las de serie, o cualquier otra por su nombre (Google Fonts) o subiendo el archivo (.ttf, .otf, .woff2). */
+function FontPicker({ f, onChange }: { f: StoryFont; onChange: (p: Partial<StoryFont>) => void }) {
+  const bundled = FONT_OPTS.some((o) => o.k === fontKey(f)) && !f.src;
+  const [other, setOther] = useState(!bundled);
+  const [name, setName] = useState(bundled ? '' : f.family);
+  const [w, setW] = useState(f.weight || 400);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const file = useRef<HTMLInputElement>(null);
+  const tryName = async () => {
+    if (!name.trim()) return;
+    setBusy(true); setMsg('');
+    const cand: StoryFont = { ...f, family: name.trim(), weight: w, src: undefined };
+    const ok = await fontAvailable(cand).catch(() => false);
+    setBusy(false);
+    if (ok) { onChange({ family: cand.family, weight: w, src: undefined }); setMsg('✓ Cargada de Google Fonts'); }
+    else setMsg('No está en Google Fonts con ese nombre. Si es de Canva o de pago, subid el archivo de la fuente.');
+  };
+  const upload = async (fl: FileList | null) => {
+    const x = fl?.[0];
+    if (!x) return;
+    if (!/\.(ttf|otf|woff2?)$/i.test(x.name)) return toast('Tiene que ser un archivo de fuente (.ttf, .otf o .woff2).');
+    setBusy(true);
+    try {
+      const ref = await uploadMedia(x, 0, true);
+      const family = name.trim() || x.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
+      onChange({ family, weight: w, src: ref });
+      setName(family);
+      setMsg('✓ Fuente subida (solo la usáis vosotros)');
+    } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="font-pick">
+      <select className="select" value={other ? '__otra' : fontKey(f)} onChange={(e) => {
+        if (e.target.value === '__otra') return setOther(true);
+        setOther(false);
+        const [family, ww, it] = e.target.value.split('|');
+        onChange({ family, weight: Number(ww), italic: it === 'i', src: undefined });
+      }}>
+        {FONT_OPTS.map((o) => <option key={o.k} value={o.k}>{o.l}</option>)}
+        <option value="__otra">{bundled ? 'Otra tipografía…' : `${f.family}${f.src ? ' (subida)' : ''}`}</option>
+      </select>
+      {other && (
+        <div className="font-other">
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre exacto (p. ej. Archivo Black)" onKeyDown={(e) => e.key === 'Enter' && void tryName()} />
+          <select className="select" value={w} onChange={(e) => setW(Number(e.target.value))} aria-label="Grosor">
+            {[300, 400, 500, 600, 700, 800, 900].map((x) => <option key={x} value={x}>{x === 400 ? 'Normal' : x < 400 ? 'Fina' : x >= 800 ? 'Extranegrita' : x === 700 ? 'Negrita' : 'Seminegrita'}</option>)}
+          </select>
+          <button type="button" className="btn sm" disabled={busy} onClick={() => void tryName()}>{busy ? <Loader2 className="spin" /> : null}Probar</button>
+          <button type="button" className="btn sm ghost" disabled={busy} onClick={() => file.current?.click()}>Subir archivo</button>
+          <input ref={file} type="file" accept=".ttf,.otf,.woff,.woff2" hidden onChange={(e) => { void upload(e.target.files); e.target.value = ''; }} />
+          {msg && <small className="muted">{msg}</small>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export const designLine = (d: StoryDesign) => {
   const b = (x?: StoryDesign['top']) => (x ? [x.intro, x.title?.toUpperCase(), x.info].filter(Boolean).join(' · ') : '');
   return [b(d.top), b(d.bottom)].filter(Boolean).join('  ⟶  ').replace(/\{(dia|DIA)\}/gi, '[día]').replace(/\{h[-hc]?\}/gi, '[horario]');
 };
@@ -192,19 +258,38 @@ function StyleTab({ client, kit, saved, t, logo, setKit, today, state }: { clien
   const learn = async () => {
     setBusy('learn');
     try {
-      const pick = refs.length <= 16 ? refs : refs.filter((_, i) => i % Math.ceil(refs.length / 16) === 0).slice(0, 16);
-      const imgs: string[] = [];
-      for (const r of pick) {
-        const u = await resolveMedia(r);
-        if (u) imgs.push(await thumbB64(u, 560));
+      // Hasta 64 ejemplos, en tandas de 16 (la primera dice el estilo; todas transcriben sus textos)
+      const all = refs.length <= 64 ? refs : refs.filter((_, i) => i % Math.ceil(refs.length / 64) === 0).slice(0, 64);
+      const chunks: string[][] = [];
+      for (let i = 0; i < all.length; i += 16) chunks.push(all.slice(i, i + 16));
+      if (!chunks.length) throw new Error('No hay ejemplos que leer.');
+      const notes = [kit.rules, kit.keep && `No cambia nunca: ${kit.keep}`, kit.vary && `Varía: ${kit.vary}`].filter(Boolean).join('\n');
+      let first: Awaited<ReturnType<typeof learnStoryStyle>> | null = null;
+      const found: StoryDesign[] = [];
+      for (let c = 0; c < chunks.length; c++) {
+        setProg(chunks.length > 1 ? `Banano está leyendo… ${Math.min(all.length, (c + 1) * 16)}/${all.length}` : '');
+        const imgs: string[] = [];
+        for (const r of chunks[c]) {
+          const u = await resolveMedia(r);
+          if (u) imgs.push(await thumbB64(u, 560));
+        }
+        if (!imgs.length) continue;
+        const r = await learnStoryStyle(state, today, client.id, imgs, notes);
+        first ??= r;
+        for (const e of r.examples ?? []) if (!found.some((x) => designLine(x) === designLine(e))) found.push(e);
       }
-      if (!imgs.length) throw new Error('No hay ejemplos que leer.');
-      const r = await learnStoryStyle(state, today, client.id, imgs, kit.rules);
+      if (!first) throw new Error('No hay ejemplos que leer.');
+      const r = first;
+      // Las tipografías que habéis elegido vosotros (por nombre o subidas) no se tocan
+      const mine = (cur: StoryFont) => !!cur.src || !STORY_FONTS.some((f) => f.family === cur.family);
+      const role = (k: 'intro' | 'title' | 'info') => (mine(t[k]) ? t[k] : r[k] ?? t[k]);
       setKit({
-        template: fixTemplate({ ...t, intro: r.intro ?? t.intro, title: r.title ?? t.title, info: r.info ?? t.info, color: r.color ?? t.color, accent: r.accent ?? t.accent, shade: (r.shade as StoryTemplate['shade']) ?? t.shade }),
-        examples: r.examples?.length ? r.examples : saved?.examples,
+        template: fixTemplate({ ...t, intro: role('intro'), title: role('title'), info: role('info'), color: r.color ?? t.color, accent: r.accent ?? t.accent, shade: (r.shade as StoryTemplate['shade']) ?? t.shade }),
+        examples: found.length ? found.slice(0, 80) : saved?.examples,
         rules: saved?.rules?.trim() ? saved.rules : r.rules,
         summary: r.summary,
+        fontsSeen: r.fontsSeen,
+        layout: r.layout,
         learnedAt: new Date().toISOString(),
         fresh: 0,
       });
@@ -214,6 +299,7 @@ function StyleTab({ client, kit, saved, t, logo, setKit, today, state }: { clien
       toast((e as Error).message);
     } finally {
       setBusy('');
+      setProg('');
     }
   };
   const setT = (p: Partial<StoryTemplate>) => setKit({ template: { ...t, ...p } });
@@ -234,16 +320,38 @@ function StyleTab({ client, kit, saved, t, logo, setKit, today, state }: { clien
             {([['intro', 'Frase de entrada'], ['title', 'Titular'], ['info', 'Línea pequeña (horario)']] as const).map(([k, l]) => (
               <div key={k} className="row2">
                 <Field label={l}>
-                  <select className="select" value={fontKey(t[k])} onChange={(e) => { const [family, w, it] = e.target.value.split('|'); setRole(k, { family, weight: Number(w), italic: it === 'i' }); }}>
-                    {FONT_OPTS.map((o) => <option key={o.k} value={o.k}>{o.l}</option>)}
-                  </select>
+                  <FontPicker f={t[k]} onChange={(p) => setRole(k, p)} />
                 </Field>
                 <label className="check-line" style={{ alignSelf: 'end', paddingBottom: 10 }}><input type="checkbox" checked={!!t[k].upper} onChange={(e) => setRole(k, { upper: e.target.checked })} />MAYÚSCULAS</label>
               </div>
             ))}
+            <div className="cr-sizes">
+              <span className="muted">Tamaños de letra (como en Canva, historia de 1080 × 1920):</span>
+              {(['Entrada', 'Titular', 'Línea pequeña'] as const).map((l, k) => (
+                <label key={l}>{l}
+                  <input className="input" type="number" min={16} max={240} value={t.sizes.normal[k]} onChange={(e) => {
+                    const v = Math.max(16, Math.min(240, Number(e.target.value) || 0));
+                    if (!v) return;
+                    const r = v / t.sizes.normal[k];
+                    const sizes = Object.fromEntries(Object.entries(t.sizes).map(([key, arr]) => [key, arr.map((x, j) => (j === k ? (key === 'normal' ? v : Math.round(x * r)) : x))])) as StoryTemplate['sizes'];
+                    setT({ sizes });
+                  }} />
+                </label>
+              ))}
+            </div>
             <div className="cr-colors">
               <label>Texto <input type="color" value={t.color} onChange={(e) => setT({ color: e.target.value })} /></label>
               <label>Círculos y líneas <input type="color" value={t.accent} onChange={(e) => setT({ accent: e.target.value })} /></label>
+            </div>
+            <div className="sc-row">
+              <span>Logo</span>
+              <label className="btn sm">{t.logo ? 'Cambiar logo' : 'Subir logo (PNG sin fondo)'}<input type="file" accept="image/png,image/svg+xml,image/webp,image/jpeg" hidden onChange={async (e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (!f) return;
+                try { setT({ logo: await uploadMedia(f, 1200, true) }); toast('Logo cambiado'); } catch (er) { toast((er as Error).message); }
+              }} /></label>
+              {t.logo && <button type="button" className="btn sm ghost" onClick={() => setT({ logo: undefined })}>Usar el de la marca</button>}
             </div>
             <label className="sc-range"><span>Tamaño del logo</span><input type="range" min={120} max={480} value={t.logoW} onChange={(e) => setT({ logoW: Number(e.target.value) })} /><b>{Math.round((t.logoW / 1080) * 100)}%</b></label>
             <Field label="Foto"><Seg value={t.shade} onChange={(v) => setT({ shade: v })} options={[{ v: 'ninguno', l: 'Tal cual' }, { v: 'bordes', l: 'Sombra arriba y abajo' }, { v: 'oscurecer', l: 'Más oscura' }]} /></Field>
@@ -288,9 +396,18 @@ function StyleTab({ client, kit, saved, t, logo, setKit, today, state }: { clien
           </button>
           {!cloudEnabled && <span className="muted" style={{ fontSize: 12.5 }}>En la vista previa Banano no puede mirar fotos.</span>}
         </div>
-        {busy === 'learn' && <p className="note" style={{ margin: '10px 0 0' }}><Loader2 className="spin" /> Banano está mirando vuestras historias…</p>}
+        {busy === 'learn' && <p className="note" style={{ margin: '10px 0 0' }}><Loader2 className="spin" /> {prog || 'Banano está mirando vuestras historias…'}</p>}
         {!!kit.fresh && <p className="note warn" style={{ margin: '12px 0 0' }}>{kit.fresh} {kit.fresh === 1 ? 'ejemplo nuevo' : 'ejemplos nuevos'} (de Canva o aprobados con OK) desde la última vez: dadle a «Volver a aprender».</p>}
         {kit.learnedAt && kit.summary && <p className="note" style={{ margin: '12px 0 0' }}>{kit.summary}</p>}
+        {kit.fontsSeen && <p className="note" style={{ margin: '8px 0 0' }}><b>Tipografías que cree Banano:</b> {kit.fontsSeen}. Elegidlas abajo en «Plantilla» (si no están, «Otra tipografía…» por su nombre o subiendo el archivo).</p>}
+        <div className="cr-keep">
+          <Field label="Lo que no cambia nunca">
+            <textarea className="textarea" rows={2} defaultValue={kit.keep ?? ''} onBlur={(e) => e.target.value !== (kit.keep ?? '') && setKit({ keep: e.target.value.trim() || undefined })} placeholder="El logo siempre abajo, el horario siempre en la línea pequeña…" />
+          </Field>
+          <Field label="Lo que sí tiene que variar">
+            <textarea className="textarea" rows={2} defaultValue={kit.vary ?? ''} onBlur={(e) => e.target.value !== (kit.vary ?? '') && setKit({ vary: e.target.value.trim() || undefined })} placeholder="Las frases de entrada, el plato que se nombra, arriba o abajo según la foto…" />
+          </Field>
+        </div>
       </section>
     </div>
   );
@@ -317,7 +434,7 @@ function TemplateCanvas({ client, kit, t, logo, design, onGuide }: { client: Cli
 
 /* Crear: fotos → historias hechas → ZIP */
 function Create({ client, kit, t, logo, onStyle, setKit }: { client: Client; kit: StoryKit; t: StoryTemplate; logo: ImageBitmap | HTMLImageElement | null; onStyle: () => void; setKit: (p: Partial<StoryKit>) => void }) {
-  const { state, today } = useStore();
+  const { state, today, api } = useStore();
   const [canva, setCanva] = useState<'' | 'all' | 'new'>('');
   const [newPages, setNewPages] = useState(0);
   // Diseño de Canva enlazado: si tiene páginas nuevas, se avisa (y se separan con un toque)
@@ -379,6 +496,10 @@ function Create({ client, kit, t, logo, onStyle, setKit }: { client: Client; kit
   const [busy, setBusy] = useState<'' | 'texts' | 'zip'>('');
   const [prog, setProg] = useState('');
   const [edit, setEdit] = useState<Item | null>(null);
+  const [fix, setFix] = useState<Item | null>(null);
+  const [tanda, setTanda] = useState<number | null>(null);
+  const [hour, setHour] = useState(() => storyTimeOf(storyRuleOf(state, client.id)));
+  const [sent, setSent] = useState<Record<string, string>>({});
   const input = useRef<HTMLInputElement>(null);
 
   // Avisar antes de cerrar con historias sin descargar
@@ -460,7 +581,7 @@ function Create({ client, kit, t, logo, onStyle, setKit }: { client: Client; kit
     for (let s = 0; s < todo.length; s += B) {
       setProg(`Banano está escribiendo… ${Math.min(todo.length, s + B)}/${todo.length}`);
       const batch = todo.slice(s, s + B);
-      const r = await storyTexts(state, today, client.id, { examples: ex, rules: kit.rules, summary: kit.summary }, batch.map((x) => {
+      const r = await storyTexts(state, today, client.id, { examples: ex, rules: kit.rules, summary: kit.summary, keep: kit.keep, vary: kit.vary, lessons: kit.lessons }, batch.map((x) => {
         const wd = weekday(x.date);
         const h = x.topic === 'desayuno' ? breakfastHours(wd) : undefined;
         return { i: out.indexOf(x) + 1, date: fmtShort(x.date), weekday: WD[wd], topic: x.topic === 'otro' ? 'historia' : x.topic, hours: h?.h };
@@ -553,7 +674,63 @@ function Create({ client, kit, t, logo, onStyle, setKit }: { client: Client; kit
     return finishDesign(e, weekday(it.date), it.topic);
   };
 
+  /* «Esta no me gusta»: Banano la rehace; si el fallo era de la plantilla, cambia todas; lo aprendido se guarda */
+  const fixApply = (it: Item, d: StoryDesign, tpl: StoryTemplate | null, lesson?: string) => {
+    setItems((cur) => cur.map((x) => (x.id === it.id ? { ...x, design: d, edited: true, ok: false } : x)));
+    const p: Partial<StoryKit> = {};
+    if (tpl) p.template = tpl;
+    if (lesson) p.lessons = [...(kit.lessons ?? []).filter((l) => l !== lesson), lesson].slice(-30);
+    if (Object.keys(p).length) { keep.current = true; setKit(p); }
+  };
+  const fixLike = (it: Item, d: StoryDesign) => {
+    const x = { ...it, design: d, edited: true, ok: false };
+    setItems((cur) => cur.map((y) => (y.id === it.id ? x : y)));
+    setFix(null);
+    void approve(x);
+  };
+
+  /** Todas (o las de OK) directas a Metricool, cada una en su día a la hora de la marca. */
+  const program = async () => {
+    if (!items.length || busy) return;
+    if (!client.metricoolBlogId) return toast(`${client.name} no está en Metricool: descargad el ZIP y subidlas a mano.`);
+    if (!cloudEnabled) return toast('En la vista previa no se programa.');
+    const okN = items.filter((x) => x.ok).length;
+    let list = items.filter((x) => !sent[x.id]);
+    if (okN && okN < items.length && !confirm(`Hay ${items.length - okN} sin OK. ¿Programarlas también? (Cancelar = solo las ${okN} con OK)`)) list = list.filter((x) => x.ok);
+    if (list.some((x) => `${x.date}T${hour}` < `${today}T${new Date().toTimeString().slice(0, 5)}`)) return toast('Alguna es de una hora que ya ha pasado: cambiad el día de empezar o la hora.');
+    setBusy('zip');
+    let ok = 0;
+    let err = '';
+    try {
+      await loadStoryFonts(t);
+      const cv = document.createElement('canvas');
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i];
+        setProg(`Programando en Metricool… ${i + 1}/${list.length}`);
+        try {
+          const img = await openImage(it.file, 2400);
+          drawStory(cv, img as any, t, it.design, logo, 1);
+          if ('close' in img) (img as ImageBitmap).close();
+          const id = await scheduleStory(client, await canvasBlob(cv, 0.92), it.date, hour);
+          markStoryDone(api, state, client.id, it.date, id, hour);
+          setSent((s) => ({ ...s, [it.id]: id }));
+          ok++;
+        } catch (e) {
+          err ||= (e as Error).message;
+        }
+      }
+    } finally {
+      setBusy('');
+      setProg('');
+    }
+    ui(ok ? 'pick' : 'tap');
+    toast(ok === list.length ? `${ok} historias programadas en Metricool a las ${hour}.` : `${ok} de ${list.length} programadas. Metricool dice: «${err.slice(0, 140)}». Pulsad otra vez para reintentar las que faltan.`);
+  };
+
   const n = files.length;
+  const shown = tanda === null ? items : items.slice(tanda * 10, tanda * 10 + 10);
+  const tandas = Math.ceil(items.length / 10);
+  const okShown = shown.filter((x) => x.ok).length;
   return (
     <div className="cr-create">
       {!examples.length && (
@@ -615,21 +792,48 @@ function Create({ client, kit, t, logo, onStyle, setKit }: { client: Client; kit
           </div>
           <p className="muted" style={{ fontSize: 12.5, margin: '0 0 12px' }}>Pulsad otra vez el mismo botón para otra combinación. Las de Banano llevan una ✦ en la miniatura.</p>
           <div className="cr-go">
-            <button className="btn primary big" disabled={!!busy} onClick={download}>
-              {busy === 'zip' ? <Loader2 className="spin" /> : <Download />}Crear y descargar las {items.length} historias
+            {client.metricoolBlogId && (
+              <>
+                <button className="btn primary big" disabled={!!busy} onClick={() => void program()}>
+                  {busy === 'zip' && prog.startsWith('Programando') ? <Loader2 className="spin" /> : <CalendarCheck />}Programar {Object.keys(sent).length ? 'las que faltan' : `las ${items.length}`} en Metricool
+                </button>
+                <label className="cr-hour">a las <input className="input" type="time" value={hour} onChange={(e) => e.target.value && setHour(e.target.value)} /></label>
+              </>
+            )}
+            <button className={`btn ${client.metricoolBlogId ? '' : 'primary big'}`} disabled={!!busy} onClick={download}>
+              {busy === 'zip' && !prog.startsWith('Programando') ? <Loader2 className="spin" /> : <Download />}{client.metricoolBlogId ? 'Descargar ZIP' : `Crear y descargar las ${items.length} historias`}
             </button>
             {busy && <p className="note" style={{ margin: 0 }}><Loader2 className="spin" /> {prog || 'Empezando…'}</p>}
           </div>
+          <div className="cr-tanda">
+            {tanda === null ? (
+              <button className="btn sm" onClick={() => { ui('tap'); setTanda(0); }} disabled={items.length <= 10}>Revisar de 10 en 10</button>
+            ) : (
+              <>
+                <b>Tanda {tanda + 1} de {tandas}</b>
+                <span className="muted">{okShown} de {shown.length} con OK</span>
+                <span style={{ flex: 1 }} />
+                {tanda > 0 && <button className="btn sm ghost" onClick={() => setTanda(tanda - 1)}>Anteriores</button>}
+                {tanda < tandas - 1
+                  ? <button className={`btn sm${okShown === shown.length ? ' primary' : ''}`} onClick={() => { ui('tap'); setTanda(tanda + 1); }}>{okShown === shown.length ? 'Perfectas: siguientes 10' : 'Siguientes 10'}</button>
+                  : <button className="btn sm" onClick={() => setTanda(null)}>Verlas todas</button>}
+              </>
+            )}
+          </div>
           <div className="cr-grid">
-            {items.map((it, i) => (
+            {shown.map((it) => { const i = items.indexOf(it); return (
               <div key={it.id} className="cr-item-w">
                 <button className="cr-item" onClick={() => { ui('open'); setEdit(it); }}>
                   {it.thumb ? <img src={it.thumb} alt="" /> : <span className="cr-ph"><Loader2 className="spin" /></span>}
                   <small>{it.src === 'nueva' && <em className="cr-new">✦</em>}<b>{i + 1}</b> · {WD[weekday(it.date)].slice(0, 3)} {fmtShort(it.date).replace(/^\S+\s/, '')}{it.topic !== 'otro' && <i className={`cr-dot ${it.topic}`} title={it.topic} />}</small>
                 </button>
-                <button className={`cr-ok${it.ok ? ' on' : ''}`} onClick={() => void approve(it)} aria-pressed={!!it.ok} title="Me gusta: guardarla como ejemplo">{it.ok ? <Check /> : null}OK</button>
+                <span className="cr-acts">
+                  <button className="cr-no" onClick={() => { ui('open'); setFix(it); }} title="Esta no me gusta: marcar qué falla"><ThumbsDown /></button>
+                  <button className={`cr-ok${it.ok ? ' on' : ''}`} onClick={() => void approve(it)} aria-pressed={!!it.ok} title="Me gusta: guardarla como ejemplo">{it.ok ? <Check /> : null}OK</button>
+                </span>
+                {sent[it.id] && <span className="cr-sent">✓ en Metricool</span>}
               </div>
-            ))}
+            ); })}
           </div>
           <p className="muted" style={{ fontSize: 12.5, margin: '12px 0 0' }}>Salen hechas y se descargan en un ZIP. Si queréis cambiar alguna, tocadla aquí o retocadla en Canva.</p>
         </section>
@@ -637,6 +841,10 @@ function Create({ client, kit, t, logo, onStyle, setKit }: { client: Client; kit
       {canva && (
         <CanvaImport client={client} kit={kit} setKit={setKit} state={state} today={today} onlyNew={canva === 'new'} onClose={() => setCanva('')}
           onAdd={(fl) => { keep.current = true; setFiles((cur) => [...cur, ...fl.map((file, i) => ({ id: `${Date.now()}-c${cur.length + i}`, file }))]); }} />
+      )}
+      {fix && (
+        <StoryFix clientId={client.id} file={fix.file} t={t} logo={logo} design={fix.design} lessons={kit.lessons ?? []}
+          onClose={() => setFix(null)} onApply={(d, tpl, lesson) => fixApply(fix, d, tpl, lesson)} onLike={(d) => fixLike(fix, d)} />
       )}
       {edit && (
         <EditItem it={edit} t={t} logo={logo} meals={meals} other={other} onClose={() => setEdit(null)} onSave={save}
@@ -646,7 +854,7 @@ function Create({ client, kit, t, logo, onStyle, setKit }: { client: Client; kit
   );
 }
 
-function EditItem({ it, t, logo, meals, other, onClose, onSave, onDelete }: { it: Item; t: StoryTemplate; logo: ImageBitmap | HTMLImageElement | null; meals: boolean; other: (it: Item) => StoryDesign; onClose: () => void; onSave: (x: Item) => void; onDelete: () => void }) {
+export function EditItem({ it, t, logo, meals, other, onClose, onSave, onDelete }: { it: Item; t: StoryTemplate; logo: ImageBitmap | HTMLImageElement | null; meals: boolean; other: (it: Item) => StoryDesign; onClose: () => void; onSave: (x: Item) => void; onDelete: () => void }) {
   const [d, setD] = useState<StoryDesign>(it.design);
   const [topic, setTopic] = useState<Topic>(it.topic);
   const [sel, setSel] = useState<{ side: Side; role: Role } | null>(null);

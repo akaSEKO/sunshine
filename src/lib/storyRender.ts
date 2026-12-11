@@ -62,7 +62,44 @@ export function fixTemplate(t?: Partial<StoryTemplate>): StoryTemplate {
 const css = (f: StoryFont, px: number) => `${f.italic ? 'italic ' : ''}${f.weight} ${Math.round(px * 10) / 10}px "${f.family}"`;
 
 /** Carga las tipografías antes de dibujar (si no, el lienzo usaría la de sistema). */
+/* Cualquier tipografía: las de serie van dentro de la app; las de Google Fonts se piden por nombre;
+   las demás (de Canva, compradas) se suben como archivo y se cargan desde vuestro almacén. */
+const BUNDLED = new Set(STORY_FONTS.map((f) => f.family));
+const linked = new Set<string>();
+const added = new Set<string>();
+async function ensureFont(f: StoryFont) {
+  if (f.src) {
+    const key = `${f.family}|${f.src}`;
+    if (added.has(key)) return;
+    added.add(key);
+    const { resolveMedia } = await import('./media');
+    const url = await resolveMedia(f.src);
+    if (!url) return;
+    try {
+      const face = new FontFace(f.family, `url(${url})`, { weight: String(f.weight || 400), style: f.italic ? 'italic' : 'normal' });
+      await face.load();
+      document.fonts.add(face);
+    } catch { added.delete(key); }
+    return;
+  }
+  if (BUNDLED.has(f.family) || typeof document === 'undefined') return;
+  const spec = `${f.family}|${f.weight}|${f.italic ? 1 : 0}`;
+  if (linked.has(spec)) return;
+  linked.add(spec);
+  const fam = encodeURIComponent(f.family).replace(/%20/g, '+');
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = `https://fonts.googleapis.com/css2?family=${fam}:ital,wght@${f.italic ? 1 : 0},${f.weight || 400}&display=swap`;
+  await new Promise<void>((ok) => { link.onload = () => ok(); link.onerror = () => ok(); document.head.appendChild(link); setTimeout(ok, 4000); });
+}
+/** ¿Se ha cargado de verdad esa tipografía? (para avisar si el nombre no existe) */
+export async function fontAvailable(f: StoryFont): Promise<boolean> {
+  await ensureFont(f);
+  await document.fonts.load(css(f, 40), 'Abc').catch(() => []);
+  return document.fonts.check(css(f, 40), 'Abc');
+}
 export async function loadStoryFonts(t: StoryTemplate) {
+  await Promise.all([t.intro, t.title, t.info].map((f) => ensureFont(f).catch(() => undefined)));
   await Promise.all([t.intro, t.title, t.info].map((f) => document.fonts.load(css(f, 60), 'ÁÑáñ¿?¡!').catch(() => [])));
 }
 

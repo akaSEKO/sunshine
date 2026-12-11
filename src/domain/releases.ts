@@ -5,6 +5,18 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.11',
+    date: '2026-12-11',
+    title: 'Historias de todas las marcas, de 2 semanas en 2 semanas',
+    items: [
+      { e: '🧺', t: 'Historias en lote', d: 'Creador → «Historias en lote»: elegís varias marcas, soltáis las fotos y salen 2 semanas de historias con sus días y su hora. Un botón las programa todas en Metricool.' },
+      { e: '👎', t: '«Esta no me gusta»', d: 'Tocáis donde falla (salen números amarillos), decís qué pasa y Banano la rehace. Lo que aprende sirve para las siguientes. Y se pueden revisar de 10 en 10.' },
+      { e: '🔤', t: 'Cualquier tipografía', d: 'Por su nombre (Google Fonts) o subiendo el archivo de Canva. Además, tamaños como en Canva, logo propio y «lo que no cambia / lo que varía».' },
+      { e: '📦', t: 'Semana lista', d: 'En Metricool, después de un rodaje: soltad todo y Banano lo reparte en las 2 próximas semanas, escribe los copys y pone la mejor hora.' },
+      { e: '✋', t: '«Lo cojo yo» y receta de edición', d: 'Cada pieza dice quién la está haciendo, y al crear sale la receta de edición de la marca.' },
+    ],
+  },
+  {
     v: '1.10',
     date: '2026-12-11',
     title: 'Programar en Metricool, arreglado',

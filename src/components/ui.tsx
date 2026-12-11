@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowLeft, X } from 'lucide-react';
 import { goBack, href, type Route } from '../router';
 import type { Assignee, Client, Swatch } from '../domain/types';
@@ -20,7 +21,8 @@ export function Modal({
       document.body.style.overflow = prev;
     };
   }, [onClose]);
-  return (
+  // Al <body>: así ningún tema (tarjetas con desenfoque o transformaciones) encierra la ventana dentro de una tarjeta
+  return createPortal(
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`sheet${wide ? ' wide' : ''}${cls ? ` ${cls}` : ''}`} role="dialog" aria-modal="true" tabIndex={-1} ref={ref}>
         <div className="sheet-h">
@@ -35,7 +37,8 @@ export function Modal({
         <div className="sheet-b">{children}</div>
         {footer && <div className="sheet-f">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

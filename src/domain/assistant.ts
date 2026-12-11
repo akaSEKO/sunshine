@@ -313,7 +313,46 @@ const storyDesign = {
     topic: { type: 'string', enum: ['desayuno', 'comida', 'otro'] },
   },
 };
+const fixBlock = {
+  type: 'object',
+  description: 'el bloque corregido (arriba o abajo); omítelo para quitarlo',
+  properties: {
+    ...storyBlock.properties,
+    scale: { type: 'number', description: 'tamaño fino del bloque: 1 = el de la plantilla (entre 0.6 y 1.5)' },
+    dy: { type: 'number', description: 'desplazamiento vertical en px de la historia de 1080×1920 (positivo = más abajo); 0 = su sitio' },
+  },
+};
 export const CREATOR_TOOLS = [
+  {
+    name: 'fix_story',
+    description: 'Corrige una historia que no ha gustado según los números que han marcado encima de la imagen y sus comentarios. Cambia lo mínimo para arreglar exactamente lo que dicen.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        top: fixBlock,
+        bottom: fixBlock,
+        logo: { type: 'string', enum: ['arriba', 'abajo', 'no'] },
+        template: {
+          type: 'object',
+          description: 'SOLO si el fallo es de la plantilla (pasaría en todas las historias de la marca: logo siempre muy abajo, letra siempre pequeña…). Si es solo de esta historia, no lo pongas.',
+          properties: {
+            logoW: { type: 'number', description: 'ancho del logo en px (de 1080)' },
+            top: { type: 'number', description: 'línea de arriba en px: el texto no sube de aquí' },
+            bottom: { type: 'number', description: 'línea de abajo en px (de 1920): el texto no baja de aquí' },
+            introScale: { type: 'number', description: 'multiplica el tamaño de las frases de entrada (1.15 = 15 % más grande)' },
+            titleScale: { type: 'number', description: 'multiplica el tamaño de los titulares' },
+            infoScale: { type: 'number', description: 'multiplica el tamaño de la línea pequeña' },
+            color: str('color del texto en hex'),
+            accent: str('color de círculos y líneas en hex'),
+            shade: { type: 'string', enum: ['ninguno', 'bordes', 'oscurecer'] },
+          },
+        },
+        changes: str('qué has cambiado, en una frase sencilla para ellos'),
+        lesson: str('la regla general que aprendes para no repetir el fallo en las siguientes (p. ej. «el titular nunca más pequeño de lo normal»)'),
+      },
+      required: ['changes'],
+    },
+  },
   {
     name: 'shooting_script',
     description: 'Ordena el día (o días) de grabación de un plan de contenido como lo haría un equipo con experiencia: por jornadas y bloques, en un orden práctico y con sentido, con ideas de planos orientativas.',
@@ -571,6 +610,8 @@ export const CREATOR_TOOLS = [
         shade: { type: 'string', enum: ['ninguno', 'bordes', 'oscurecer'], description: 'si la foto va oscurecida para que se lea el texto' },
         examples: { type: 'array', items: storyDesign, description: 'cada historia transcrita tal cual, una por historia (ignora errores evidentes, como textos duplicados)' },
         rules: str('cuándo usan cada texto (horarios por día, desayunos, comidas…)'),
+        fontsSeen: str('qué tipografías reales crees que son (nombre exacto si lo reconoces, p. ej. «Titular: Anton · Entrada: Playfair Display Italic · Horario: Montserrat»), y si alguna parece de Canva o de pago'),
+        layout: str('dónde va cada cosa: altura aproximada de cada bloque (en % desde arriba), tamaño relativo, logo (dónde y cuánto ocupa), sombras o cajas detrás del texto'),
       },
       required: ['summary', 'intro', 'title', 'info', 'examples'],
     },

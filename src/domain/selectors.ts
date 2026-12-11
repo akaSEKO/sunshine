@@ -182,3 +182,10 @@ export function advantage(state: AppState, today: ISODate, clientId: string): { 
   }
   return { days: Math.round((Date.parse(open[0].date) - Date.parse(today)) / 86400000), nextGap: open[0].date, ready };
 }
+
+/** Quién tiene cogida una pieza («Lo cojo yo»), si sigue vigente (12 h). */
+export function claimOf(state: AppState, pieceId?: string): { by: 'jenni' | 'sergio'; at: string } | undefined {
+  const c = pieceId ? state.posts[pieceId]?.claim : undefined;
+  if (!c || Date.now() - Date.parse(c.at) > 12 * 3600_000) return undefined;
+  return c as { by: 'jenni' | 'sergio'; at: string };
+}
