@@ -263,7 +263,7 @@ const SEM: [keyof Sem, RegExp][] = [
   ['timezone', /timezone|^tz$/],
   ['network', /provider|network|social|platform/],
   ['start', /start|init|from|since|begin/],
-  ['end', /^end|enddate|until|^to$|finish/],
+  ['end', /^end|enddate|todate|until|^to$|finish/],
   ['date', /^date$|datetime|publicationdate|scheduledat|scheduledate/],
 ];
 /** Rellena los parámetros de una herramienta según su esquema (o con los nombres de siempre si no lo da). */
@@ -307,7 +307,47 @@ export async function mcpBrands(sb: SupabaseClient) {
 }
 
 /** Programa una publicación con el mismo cuerpo que la API (lo prepara metricool.ts), adaptado a la herramienta de Metricool. */
+/** «2026-12-12T10:00:00» en Madrid → «2026-12-12T10:00:00+01:00» (Metricool pide la fecha con su desfase horario). */
+export function withOffset(dateTime: string, tz = 'Europe/Madrid'): string {
+  const base = dateTime.length === 16 ? `${dateTime}:00` : dateTime.slice(0, 19);
+  const asUtc = Date.parse(`${base}Z`);
+  if (Number.isNaN(asUtc)) return base;
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(asUtc));
+  const v = (k: string) => Number(parts.find((p) => p.type === k)?.value);
+  const local = Date.UTC(v('year'), v('month') - 1, v('day'), v('hour'), v('minute'), v('second'));
+  const mins = Math.round((local - asUtc) / 60000);
+  const sign = mins >= 0 ? '+' : '-';
+  const a = Math.abs(mins);
+  return `${base}${sign}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')}`;
+}
+
+/** Lo último que se intentó programar y qué contestó Metricool (para los datos técnicos). */
+const K_LAST = 'metricool_last_schedule';
+const short = (x: unknown): unknown =>
+  typeof x === 'string' ? (x.startsWith('http') ? x.replace(/\?.*$/, '?…') : x.length > 300 ? x.slice(0, 300) + '…' : x)
+  : Array.isArray(x) ? x.map(short)
+  : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, short(v)])) : x;
+
 export async function mcpSchedule(sb: SupabaseClient, blogId: string, body: Record<string, unknown>) {
+  let tool = '';
+  let sent: Record<string, unknown> = {};
+  try {
+    const r = await mcpScheduleRun(sb, blogId, body, (t, a) => { tool = t; sent = a; });
+    await put(sb, K_LAST, { at: new Date().toISOString(), ok: true, tool, args: short(parseInfo(sent)) });
+    return r;
+  } catch (e) {
+    await put(sb, K_LAST, { at: new Date().toISOString(), ok: false, tool, args: short(parseInfo(sent)), error: (e as Error).message });
+    throw e;
+  }
+}
+const parseInfo = (a: Record<string, unknown>) => {
+  const out = { ...a };
+  for (const [k, v] of Object.entries(out)) if (typeof v === 'string' && v.startsWith('{')) try { out[k] = JSON.parse(v); } catch { /* tal cual */ }
+  return out;
+};
+export const mcpLastSchedule = (sb: SupabaseClient) => get<Record<string, unknown>>(sb, K_LAST);
+
+async function mcpScheduleRun(sb: SupabaseClient, blogId: string, body: Record<string, unknown>, seen: (tool: string, args: Record<string, unknown>) => void) {
   const m = new Metricool(sb);
   const t = await toolFor(m, 'schedule', 'programar');
   const pd = body.publicationDate as { dateTime: string; timezone?: string };
@@ -316,7 +356,8 @@ export async function mcpSchedule(sb: SupabaseClient, blogId: string, body: Reco
     ...body,
   };
   const props: Record<string, any> = t.inputSchema?.properties ?? {};
-  const base = fill(t, { brand: blogId, date: pd.dateTime, timezone: pd.timezone ?? 'Europe/Madrid' }, { date: pd.dateTime, blog_id: Number(blogId) });
+  const dateIso = withOffset(pd.dateTime, pd.timezone ?? 'Europe/Madrid');
+  const base = fill(t, { brand: blogId, date: dateIso, timezone: pd.timezone ?? 'Europe/Madrid' }, { date: pd.dateTime, blog_id: Number(blogId) });
   const wrapKey = Object.keys(props).find((k) => /^(info|post|data|body|payload|publication)$/i.test(k));
   let args: Record<string, unknown>;
   if (!Object.keys(props).length) args = { ...base, info };
@@ -327,6 +368,7 @@ export async function mcpSchedule(sb: SupabaseClient, blogId: string, body: Reco
     args = props && Object.keys(props).length ? Object.fromEntries(Object.entries(flat).filter(([k]) => k in props)) : flat;
     for (const k of Object.keys(props)) if (args[k] === undefined && k in flat) args[k] = flat[k];
   }
+  seen(t.name, args);
   const lack = missing(t, args);
   if (lack.length) throw new Error(`No sé rellenar «${lack.join(', ')}» de la herramienta ${t.name} de Metricool. En Ajustes → Conexiones, copiad los datos técnicos de Metricool y mandádmelos.`);
   const res = await m.call(t.name, args);
@@ -340,7 +382,8 @@ export async function mcpBestHour(sb: SupabaseClient, blogId: string, date: stri
   const tools = await m.tools();
   const t = findTool(tools, 'best');
   if (!t) return null;
-  const args = fill(t, { brand: blogId, start: date, end: date, network: 'instagram', timezone: 'Europe/Madrid' }, { start: date, end: date, blog_id: Number(blogId), provider: 'instagram', timezone: 'Europe%2FMadrid' });
+  const iso = /iso|8601|t00/i.test(JSON.stringify(t.inputSchema ?? {}));
+  const args = fill(t, { brand: blogId, start: iso ? withOffset(`${date}T00:00`) : date, end: iso ? withOffset(`${date}T23:59`) : date, network: 'instagram', timezone: 'Europe/Madrid' }, { start: date, end: date, blog_id: Number(blogId), provider: 'instagram', timezone: 'Europe%2FMadrid' });
   const res = await m.call(t.name, args);
   const rows: any[] = res?.data ?? res?.items ?? (Array.isArray(res) ? res : []);
   let best: { h: number; v: number } | null = null;
@@ -408,6 +451,7 @@ export async function mcpCapabilities(sb: SupabaseClient) {
     canUpdate: tools.some((t) => /update/i.test(t.name) && /schedul/i.test(t.name)),
     canDelete: tools.some((t) => /delete/i.test(t.name)),
     // Para mandárselo a Claude si algo falla
+    last: await mcpLastSchedule(sb).catch(() => null),
     technical: tools.map((t) => ({ name: t.name, description: (t.description ?? '').slice(0, 400), inputSchema: t.inputSchema })),
   };
 }

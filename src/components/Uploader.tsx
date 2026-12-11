@@ -606,6 +606,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
     for (let k = 0; k < 600 && itemsRef.current.some((i) => i.st === 'cola' || i.st === 'subiendo'); k++) await new Promise((r) => setTimeout(r, 500));
     const cur = Object.fromEntries(itemsRef.current.map((i) => [i.id, i]));
     let ok = 0;
+    let firstErr = '';
     for (const t of list) {
       const { manual, nets } = check(t);
       const files = (boardRef.current[t.id] ?? []).map((id) => cur[id]).filter(Boolean);
@@ -661,11 +662,12 @@ function Uploader({ onClose }: { onClose: () => void }) {
         setResults((x) => ({ ...x, [t.id]: { ok: true, msg: draft ? 'Borrador en Metricool (sin copy)' : manual.length ? `${what} con aviso al móvil · ${fmtShort(date)} ${time}` : `${what} · ${fmtShort(date)} ${time}` } }));
         ok++;
       } catch (e) {
+        firstErr ||= (e as Error).message;
         setResults((x) => ({ ...x, [t.id]: { ok: false, msg: (e as Error).message } }));
       }
     }
     setBusy('');
-    toast(ok === list.length ? `Listo: ${ok} programada${ok === 1 ? '' : 's'}` : `${ok} de ${list.length} programadas. Las que fallaron se pueden reintentar.`);
+    toast(ok === list.length ? `Listo: ${ok} programada${ok === 1 ? '' : 's'}` : `${ok} de ${list.length} programadas.${firstErr ? ` Metricool dice: «${firstErr.slice(0, 160)}».` : ''} Las que fallaron se pueden reintentar (el motivo sale en cada una).`);
   };
 
   /* ---------- Copys pegados ---------- */

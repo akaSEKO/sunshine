@@ -2756,3 +2756,5 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .cv-page.known small { background: #555; }
 .conn-line { display: grid; gap: 2px; margin: 14px 0 6px; font-size: 13.5px; }
 .conn-line .muted { font-size: 12.5px; }
+.mc-last { display: block; margin-top: 6px; color: #c0392b; }
+.mc-last.ok { color: #1f9d6b; }

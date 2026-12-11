@@ -501,7 +501,7 @@ export function AssistantMemory() {
 /** Conectar Metricool por su MCP (funciona con el plan Starter): una vez, entrando en Metricool y aceptando. */
 /** Lo que Metricool deja enviar desde Sunshine (lo demás se termina con el aviso al móvil). */
 function McCaps() {
-  const [c, setC] = useState<{ fields: Record<string, boolean>; tools?: string[]; technical?: unknown } | null>(null);
+  const [c, setC] = useState<{ fields: Record<string, boolean>; tools?: string[]; technical?: unknown; last?: { at: string; ok: boolean; error?: string } | null } | null>(null);
   useEffect(() => {
     apiFetch('/api/metricool/capabilities', undefined, 'GET').then(async (r) => r?.ok && setC(await r.json())).catch(() => undefined);
   }, []);
@@ -513,9 +513,14 @@ function McCaps() {
     <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>
       Metricool deja enviar desde Sunshine: {yes.map((k) => names[k]).join(', ') || '—'}.{no.length ? ` Con aviso al móvil: ${no.map((k) => names[k]).join(', ')}.` : ''}{' '}
       <button type="button" className="linklike" onClick={async () => {
-        await navigator.clipboard?.writeText(JSON.stringify(c.technical ?? c.tools ?? {}, null, 1)).catch(() => undefined);
+        await navigator.clipboard?.writeText(JSON.stringify({ ultimoIntento: c.last ?? null, herramientas: c.technical ?? c.tools ?? {} }, null, 1)).catch(() => undefined);
         toast('Copiado: pegádselo a Claude si algo de Metricool falla.');
       }}>Copiar datos técnicos (para Claude)</button>
+      {c.last && (
+        <span className={`mc-last${c.last.ok ? ' ok' : ''}`}>
+          Último intento de programar ({new Date(c.last.at).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}): {c.last.ok ? 'bien ✓' : `falló · ${c.last.error ?? ''}`}
+        </span>
+      )}
     </p>
   );
 }
