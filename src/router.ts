@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 // Rutas por hash simple (#inicio, #cliente-big…): funcionan igual en la PWA y en la vista previa.
 export type Route =
   | { name: 'inicio' }
-  | { name: 'journal' }
   | { name: 'foco' }
   | { name: 'cobros' }
   | { name: 'calendario' }
@@ -24,7 +23,6 @@ export type Route =
 export function parse(hash: string): Route {
   const h = hash.replace(/^#/, '');
   if (h === 'calendario') return { name: 'calendario' };
-  if (h === 'journal') return { name: 'journal' };
   if (h === 'foco') return { name: 'foco' };
   if (h === 'cobros') return { name: 'cobros' };
   if (h === 'tareas-jenni') return { name: 'tareas', user: 'jenni' };

@@ -379,16 +379,6 @@ Un copy por publicación (las ${plan.items.length}), con el tono de la marca y v
   return ((tu?.input?.copies ?? []) as PlanCopy[]).filter((x) => x && typeof x.copy === 'string' && Number.isFinite(x.i));
 }
 
-/* ---------- Mensaje del cliente → tareas ---------- */
-export interface MessageTask { title: string; clientId?: string; date: string; time?: string; kind: 'otra' | 'post' | 'story' | 'reunion' | 'rodaje'; assignee?: 'jenni' | 'sergio' | 'ambos'; note?: string }
-export async function tasksFromMessage(state: AppState, today: ISODate, text: string, clientId?: string): Promise<{ tasks: MessageTask[]; reply?: string }> {
-  const c = state.clients.find((x) => x.id === clientId);
-  const ask = `Mensaje de ${c ? `${c.name} (id ${c.id})` : 'un cliente (deduce cuál por el contenido, si puedes)'}:\n«${text.slice(0, 4000)}»\n\nSaca las tareas. Si la marca es de una sola persona (responsable en la lista), asígnasela; si no, a quien tenga más sentido o «ambos».`;
-  const r = await callAssistant([{ role: 'user', content: ask }], buildContext(state, today), 'tasks_from_message');
-  const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
-  return { tasks: (tu?.input?.tasks ?? []) as MessageTask[], reply: tu?.input?.reply };
-}
-
 /* ---------- Memoria de marca que se llena sola ---------- */
 export async function learnBrand(state: AppState, today: ISODate, clientId: string, material: string): Promise<string[]> {
   const c = state.clients.find((x) => x.id === clientId);

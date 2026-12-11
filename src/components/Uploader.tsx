@@ -800,7 +800,7 @@ function Uploader({ onClose }: { onClose: () => void }) {
     <Modal
       wide
       cls="up-sheet"
-      title="Subir publicaciones"
+      title="Metricool"
       sub={n ? `${n} archivo${n === 1 ? '' : 's'} · ${placed} colocado${placed === 1 ? '' : 's'}${items.some((i) => i.st === 'cola' || i.st === 'subiendo') ? ' · subiendo…' : ''}` : 'Suelta todo lo del móvil, di qué va dónde y Banano lo reparte y escribe los copys.'}
       onClose={close}
       footer={

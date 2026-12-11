@@ -5,6 +5,16 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.7',
+    date: '2026-12-11',
+    title: 'Más ordenada',
+    items: [
+      { e: '🟨', t: 'Botones grandes al entrar', d: 'Inicio, Foco, Plan, Tareas, Metricool y Hoy toca grabación, cada uno con lo que hay hoy. Lo demás, en «Todo lo demás» (o en tu letra de arriba).' },
+      { e: '📤', t: 'Metricool', d: '«Subir publicaciones» ahora se llama Metricool. Fuera «Programar la semana» y «Mensaje de un cliente»; el Journal, quitado de momento.' },
+      { e: '🛠️', t: 'Metricool, arreglado', d: 'La fecha ya va como la pide Metricool. Si algo falla, el aviso dice el motivo y en Ajustes → Conexiones sale el último intento.' },
+    ],
+  },
+  {
     v: '1.6',
     date: '2026-12-10',
     title: 'Creador en directo, Canva y Meta Ads',

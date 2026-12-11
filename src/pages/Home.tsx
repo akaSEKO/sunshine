@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, Camera, CalendarCheck, ImageUp, MessageSquareText, Plus, Shuffle } from 'lucide-react';
+import { ArrowUpRight, Camera, ImageUp, Plus, Shuffle } from 'lucide-react';
 import { openUploader } from '../components/Uploader';
 import { useStore } from '../store/store';
 import { TileRow } from '../components/ui';
@@ -15,9 +15,7 @@ import { Linkified } from '../components/Notes';
 import { Avatar } from '../components/ui';
 import { isHoliday } from '../domain/engine';
 import { FilmedCards, SpreadLateSheet, openShootDay } from '../components/ShootDay';
-import { WeekScheduler } from '../components/WeekScheduler';
 import { StoryBankPicker, isEmptyStory } from '../components/StoryBank';
-import { MessageToTasks } from '../components/MessageToTasks';
 import { isMovable } from '../domain/shootDay';
 
 function greeting() {
@@ -57,9 +55,7 @@ export default function Home() {
   const { state, today } = useStore();
   const [newTask, setNewTask] = useState(false);
   const [spread, setSpread] = useState(false);
-  const [week, setWeek] = useState(false);
   const [bankFor, setBankFor] = useState<Task | null>(null);
-  const [msg, setMsg] = useState(false);
   const me = state.currentUser;
   const clients = state.clients.filter((c) => !c.archived);
   const all = Object.values(state.tasks);
@@ -135,9 +131,7 @@ export default function Home() {
         tiles={[
           { key: 'tarea', label: 'Nueva tarea', sub: 'Para hoy u otro día', icon: Plus, c: '#ff7a45', onClick: () => setNewTask(true) },
           { key: 'grabar', label: 'Hoy toca grabación', sub: 'Os dejo el día libre', icon: Camera, c: '#5b7cff', onClick: () => openShootDay({}) },
-          { key: 'subir', label: 'Subir publicaciones', sub: 'Fotos y vídeos del móvil', icon: ImageUp, c: '#f2a516', onClick: openUploader },
-          { key: 'semana', label: 'Programar la semana', sub: 'Copys y Metricool', icon: CalendarCheck, c: '#2fae8f', onClick: () => setWeek(true) },
-          { key: 'msg', label: 'Mensaje de un cliente', sub: 'Lo paso a tareas', icon: MessageSquareText, c: '#e2559b', onClick: () => setMsg(true) },
+          { key: 'subir', label: 'Metricool', sub: 'Subir y programar', icon: ImageUp, c: '#f2a516', onClick: openUploader },
         ]}
       />
 
@@ -323,9 +317,7 @@ export default function Home() {
       </div>
       {newTask && <NewTaskSheet onClose={() => setNewTask(false)} />}
       {spread && <SpreadLateSheet late={movableLate} onClose={() => setSpread(false)} />}
-      {week && <WeekScheduler onClose={() => setWeek(false)} />}
       {bankFor && <StoryBankPicker task={bankFor} onClose={() => setBankFor(null)} />}
-      {msg && <MessageToTasks onClose={() => setMsg(false)} />}
     </>
   );
 }

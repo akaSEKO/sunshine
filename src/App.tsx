@@ -34,7 +34,6 @@ import { ui } from './lib/uisound';
 
 // Pantallas pesadas: se cargan al abrirlas (la app arranca antes)
 const Settings = lazy(() => import('./pages/Settings'));
-const Journal = lazy(() => import('./pages/Journal'));
 const Focus = lazy(() => import('./pages/Focus'));
 const Finance = lazy(() => import('./pages/Finance'));
 const PhotoEdit = lazy(() => import('./pages/PhotoEdit'));
@@ -155,7 +154,6 @@ export default function App() {
   const page = (() => {
     switch (route.name) {
       case 'calendario': return <Calendar />;
-      case 'journal': return <Journal />;
       case 'foco': return <Focus />;
       case 'cobros': return <Finance />;
       case 'tareas': return <Tasks user={route.user} />;
@@ -225,7 +223,7 @@ export default function App() {
       <InboxHost ready={!splashOn && boot === 'app'} />
       <WhatsNewHost ready={!splashOn && boot === 'app'} />
       <RowMenuHost />
-      {boot === 'hub' && <Hub first={hubFirst} onClose={() => setBoot('app')} />}
+      {boot === 'hub' && <Hub first={hubFirst} onClose={() => setBoot('app')} onAll={() => setMenu(true)} />}
       {splash}
       <ToastHost />
     </div>

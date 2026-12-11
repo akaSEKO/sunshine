@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  BookHeart, CalendarDays, Images, Clapperboard, Euro, FolderKanban, Headphones, House, LayoutTemplate, ListChecks, Settings as SettingsIcon, Sparkles, Users, WandSparkles, Zap,
+  Camera, CalendarDays, Images, Clapperboard, Euro, FolderKanban, Headphones, House, LayoutTemplate, ListChecks, Settings as SettingsIcon, Sparkles, Users, WandSparkles, Zap,
   type LucideIcon, Lightbulb, ImageUp } from 'lucide-react';
 import { useStore } from '../store/store';
 import { go, href, type Route } from '../router';
 import { APODOS, BananoSvg, SALUDOS } from './Banano';
 import { openAssistant } from './Assistant';
 import { openUploader } from './Uploader';
+import { openShootDay } from './ShootDay';
+import { isPiece, overdue, pieceState } from '../domain/selectors';
 import { anim, BOUNCY, buzz, POP, SOFT } from '../lib/motion';
 import { ui } from '../lib/uisound';
 
@@ -36,14 +38,14 @@ export function accessCatalog(me: 'jenni' | 'sergio'): Access[] {
     { key: 'inicio', label: 'Inicio', icon: House, c: '#ffd84d', c2: '#ffab2e', route: { name: 'inicio' } },
     { key: 'tareas', label: 'Tareas', icon: ListChecks, c: '#8fe3bd', c2: '#2fbf8a', route: { name: 'tareas', user: me } },
     { key: 'foco', label: 'Foco', icon: Headphones, c: '#b9a3ff', c2: '#7c5cff', route: { name: 'foco' } },
-    { key: 'journal', label: 'Journal', icon: BookHeart, c: '#ff9cc6', c2: '#ff5c9a', route: { name: 'journal' } },
     { key: 'planes', label: 'Plan', icon: LayoutTemplate, c: '#8cc8ff', c2: '#3f8cff', route: { name: 'planes' } },
     { key: 'fotos', label: 'Edición de foto', icon: WandSparkles, c: '#ffab84', c2: '#ff6f3c', route: { name: 'fotos' } },
     { key: 'cobros', label: 'Cobros y gastos', icon: Euro, c: '#c6e86a', c2: '#7fbf1f', route: { name: 'cobros' } },
     { key: 'ideas', label: 'Ideas Flash', icon: Zap, c: '#6fe0d8', c2: '#13b5a8', route: { name: 'ideas' } },
     { key: 'creador', label: 'Creador', icon: Images, c: '#ffb3d9', c2: '#e14fa0', route: { name: 'creador' } },
     { key: 'caja', label: 'Biblioteca', icon: Lightbulb, c: '#fff08a', c2: '#f5b800', route: { name: 'caja' } },
-    { key: 'subir', label: 'Subir publicaciones', icon: ImageUp, c: '#ffd27a', c2: '#f29a16', action: () => openUploader() },
+    { key: 'subir', label: 'Metricool', icon: ImageUp, c: '#ffd27a', c2: '#f29a16', action: () => openUploader() },
+    { key: 'grabar', label: 'Hoy toca grabación', icon: Camera, c: '#9fb3ff', c2: '#5b7cff', route: { name: 'inicio' }, action: () => openShootDay({}) },
     { key: 'ayudante', label: 'Ayudante', icon: Sparkles, c: '#ffe27a', c2: '#ffc21a', action: () => openAssistant() },
     { key: 'calendario', label: 'Calendario', icon: CalendarDays, c: '#ffb1a8', c2: '#f2545b', route: { name: 'calendario' } },
     { key: 'clientes', label: 'Clientes', icon: Users, c: '#a9b8ff', c2: '#5468ff', route: { name: 'clientes' } },
@@ -53,18 +55,6 @@ export function accessCatalog(me: 'jenni' | 'sergio'): Access[] {
     { key: 'ajustes', label: 'Ajustes', icon: SettingsIcon, c: '#d6d6d6', c2: '#8a8a8a', route: { name: 'ajustes' } },
   ];
 }
-const DEFAULT_KEYS = ['inicio', 'tareas', 'foco', 'journal', 'planes', 'fotos', 'cobros', 'ideas', 'ayudante'];
-const KEYS = 'sunshine.accesos';
-const loadKeys = (): string[] => {
-  try {
-    const k = JSON.parse(localStorage.getItem(KEYS) ?? 'null');
-    if (Array.isArray(k) && k.length === 9) return k;
-  } catch {
-    /* */
-  }
-  return DEFAULT_KEYS;
-};
-
 export function runAccess(a: Access) {
   if (a.route) go(a.route);
   if (a.action) setTimeout(a.action, 350);
@@ -135,168 +125,85 @@ export function Splash({ ready, onLeave, onGone }: { ready: boolean; onLeave: ()
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 const DONDE = ['¿A dónde vamos?', '¿Por dónde empezamos?', '¿Qué toca hoy?', '¿Qué hacemos hoy?', '¿Qué abrimos?', '¿Qué tal va el día?'];
 
-export function Hub({ onClose, first }: { onClose: (a?: Access) => void; first: boolean }) {
-  const { state } = useStore();
+/** Al entrar: seis botones grandes, con lo que hay hoy en cada uno. Todo lo demás, en «Todo Sunshine». */
+const BIG = ['inicio', 'foco', 'planes', 'tareas', 'subir', 'grabar'];
+export function Hub({ onClose, first, onAll }: { onClose: (a?: Access) => void; first: boolean; onAll?: () => void }) {
+  const { state, today } = useStore();
   const me = state.currentUser;
   const cat = useMemo(() => accessCatalog(me), [me]);
-  const [keys, setKeys] = useState(loadKeys);
-  const [edit, setEdit] = useState(false);
-  const [sel, setSel] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const grid = useRef<HTMLDivElement>(null);
-  const lp = useRef<{ t?: ReturnType<typeof setTimeout>; fired: boolean }>({ fired: false });
   const [hello] = useState(() => {
     const h = new Date().getHours();
     const s = pick(SALUDOS.filter((x) => !(x === 'buenos días' && h >= 14)));
     const a = pick(APODOS);
     return { s, a, head: s === 'qué pasó' ? `¿Qué pasó, ${a}?` : `${s[0].toUpperCase()}${s.slice(1)}, ${a}`, sub: pick(DONDE) };
   });
-  const tiles = keys.map((k) => cat.find((c) => c.key === k)).filter(Boolean) as Access[];
-  const rest = cat.filter((c) => !keys.includes(c.key));
   const date = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+  const tiles = BIG.map((k) => cat.find((c) => c.key === k)).filter(Boolean) as Access[];
+
+  // Lo que hay hoy, para cada botón
+  const info = useMemo(() => {
+    const all = Object.values(state.tasks);
+    const pieces = all.filter((t) => isPiece(t) && t.date === today && t.status !== 'omitida');
+    const st = pieces.filter((t) => t.kind === 'story').length;
+    const po = pieces.filter((t) => t.kind === 'post').length;
+    const mine = all.filter((t) => !isPiece(t) && t.date === today && (t.assignee === me || t.assignee === 'ambos') && t.status !== 'hecha' && t.status !== 'omitida').length;
+    const late = overdue(state, today).length;
+    const toSchedule = all.filter((t) => isPiece(t) && t.date >= today && pieceState(t) === 'sin-programar').length;
+    const plans = state.plans.filter((p) => p.status !== 'aprobado').length;
+    const n = (x: number, one: string, many: string) => `${x} ${x === 1 ? one : many}`;
+    return {
+      inicio: pieces.length ? [st && n(st, 'story', 'stories'), po && n(po, 'post', 'posts')].filter(Boolean).join(' y ') + ' hoy' : 'Hoy no se sube nada',
+      foco: 'Una cosa detrás de otra',
+      planes: plans ? n(plans, 'plan a medias', 'planes a medias') : 'Planes de contenido',
+      tareas: mine ? `${n(mine, 'tarea', 'tareas')} hoy${late ? ` · ${late} atrasadas` : ''}` : late ? `${n(late, 'atrasada', 'atrasadas')}` : 'Nada para hoy',
+      subir: toSchedule ? `${n(toSchedule, 'lista', 'listas')} sin programar` : 'Subir y programar',
+      grabar: 'Os dejo el día libre',
+    } as Record<string, string>;
+  }, [state, today, me]);
 
   useEffect(() => {
     const r = root.current;
     if (!r) return;
     [...r.querySelectorAll('.hub-anim')].forEach((e, i) => anim(e, [{ opacity: 0, translate: '0 14px' }, { opacity: 1, translate: '0 0' }], { ...SOFT, delay: (first ? 420 : 0) + i * 50, fill: 'backwards' }));
-    [...r.querySelectorAll('.hub-tile')].forEach((e, i) =>
-      anim(e, [{ opacity: 0, translate: '0 26px', scale: 0.7 }, { opacity: 1, translate: '0 0', scale: 1 }], { ...POP, delay: (first ? 520 : 60) + i * 45, fill: 'backwards' }),
+    [...r.querySelectorAll('.hub-big')].forEach((e, i) =>
+      anim(e, [{ opacity: 0, translate: '0 26px', scale: 0.85 }, { opacity: 1, translate: '0 0', scale: 1 }], { ...POP, delay: (first ? 520 : 60) + i * 55, fill: 'backwards' }),
     );
   }, [first]);
 
-  const save = (k: string[]) => {
-    setKeys(k);
-    localStorage.setItem(KEYS, JSON.stringify(k));
-  };
-  const flip = (mutate: () => void) => {
-    const g = grid.current;
-    const before = new Map([...(g?.children ?? [])].map((el) => [(el as HTMLElement).dataset.k, el.getBoundingClientRect()]));
-    mutate();
-    requestAnimationFrame(() => {
-      [...(g?.children ?? [])].forEach((el) => {
-        const b = before.get((el as HTMLElement).dataset.k);
-        if (!b) return anim(el, [{ scale: 0.4, opacity: 0 }, { scale: 1, opacity: 1 }], POP);
-        const n = el.getBoundingClientRect();
-        if (b.left !== n.left || b.top !== n.top) anim(el, [{ translate: `${b.left - n.left}px ${b.top - n.top}px` }, { translate: '0 0' }], SOFT);
-      });
-    });
-  };
   const leave = async (a?: Access) => {
     ui('enter');
     buzz(8);
     const r = root.current;
-    if (a) anim(r?.querySelector(`[data-k="${a.key}"] .app-ic`), [{ scale: 1 }, { scale: 1.25 }], { duration: 260, easing: 'ease-out', fill: 'forwards' });
-    const x = anim(r, [{ opacity: 1, scale: 1 }, { opacity: 0, scale: 1.06 }], { duration: 300, easing: 'ease-in', fill: 'forwards' });
+    if (a) anim(r?.querySelector(`[data-k="${a.key}"]`), [{ scale: 1 }, { scale: 1.04 }], { duration: 220, easing: 'ease-out', fill: 'forwards' });
+    const x = anim(r, [{ opacity: 1, scale: 1 }, { opacity: 0, scale: 1.04 }], { duration: 300, easing: 'ease-in', fill: 'forwards' });
     if (a) runAccess(a);
     await x?.finished.catch(() => {});
     onClose(a);
     window.dispatchEvent(new CustomEvent('sunshine:hello', { detail: { avoid: `${hello.s}|${hello.a}` } }));
-  };
-  const tap = (i: number) => {
-    if (!edit) return void leave(tiles[i]);
-    ui('tap');
-    if (sel === null) return setSel(i);
-    if (sel === i) return setSel(null);
-    const k = [...keys];
-    [k[sel], k[i]] = [k[i], k[sel]];
-    flip(() => save(k));
-    setSel(null);
-    buzz(12);
-  };
-  const replace = (key: string) => {
-    if (sel === null) return;
-    const k = [...keys];
-    k[sel] = key;
-    flip(() => save(k));
-    setSel(null);
-    ui('pick');
-  };
-
-  // El brillo sigue al dedo: pasa de un botón a otro y, al soltar, entra en el que esté debajo
-  const [hot, setHot] = useState<number | null>(null);
-  const hotRef = useRef<number | null>(null);
-  const tileAt = (x: number, y: number): number | null => {
-    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('.hub-tile');
-    if (!el || !grid.current?.contains(el)) return null;
-    return [...grid.current.children].indexOf(el);
-  };
-  const setHotI = (i: number | null) => {
-    if (hotRef.current === i) return;
-    hotRef.current = i;
-    setHot(i);
-    if (i !== null) { buzz(4); ui('tap'); }
-    clearTimeout(lp.current.t);
-    if (i !== null && !edit)
-      lp.current.t = setTimeout(() => {
-        lp.current.fired = true;
-        hotRef.current = null;
-        setHot(null);
-        setEdit(true);
-        buzz(25);
-        ui('open');
-      }, 560);
-  };
-  const pDown = (e: React.PointerEvent) => {
-    lp.current.fired = false;
-    (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
-    setHotI(tileAt(e.clientX, e.clientY));
-  };
-  const pMove = (e: React.PointerEvent) => {
-    if (hotRef.current === null && e.buttons === 0 && e.pointerType === 'mouse') return;
-    if (e.pointerType !== 'mouse' || e.buttons) setHotI(tileAt(e.clientX, e.clientY));
-  };
-  const pUp = (e: React.PointerEvent) => {
-    clearTimeout(lp.current.t);
-    const i = tileAt(e.clientX, e.clientY);
-    hotRef.current = null;
-    setHot(null);
-    if (lp.current.fired) return;
-    if (i !== null) tap(i);
-  };
-  const pCancel = () => {
-    clearTimeout(lp.current.t);
-    hotRef.current = null;
-    setHot(null);
   };
 
   return (
     <div className="hub" ref={root}>
       <div className="hub-top hub-anim">
         <Wordmark />
-        {edit && <button className="hub-done" onClick={() => { setEdit(false); setSel(null); ui('close'); }}>Hecho</button>}
       </div>
       <p className="hub-k hub-anim">{date}</p>
       <h1 className="hub-h hub-anim">{hello.head}</h1>
       <p className="hub-s hub-anim">{hello.sub}</p>
-      <div className={`hub-grid${edit ? ' wiggle' : ''}`} ref={grid} onPointerDown={pDown} onPointerMove={pMove} onPointerUp={pUp} onPointerCancel={pCancel} onPointerLeave={(e) => e.pointerType === 'mouse' && pCancel()}>
-        {tiles.map((a, i) => (
-          <button
-            key={a.key}
-            data-k={a.key}
-            className={`hub-tile${sel === i ? ' sel' : ''}${hot === i ? ' hot' : ''}`}
-            onContextMenu={(e) => e.preventDefault()}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), tap(i))}
-          >
-            <AppIcon a={a} />
-            <b>{a.label}</b>
-          </button>
-        ))}
+      <div className="hub-bigs">
+        {tiles.map((a) => {
+          const Icon = a.icon;
+          return (
+            <button key={a.key} data-k={a.key} className="hub-big" style={{ ['--c' as any]: a.c, ['--c2' as any]: a.c2 }} onClick={() => void leave(a)}>
+              <span className="hb-ic"><Icon /></span>
+              <b>{a.label}</b>
+              <small>{info[a.key] ?? ''}</small>
+            </button>
+          );
+        })}
       </div>
-      {edit ? (
-        <div className="hub-edit hub-anim">
-          <p>{sel === null ? 'Toca uno para moverlo o cambiarlo' : 'Toca otro para intercambiarlos, o elige cuál poner:'}</p>
-          {sel !== null && (
-            <div className="hub-rest">
-              {rest.map((a) => (
-                <button key={a.key} onClick={() => replace(a.key)}><AppIcon a={a} size={44} /><small>{a.label}</small></button>
-              ))}
-            </div>
-          )}
-          <button className="hub-reset" onClick={() => flip(() => { save(DEFAULT_KEYS); setSel(null); })}>Volver a los de siempre</button>
-        </div>
-      ) : (
-        <p className="hub-hint hub-anim">Toca uno para entrar · Banano te espera dentro</p>
-      )}
+      {onAll && <button className="hub-all hub-anim" onClick={() => { void leave(); setTimeout(onAll, 320); }}>Todo lo demás</button>}
     </div>
   );
 }

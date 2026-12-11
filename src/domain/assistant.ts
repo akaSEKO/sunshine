@@ -37,7 +37,7 @@ export const TOOLS: ToolDef[] = [
     input_schema: {
       type: 'object',
       properties: {
-        to: { type: 'string', enum: ['inicio', 'journal', 'calendario', 'tareas', 'foco', 'clientes', 'cobros', 'rodajes', 'proyectos', 'ideas', 'ajustes'] },
+        to: { type: 'string', enum: ['inicio', 'calendario', 'tareas', 'foco', 'clientes', 'cobros', 'rodajes', 'proyectos', 'ideas', 'ajustes'] },
         clientId: str('para abrir la ficha de un cliente'),
         taskId: str('para abrir una tarea'),
       },
@@ -68,19 +68,6 @@ export const TOOLS: ToolDef[] = [
       type: 'object',
       properties: { taskId: str('id'), state: { type: 'string', enum: ['terminado', 'programado', 'subido', 'hecha', 'pendiente', 'quitar'] } },
       required: ['taskId', 'state'],
-    },
-  },
-  {
-    name: 'create_routine_block',
-    description: 'Añade un bloque a la rutina personal (Journal) del usuario que habla, p. ej. "jueves gym a las 18:00".',
-    input_schema: {
-      type: 'object',
-      properties: {
-        title: str('qué es'), start: str('HH:MM'), end: str('HH:MM opcional'), days,
-        notify: { type: 'boolean', description: 'avisar con notificación (por defecto sí)' },
-        before: { type: 'integer', description: 'minutos de antelación del aviso (por defecto 10)' },
-      },
-      required: ['title', 'days'],
     },
   },
   {
@@ -623,33 +610,6 @@ export const CREATOR_TOOLS = [
         },
       },
       required: ['copies'],
-    },
-  },
-  {
-    name: 'tasks_from_message',
-    description: 'Convierte un mensaje de un cliente (WhatsApp, audio transcrito, correo) en tareas concretas para la agencia. Una tarea por cada cosa que piden. Fechas reales (YYYY-MM-DD) calculadas desde hoy; si no dicen fecha, la que tenga sentido (antes de cuando lo necesiten).',
-    input_schema: {
-      type: 'object',
-      properties: {
-        tasks: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              title: str('título corto y claro («Story del menú nuevo»)'),
-              clientId: str('id de la marca (de la lista), si se sabe'),
-              date: str('YYYY-MM-DD'),
-              time: str('HH:MM si dicen una hora'),
-              kind: { type: 'string', enum: ['otra', 'post', 'story', 'reunion', 'rodaje'] },
-              assignee: { type: 'string', enum: ['jenni', 'sergio', 'ambos'] },
-              note: str('detalles útiles del mensaje para hacerla'),
-            },
-            required: ['title', 'date', 'kind'],
-          },
-        },
-        reply: str('respuesta breve y amable para el cliente confirmando lo que haremos (opcional)'),
-      },
-      required: ['tasks'],
     },
   },
   {
