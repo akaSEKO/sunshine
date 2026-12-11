@@ -149,7 +149,7 @@ function MeetingSheet({ id, onClose }: { id?: string; onClose: () => void }) {
   );
 }
 
-export default function Shoots() {
+export default function Shoots({ embedded }: { embedded?: boolean } = {}) {
   const { state, today } = useStore();
   const [shoot, setShoot] = useState<string | 'new' | null>(null);
   const [meeting, setMeeting] = useState<string | 'new' | null>(null);
@@ -165,15 +165,22 @@ export default function Shoots() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <p className="kicker">Semanas 3 y 4: rodajes, fotografía y reuniones</p>
-          <h1>Rodajes y reuniones</h1>
-        </div>
-        <div className="actions">
+      {embedded ? (
+        <div className="card-h shoots-h" id="rodajes">
+          <h2>Rodajes y reuniones</h2>
           <button className="btn ghost sm" onClick={() => setPast(!past)}><History />{past ? 'Ver próximos' : 'Ver anteriores'}</button>
         </div>
-      </div>
+      ) : (
+        <div className="page-head">
+          <div>
+            <p className="kicker">Semanas 3 y 4: rodajes, fotografía y reuniones</p>
+            <h1>Rodajes y reuniones</h1>
+          </div>
+          <div className="actions">
+            <button className="btn ghost sm" onClick={() => setPast(!past)}><History />{past ? 'Ver próximos' : 'Ver anteriores'}</button>
+          </div>
+        </div>
+      )}
       <TileRow
         label="Nuevo"
         tiles={[

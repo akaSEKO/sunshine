@@ -214,7 +214,10 @@ export function BananoFab({ onOpen, pending }: { onOpen: () => void; pending: nu
     };
     // El saludo llega al entrar desde los botones de acceso (evento «sunshine:hello»)
     let first: ReturnType<typeof setTimeout> | undefined;
+    // Solo una vez al día (tapaba botones en el móvil)
     const onHello = (e: Event) => {
+      const day = new Date().toISOString().slice(0, 10);
+      try { if (localStorage.getItem('sunshine.hola') === day) return; localStorage.setItem('sunshine.hola', day); } catch { /* */ }
       clearTimeout(first);
       first = setTimeout(() => show(greeting(undefined, (e as CustomEvent).detail?.avoid)), 650);
     };
@@ -223,10 +226,11 @@ export function BananoFab({ onOpen, pending }: { onOpen: () => void; pending: nu
     window.addEventListener('sunshine:say', onSay);
     let next: ReturnType<typeof setTimeout>;
     const schedule = () => {
+      // Frases de ánimo: como mucho cada ~2 horas
       next = setTimeout(() => {
         if (document.visibilityState === 'visible') show(cheer(pendingRef.current));
         schedule();
-      }, (25 + Math.random() * 10) * 60000);
+      }, (110 + Math.random() * 20) * 60000);
     };
     schedule();
     return () => {

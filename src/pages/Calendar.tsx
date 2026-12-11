@@ -1,3 +1,4 @@
+import Shoots from './Shoots';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useStore } from '../store/store';
@@ -334,6 +335,7 @@ export default function Calendar() {
         {!mobile && <span>Arrastra una tarea a otro día para cambiarla de fecha.</span>}
       </div>
       {newOn && <NewTaskSheet date={newOn} clientId={client || undefined} onClose={() => setNewOn(null)} />}
+      <div className="cal-shoots"><Shoots embedded /></div>
     </>
   );
 }

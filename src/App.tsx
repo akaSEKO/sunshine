@@ -16,7 +16,6 @@ import Calendar from './pages/Calendar';
 import Tasks from './pages/Tasks';
 import Clients from './pages/Clients';
 import ClientDetail from './pages/ClientDetail';
-import Shoots from './pages/Shoots';
 import Projects from './pages/Projects';
 import Login from './pages/Login';
 import { Assistant } from './components/Assistant';
@@ -160,7 +159,7 @@ export default function App() {
       case 'tareas': return <Tasks user={route.user} />;
       case 'clientes': return <Clients />;
       case 'cliente': return <ClientDetail id={route.id} />;
-      case 'rodajes': return <Shoots />;
+      case 'rodajes': return <Calendar />;
       case 'proyectos': return <Projects />;
       case 'ideas': return <IdeaBox />;
       case 'fotos': return <PhotoEdit />;

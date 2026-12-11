@@ -12,6 +12,8 @@ import { apiFetch } from '../lib/notify';
 import { cloudEnabled } from '../lib/supabase';
 import { useMedia } from '../lib/media';
 import { ui } from '../lib/uisound';
+import { syncMcBrands } from '../lib/mcBrands';
+import { toast } from '../components/ui';
 
 const MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const MES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -26,7 +28,11 @@ function Img({ src }: { src?: string }) {
 }
 
 export default function MetricoolPage() {
-  const { state, today } = useStore();
+  const { state, api, today } = useStore();
+  // Marcas que ya no están en Metricool → «sin Metricool»
+  useEffect(() => {
+    void syncMcBrands(state, api.updateClient).then((gone) => gone.length && toast(`${gone.join(', ')} ya no ${gone.length === 1 ? 'está' : 'están'} en Metricool: ${gone.length === 1 ? 'queda' : 'quedan'} como «sin Metricool».`));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const clients = state.clients.filter((c) => !c.archived);
   const [brand, setBrand] = useState<string>(() => { try { return localStorage.getItem(KEY) ?? 'todas'; } catch { return 'todas'; } });
   const [month, setMonth] = useState(today.slice(0, 7));

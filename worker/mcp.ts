@@ -243,16 +243,18 @@ export function findTool(tools: Tool[], want: Want): Tool | undefined {
   const by = (f: (n: string) => boolean) => tools.find((t) => f(low(t.name)));
   switch (want) {
     case 'brands':
-      return by((n) => /brand/.test(n) && /(get|list)/.test(n) && !/post|reel|stor/.test(n)) ?? by((n) => /brands$/.test(n));
+      return by((n) => /^getbrandsettings$|^(get|list)brands$/.test(n)) ?? by((n) => /brand/.test(n) && /(get|list)/.test(n) && !/post|reel|stor|complete/.test(n)) ?? by((n) => /brands$/.test(n));
     case 'schedule':
       return (
-        by((n) => /create/.test(n) && /schedul/.test(n) && !/update|delete/.test(n)) ??
-        by((n) => /schedul/.test(n) && /post/.test(n) && !/(get|list|update|delete|best)/.test(n))
+        // Nunca la de «para revisión» (createScheduledPostForReview): esa pide revisores y no publica sola
+        by((n) => /^createscheduledpost$/.test(n)) ??
+        by((n) => /create/.test(n) && /schedul/.test(n) && !/update|delete|review|approv/.test(n)) ??
+        by((n) => /schedul/.test(n) && /post/.test(n) && !/(get|list|update|delete|best|review|approv)/.test(n))
       );
     case 'best':
-      return by((n) => /best/.test(n) && /time/.test(n));
+      return by((n) => /best/.test(n) && /time/.test(n) && /network/.test(n)) ?? by((n) => /best/.test(n) && /time/.test(n));
     case 'scheduled':
-      return by((n) => /schedul/.test(n) && /(get|list)/.test(n) && !/(create|update|delete|best|review)/.test(n));
+      return by((n) => /^(get|list)scheduledposts?$/.test(n)) ?? by((n) => /schedul/.test(n) && /(get|list)/.test(n) && !/(create|update|delete|best|review)/.test(n));
     case 'igPosts':
       return by((n) => /instagram/.test(n) && /post/.test(n) && /(get|list)/.test(n)) ?? by((n) => /(get|list)posts$/.test(n) && !/schedul|brand/.test(n));
     case 'igReels':

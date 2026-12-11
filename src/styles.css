@@ -2974,3 +2974,5 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
   .adv-row .adv-n { grid-row: 1; grid-column: 2; }
   .adv-row small { grid-column: 1 / -1; }
 }
+.cal-shoots { margin-top: 22px; }
+.shoots-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }

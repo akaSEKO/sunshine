@@ -14,7 +14,7 @@ const PlanSheet = lazy(() =>
 import {
   CalendarCheck, Check, Clapperboard, ExternalLink, FileText, Film, Image as ImageIcon, Images,
   LayoutGrid, Megaphone, MessageCircle, Pencil, Send, Smartphone, Sparkles, Star, Trash2, Upload, Users, X,
-  Type, GraduationCap, Copy, Plus,
+  Type, GraduationCap, Copy, Plus, WandSparkles,
 } from 'lucide-react';
 import { useMedia } from '../lib/media';
 import { useStore } from '../store/store';
@@ -241,6 +241,12 @@ function ActionTiles({ d, onClose }: { d: D; onClose: () => void }) {
   if (piece && piece.status !== 'hecha' && piece.status !== 'omitida')
     tiles.push({ l: 'Programar', s: 'en Metricool', icon: <Send />, on: () => openPublisher({ taskId: piece.id }), tone: 'mc' });
   if (canva) tiles.push({ l: 'Abrir Canva', s: piece?.kind === 'story' ? 'historias' : 'feed', icon: <ExternalLink />, on: () => window.open(canva, '_blank', 'noopener'), tone: 'canva' });
+  // Edición de foto (antes era una sección aparte): la conversación de ChatGPT de la marca, desde la propia publicación
+  if (piece?.kind === 'post' && client && t.action === 'crear')
+    tiles.push({
+      l: 'Editar foto', s: client.chatgptPhotoUrl ? 'con ChatGPT' : 'falta el enlace', icon: <WandSparkles />,
+      on: () => (client.chatgptPhotoUrl ? window.open(client.chatgptPhotoUrl, '_blank', 'noopener') : toast(`Falta la conversación de ChatGPT de ${client.name}: pegadla en Ajustes → Marcas.`)),
+    });
   if (piece?.kind === 'post' && client) tiles.push({ l: 'Ficha del feed', s: client.name, icon: <LayoutGrid />, on: () => { onClose(); go({ name: 'cliente', id: client.id }); } });
   if (piece?.kind === 'post' && client) {
     const c = d.state.posts[piece.id];

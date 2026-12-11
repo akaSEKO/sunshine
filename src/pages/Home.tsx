@@ -4,7 +4,7 @@ import { go } from '../router';
 import { useStore } from '../store/store';
 import { TileRow } from '../components/ui';
 import {
-  advantage, forUser, isDone, isPiece, madeNotScheduled, missedStories, monthRange, overdue, pieceState, progress, weekRange, byKind,
+  advantage, isDone, isPiece, madeNotScheduled, missedStories, overdue, pieceState, byKind,
 } from '../domain/selectors';
 import { addDays, capitalize, diffDays, fmtDayMonth, fmtLong, fmtRelative, fmtShort, weekday } from '../domain/dates';
 import type { Task, UserId } from '../domain/types';
@@ -33,21 +33,6 @@ function Stat({ swatch, title, n, sub, onClick }: { swatch: string; title: strin
       <span className="n">{n}</span>
       <span className="s">{sub}</span>
     </button>
-  );
-}
-
-function Bar({ label, a, b }: { label: string; a: number; b: number }) {
-  const p = b ? Math.round((a / b) * 100) : 0;
-  return (
-    <div className="prog">
-      <div className="l">
-        <span>{label}</span>
-        <b>{a}/{b}</b>
-      </div>
-      <div className="bar" role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100}>
-        <i style={{ width: `${p}%` }} />
-      </div>
-    </div>
   );
 }
 
@@ -112,8 +97,6 @@ export default function Home() {
   const soon = all.filter((t) => (t.kind === 'rodaje' || t.kind === 'reunion') && t.date >= today && diffDays(t.date, today) <= 3);
   for (const t of soon) notices.push({ text: `${t.kind === 'rodaje' ? 'Rodaje' : 'Reunión'} ${fmtRelative(t.date, today)}: ${t.title}`, tone: 'mute', act: () => openTask(t.id) });
 
-  const wk = progress(state, weekRange(today).from, weekRange(today).to);
-  const mo = progress(state, monthRange(today).from, monthRange(today).to);
   const upcoming = all.filter((t) => (t.kind === 'rodaje' || t.kind === 'reunion') && t.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
   const hol = isHoliday(today, state.holidays);
   const unread = unreadNotes(state, me);
@@ -282,25 +265,14 @@ export default function Home() {
           </section>
 
           <section className="card">
-            <div className="card-h"><h3>Progreso</h3></div>
-            <div className="label">Esta semana</div>
-            <Bar label="Contenido listo (programado o subido)" a={wk.ready} b={wk.pieces} />
-            <Bar label="Tareas de producción hechas" a={wk.workDone} b={wk.work} />
-            <div className="label">Este mes</div>
-            <Bar label="Contenido listo" a={mo.ready} b={mo.pieces} />
-            <Bar label="Tareas de producción hechas" a={mo.workDone} b={mo.work} />
-            <div className="muted" style={{ fontSize: 13 }}>Marcadas esta semana: Jenni {wk.jenni} · Sergio {wk.sergio}</div>
-          </section>
-
-          <section className="card">
             <div className="card-h">
               <h3>Rodajes y reuniones</h3>
-              <a className="sub" href="#rodajes">Ver todo</a>
+              <a className="sub" href="#calendario">Ver todo</a>
             </div>
             {upcoming.length === 0 ? (
               <div className="empty">
                 No hay ninguno previsto.
-                <a className="btn sm" href="#rodajes"><Plus />Planificar</a>
+                <a className="btn sm" href="#calendario"><Plus />Planificar</a>
               </div>
             ) : (
               <div className="list">
@@ -316,24 +288,7 @@ export default function Home() {
             )}
           </section>
 
-          <section className="card">
-            <div className="card-h">
-              <h3>Clientes</h3>
-              <a className="sub" href="#clientes">Todos</a>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {clients.map((c) => {
-                const open = all.filter((t) => t.clientId === c.id && t.date >= today && t.date <= addDays(today, 6) && forUser(t, 'todas') && !isDone(state, t)).length;
-                return (
-                  <a key={c.id} href={`#cliente-${c.id}`} className={`chip sw-${c.swatch}`} style={{ padding: '8px 14px', fontSize: 13, textDecoration: 'none' }}>
-                    {c.name}
-                    <span style={{ opacity: 0.6, fontWeight: 500 }}>{open}</span>
-                  </a>
-                );
-              })}
-            </div>
-            <p className="muted" style={{ fontSize: 12.5, margin: '10px 0 0' }}>Número: pendientes de los próximos 7 días.</p>
-          </section>
+
         </div>
       </div>
       {newTask && <NewTaskSheet onClose={() => setNewTask(false)} />}

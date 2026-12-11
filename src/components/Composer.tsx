@@ -14,6 +14,7 @@ import { addDays, fmtShort, weekday } from '../domain/dates';
 import { isPiece } from '../domain/selectors';
 import { openCopys } from './CopySheet';
 import { ui } from '../lib/uisound';
+import { syncMcBrands } from '../lib/mcBrands';
 
 export type IgType = 'POST' | 'REEL' | 'STORY' | 'TRIAL';
 export interface ComposerOpts {
@@ -158,7 +159,7 @@ function Composer({ opts, onClose }: { opts: ComposerOpts; onClose: (ok: boolean
     setType(init.type); setDate(init.date); setTime(init.time); setText(init.text); setMedia(init.media);
     setMcError('');
   }, [init]);
-  useEffect(() => { void loadMediaLimits(); }, []);
+  useEffect(() => { void loadMediaLimits(); void syncMcBrands(state, api.updateClient); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!cloudEnabled) return setLive(false);
     apiFetch('/api/metricool/status', undefined, 'GET').then(async (r) => { const j = r?.ok ? await r.json() : null; setLive(!!(j?.api || j?.mcp)); }).catch(() => setLive(false));

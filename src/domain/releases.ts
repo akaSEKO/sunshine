@@ -5,6 +5,18 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.10',
+    date: '2026-12-11',
+    title: 'Programar en Metricool, arreglado',
+    items: [
+      { e: '✅', t: 'Programar funciona', d: 'Sunshine usaba la herramienta de Metricool «para revisión» (la que pide revisores). Ahora usa la de programar.' },
+      { e: '🔄', t: 'Marcas sincronizadas con Metricool', d: 'Si una marca ya no está en Metricool (como BIG), sale sola como «sin Metricool».' },
+      { e: '🗓️', t: 'Rodajes y reuniones dentro del Calendario', d: 'Con sus botones de nuevo rodaje, nueva reunión y «Hoy toca grabación».' },
+      { e: '🪄', t: 'Editar foto dentro de «Crear post»', d: 'Un botón abre la conversación de ChatGPT de la marca; ya no es una sección aparte.' },
+      { e: '🧹', t: 'Inicio más corto', d: 'Fuera «Progreso» y «Clientes». Banano saluda una vez al día.' },
+    ],
+  },
+  {
     v: '1.9',
     date: '2026-12-11',
     title: 'Menos sitios repetidos',
