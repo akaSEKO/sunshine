@@ -52,13 +52,13 @@ export function StoryFix({ clientId, file, t, logo, design, lessons, onClose, on
   }, [img, tpl, d, logo]);
 
   const addPin = (e: React.MouseEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('.fx-pin')) return;
+    if ((e.target as HTMLElement).closest('.sfx-pin')) return;
     const r = e.currentTarget.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width;
     const y = (e.clientY - r.top) / r.height;
     ui('tap');
     setPins((p) => [...p, { n: (p[p.length - 1]?.n ?? 0) + 1, x, y, text: '' }]);
-    setTimeout(() => document.querySelector<HTMLInputElement>('.fx-list li:last-child input')?.focus(), 30);
+    setTimeout(() => document.querySelector<HTMLInputElement>('.sfx-list li:last-child input')?.focus(), 30);
   };
 
   /** La imagen con los números encima, tal como la ven ellos, para Banano. */
@@ -116,7 +116,7 @@ export function StoryFix({ clientId, file, t, logo, design, lessons, onClose, on
       title={round > 1 ? `Esta no me gusta · vuelta ${round}` : 'Esta no me gusta'}
       sub="Toca donde falla algo: sale un número. Di qué pasa y Banano la rehace."
       onClose={onClose}
-      cls="sc-modal fx-modal"
+      cls="sc-modal sfx-modal"
       footer={
         <>
           {prev && <button className="btn ghost left" disabled={busy} onClick={() => { setD(prev.d); setTpl(prev.tpl); setPrev(null); onApply(prev.d, prev.tpl === t ? null : prev.tpl); }}><RotateCcw />Como estaba</button>}
@@ -128,33 +128,33 @@ export function StoryFix({ clientId, file, t, logo, design, lessons, onClose, on
         </>
       }
     >
-      <div className="fx">
-        <div className="fx-stage" onClick={addPin}>
+      <div className="sfx">
+        <div className="sfx-stage" onClick={addPin}>
           <canvas ref={cv} width={W} height={H} />
-          {!img && <span className="fx-load"><Loader2 className="spin" /></span>}
+          {!img && <span className="sfx-load"><Loader2 className="spin" /></span>}
           {pins.map((p) => (
-            <span key={p.n} className="fx-pin" style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%` }}>{p.n}</span>
+            <span key={p.n} className="sfx-pin" style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%` }}>{p.n}</span>
           ))}
-          {busy && <span className="fx-busy"><Loader2 className="spin" />Banano la está rehaciendo…</span>}
+          {busy && <span className="sfx-busy"><Loader2 className="spin" />Banano la está rehaciendo…</span>}
         </div>
-        <div className="fx-side">
+        <div className="sfx-side">
           {said.length > 0 && (
-            <div className="fx-said">
+            <div className="sfx-said">
               {said.map((s, i) => <p key={i}><b>Vuelta {i + 1}:</b> {s}</p>)}
             </div>
           )}
           {pins.length ? (
-            <ol className="fx-list">
+            <ol className="sfx-list">
               {pins.map((p) => (
                 <li key={p.n}>
-                  <span className="fx-n">{p.n}</span>
+                  <span className="sfx-n">{p.n}</span>
                   <input className="input" value={p.text} placeholder="Qué pasa aquí (p. ej. texto demasiado pequeño)" onChange={(e) => setPins((l) => l.map((x) => (x.n === p.n ? { ...x, text: e.target.value } : x)))} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
                   <button className="icon-btn" aria-label="Quitar" onClick={() => setPins((l) => l.filter((x) => x.n !== p.n))}><X /></button>
                 </li>
               ))}
             </ol>
           ) : (
-            <p className="muted fx-empty">Toca en la imagen lo que no os gusta: el logo, un texto, una línea…</p>
+            <p className="muted sfx-empty">Toca en la imagen lo que no os gusta: el logo, un texto, una línea…</p>
           )}
           <textarea className="textarea" rows={2} value={general} onChange={(e) => setGeneral(e.target.value)} placeholder="Algo general (opcional): «más aire arriba», «otra frase»…" />
           {!cloudEnabled && <p className="note warn" style={{ margin: 0 }}>En la vista previa Banano no puede rehacerla.</p>}

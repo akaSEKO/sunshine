@@ -446,7 +446,8 @@ function ProPanel({ d }: { d: D }) {
     api.patchPost(piece.id, { pro: Object.keys(next).length ? next : undefined });
   };
   const setText = (i: number, v: string) => {
-    const arr = [...texts];
+    // Sobre todos los guardados (si bajáis el número y lo volvéis a subir, no se pierden)
+    const arr = Array.from({ length: Math.max(count, pro.texts?.length ?? 0) }, (_, k) => pro.texts?.[k] ?? '');
     arr[i] = v;
     save({ texts: arr.some((x) => x.trim()) ? arr : undefined, by: undefined });
   };
@@ -474,6 +475,7 @@ function ProPanel({ d }: { d: D }) {
         thumbs: await thumbs(),
       });
       const next = typeof kind === 'number' ? texts.map((x, i) => (i === kind ? r.texts[i] ?? x : x)) : r.texts;
+      if (typeof kind === 'number' && (pro.texts?.length ?? 0) > count) next.push(...pro.texts!.slice(count));
       save({ texts: next, prev: has ? texts : undefined, by: 'banano', topic: !topic && r.topic ? r.topic : pro.topic });
       if (kind === 'change') setChange('');
       ui('pick');

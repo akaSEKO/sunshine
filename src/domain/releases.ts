@@ -5,6 +5,17 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.17',
+    date: '2026-12-12',
+    title: 'Repaso y arreglos',
+    items: [
+      { e: '🔧', t: '«Qué incluye» se lee bien', d: 'En el ordenador las tarjetas de Posts, Historias y Meta Ads se montaban unas encima de otras. Arreglado y sin emojis.' },
+      { e: '🎯', t: 'Modo foco', d: 'Un estilo nuevo de «Esta no me gusta» podía descolocar el modo foco. Separado para que no se toquen.' },
+      { e: '🛟', t: 'Metricool más prudente', d: 'Si la lista de Metricool llega rara (no coincide ninguna), Sunshine no quita nada por su cuenta.' },
+      { e: '📝', t: 'Textos de Profesional', d: 'Si bajáis el número de fotos y lo volvéis a subir, los textos que ya teníais no se pierden.' },
+    ],
+  },
+  {
     v: '1.16',
     date: '2026-12-12',
     title: 'Nuevo plan, paso a paso',

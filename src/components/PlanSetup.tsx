@@ -6,10 +6,10 @@ import { Field } from './ui';
 export { adsBrief } from '../domain/plans';
 
 export const PLAN_LABELS: PlanLabel[] = ['Rodaje mensual', 'Campaña', 'Rodaje exprés'];
-const LABEL_INFO: Record<PlanLabel, { e: string; d: string }> = {
-  'Rodaje mensual': { e: '📅', d: 'El plan de todo el mes' },
-  Campaña: { e: '🎯', d: 'Todo gira en torno a una fecha o una oferta' },
-  'Rodaje exprés': { e: '⚡', d: 'Pocas piezas, una sesión corta' },
+const LABEL_INFO: Record<PlanLabel, { d: string }> = {
+  'Rodaje mensual': { d: 'El plan de todo el mes' },
+  Campaña: { d: 'Todo gira en torno a una fecha o una oferta' },
+  'Rodaje exprés': { d: 'Pocas piezas, una sesión corta' },
 };
 const OBJECTIVES = ['Mensajes', 'Tráfico', 'Reconocimiento', 'Interacción', 'Llamadas / reservas', 'Seguidores'];
 
@@ -97,9 +97,9 @@ export function PlanSetup({ value, onChange, weeks, numbered = 0 }: { value: Set
     set({ posts: next.posts, stories: next.stories, ads: next.ads ? value.ads ?? { count: next.posts || next.stories ? 1 : 3 } : undefined });
   };
   const inc = [
-    { k: 'posts' as const, on: value.posts, e: '🖼️', l: 'Posts', d: 'Reels y carruseles del feed' },
-    { k: 'stories' as const, on: value.stories, e: '📱', l: 'Historias', d: 'Packs de historias elaboradas' },
-    { k: 'ads' as const, on: !!value.ads, e: '📣', l: 'Meta Ads', d: 'Anuncios con presupuesto' },
+    { k: 'posts' as const, on: value.posts, l: 'Posts', d: 'Reels y carruseles del feed' },
+    { k: 'stories' as const, on: value.stories, l: 'Historias', d: 'Packs de historias elaboradas' },
+    { k: 'ads' as const, on: !!value.ads, l: 'Meta Ads', d: 'Anuncios con presupuesto' },
   ];
   return (
     <div className="psu">
@@ -107,7 +107,7 @@ export function PlanSetup({ value, onChange, weeks, numbered = 0 }: { value: Set
         <div className="psu-cards">
           {PLAN_LABELS.map((l) => (
             <button key={l} type="button" className="psu-card" aria-pressed={value.label === l} onClick={() => set({ label: l })}>
-              <span className="e">{LABEL_INFO[l].e}</span><b>{l}</b><small>{LABEL_INFO[l].d}</small>
+              <b>{l}</b><small>{LABEL_INFO[l].d}</small>
             </button>
           ))}
         </div>
@@ -115,9 +115,9 @@ export function PlanSetup({ value, onChange, weeks, numbered = 0 }: { value: Set
       <Step n={n(1)} title="Qué incluye" sub="Elegid uno, dos o los tres">
         <div className="psu-cards">
           {inc.map((x) => (
-            <button key={x.k} type="button" className="psu-card check" aria-pressed={x.on} onClick={() => toggle(x.k)}>
-              <span className="tick">{x.on ? '✓' : ''}</span>
-              <span className="e">{x.e}</span><b>{x.l}</b><small>{x.d}</small>
+            <button key={x.k} type="button" className="psu-card psu-multi" aria-pressed={x.on} onClick={() => toggle(x.k)}>
+              <span className="psu-tick" aria-hidden="true">{x.on ? '✓' : ''}</span>
+              <b>{x.l}</b><small>{x.d}</small>
             </button>
           ))}
         </div>

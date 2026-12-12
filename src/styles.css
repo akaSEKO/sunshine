@@ -3006,22 +3006,22 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .font-other .input { flex: 1 1 180px; }
 .font-other .select { width: auto; }
 .font-other small { flex-basis: 100%; }
-.fx { display: grid; grid-template-columns: minmax(0, 300px) 1fr; gap: 18px; align-items: start; }
-@media (max-width: 720px) { .fx { grid-template-columns: 1fr; } .fx-stage { max-width: 280px; margin: 0 auto; } }
-.fx-stage { position: relative; aspect-ratio: 9 / 16; border-radius: 14px; overflow: hidden; background: #111; cursor: crosshair; box-shadow: 0 10px 30px rgba(0,0,0,.18); }
-.fx-stage canvas { width: 100%; height: 100%; display: block; }
-.fx-load, .fx-busy { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; }
-.fx-busy { background: rgba(0,0,0,.55); gap: 8px; align-content: center; font-weight: 700; font-size: 13.5px; text-align: center; }
-.fx-pin { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: #ffd60a; color: #111; border: 2.5px solid #111; display: grid; place-items: center; font-weight: 800; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.35); pointer-events: none; animation: fxpop .25s ease-out; }
+.sfx { display: grid; grid-template-columns: minmax(0, 300px) 1fr; gap: 18px; align-items: start; }
+@media (max-width: 720px) { .sfx { grid-template-columns: 1fr; } .sfx-stage { max-width: 280px; margin: 0 auto; } }
+.sfx-stage { position: relative; aspect-ratio: 9 / 16; border-radius: 14px; overflow: hidden; background: #111; cursor: crosshair; box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+.sfx-stage canvas { width: 100%; height: 100%; display: block; }
+.sfx-load, .sfx-busy { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; }
+.sfx-busy { background: rgba(0,0,0,.55); gap: 8px; align-content: center; font-weight: 700; font-size: 13.5px; text-align: center; }
+.sfx-pin { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: #ffd60a; color: #111; border: 2.5px solid #111; display: grid; place-items: center; font-weight: 800; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.35); pointer-events: none; animation: fxpop .25s ease-out; }
 @keyframes fxpop { from { transform: scale(.3); } to { transform: scale(1); } }
-.fx-side { display: grid; gap: 10px; }
-.fx-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.fx-list li { display: flex; gap: 8px; align-items: center; }
-.fx-list .input { flex: 1; }
-.fx-n { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #ffd60a; color: #111; border: 2px solid #111; display: grid; place-items: center; font-weight: 800; font-size: 12.5px; }
-.fx-empty { margin: 0; font-size: 13.5px; }
-.fx-said { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, #2fbf8a 12%, transparent); font-size: 13px; }
-.fx-said p { margin: 0; }
+.sfx-side { display: grid; gap: 10px; }
+.sfx-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sfx-list li { display: flex; gap: 8px; align-items: center; }
+.sfx-list .input { flex: 1; }
+.sfx-n { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #ffd60a; color: #111; border: 2px solid #111; display: grid; place-items: center; font-weight: 800; font-size: 12.5px; }
+.sfx-empty { margin: 0; font-size: 13.5px; }
+.sfx-said { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, #2fbf8a 12%, transparent); font-size: 13px; }
+.sfx-said p { margin: 0; }
 
 /* Historias en lote */
 .cr-lote { display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin: 0 0 16px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); text-decoration: none; color: inherit; box-shadow: var(--shadow); transition: transform .15s; }
@@ -3104,14 +3104,14 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .psu-step-n { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--bg); font-weight: 800; font-size: 14px; }
 .psu-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 @media (max-width: 520px) { .psu-cards { grid-template-columns: 1fr; } }
-.psu-card { position: relative; display: grid; gap: 2px; justify-items: start; text-align: left; padding: 14px; border-radius: 16px; border: 2px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; font: inherit; transition: transform .12s, border-color .12s; }
+.psu-card { position: relative; display: grid; gap: 2px; width: auto; height: auto; min-height: 76px; align-content: start; justify-items: start; text-align: left; padding: 14px; border-radius: 16px; border: 2px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; font: inherit; transition: transform .12s, border-color .12s; }
 .psu-card:hover { transform: translateY(-1px); }
-.psu-card .e { font-size: 22px; line-height: 1; margin-bottom: 4px; }
-.psu-card b { font-size: 15px; }
+.psu-card b { font-size: 16px; font-weight: 800; }
+.psu-multi { padding-right: 40px; }
 .psu-card small { color: var(--muted); font-size: 12px; }
 .psu-card[aria-pressed='true'] { border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 12%, transparent); }
-.psu-card.check .tick { position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; border-radius: 7px; border: 2px solid var(--line-2); display: grid; place-items: center; font-size: 13px; font-weight: 800; }
-.psu-card.check[aria-pressed='true'] .tick { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.psu-card .psu-tick { position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; border-radius: 7px; border: 2px solid var(--line-2); display: grid; place-items: center; font-size: 13px; font-weight: 800; }
+.psu-card[aria-pressed='true'] .psu-tick { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .psu-qty { display: grid; gap: 12px; }
 .psu-nums { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .psu-nums button { min-width: 44px; height: 44px; padding: 0 12px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-weight: 800; font-size: 15px; cursor: pointer; }
