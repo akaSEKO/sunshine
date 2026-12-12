@@ -3075,3 +3075,9 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .cs-change .ps2-lab { margin: 0; }
 .cs-change-in { display: flex; gap: 8px; }
 .cs-change-in .input { flex: 1; min-width: 0; }
+
+/* Ganar ventaja */
+.adv-todo { display: grid; gap: 14px; }
+.adv-step-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 14px; }
+.adv-num { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 800; }
+.adv-gain { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--ok); white-space: nowrap; }

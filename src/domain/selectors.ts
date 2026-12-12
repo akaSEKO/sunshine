@@ -187,6 +187,26 @@ export function advantage(state: AppState, today: ISODate, clientId: string): { 
   return { days: Math.round((Date.parse(open[0].date) - Date.parse(today)) / 86400000), nextGap: open[0].date, ready };
 }
 
+/**
+ * Lo que hay que hacer para ganar ventaja en una marca: las próximas piezas sin hacer (por orden), cada una con su
+ * «crear» pendiente, y cuántos días de ventaja tendríais al terminar cada una.
+ */
+export function advantageTodo(state: AppState, today: ISODate, clientId: string, limit = 12): { piece: Task; crear?: Task; daysAfter: number }[] {
+  const all = Object.values(state.tasks);
+  const made = new Set(all.filter((t) => t.action === 'crear' && t.status === 'hecha').flatMap((t) => t.items ?? []));
+  const done = (t: Task) => t.status === 'hecha' || t.prep === 'hecha' || t.prep === 'programada' || !!state.posts[t.id]?.metricool?.ok || made.has(t.id);
+  const pieces = all.filter((t) => isPiece(t) && t.clientId === clientId && t.date >= today && t.status !== 'omitida');
+  const open = pieces.filter((t) => !done(t)).sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '99').localeCompare(b.time ?? '99'));
+  const crears = all.filter((t) => t.action === 'crear' && t.status === 'pendiente' && t.clientId === clientId);
+  const last = pieces.map((t) => t.date).sort().pop();
+  const dd = (d: ISODate) => Math.round((Date.parse(d) - Date.parse(today)) / 86400000);
+  return open.slice(0, limit).map((piece, i) => {
+    const crear = crears.find((c) => c.items?.includes(piece.id) || (c.scope && c.kind === piece.kind && piece.date >= c.scope.from && piece.date <= c.scope.to));
+    const next = open[i + 1];
+    return { piece, crear, daysAfter: next ? dd(next.date) : last ? dd(last) + 1 : 0 };
+  });
+}
+
 /** Quién tiene cogida una pieza («Lo cojo yo»), si sigue vigente (12 h). */
 export function claimOf(state: AppState, pieceId?: string): { by: 'jenni' | 'sergio'; at: string } | undefined {
   const c = pieceId ? state.posts[pieceId]?.claim : undefined;

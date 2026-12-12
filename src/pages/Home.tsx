@@ -10,7 +10,8 @@ import { addDays, capitalize, diffDays, fmtDayMonth, fmtLong, fmtRelative, fmtSh
 import type { Task, UserId } from '../domain/types';
 import { PieceRow, TaskRow, openTask } from '../components/tasks';
 import { NewTaskSheet } from '../components/TaskSheet';
-import { unreadNotes, taskLabel } from '../domain/selectors';
+import { unreadNotes, taskLabel, advantageTodo } from '../domain/selectors';
+import { Modal } from '../components/ui';
 import { Linkified } from '../components/Notes';
 import { Avatar } from '../components/ui';
 import { isHoliday } from '../domain/engine';
@@ -41,6 +42,7 @@ export default function Home() {
   const [newTask, setNewTask] = useState(false);
   const [spread, setSpread] = useState(false);
   const [bankFor, setBankFor] = useState<Task | null>(null);
+  const [advFor, setAdvFor] = useState<string | null>(null);
   const me = state.currentUser;
   const clients = state.clients.filter((c) => !c.archived);
   const all = Object.values(state.tasks);
@@ -128,14 +130,14 @@ export default function Home() {
       <section className="card adv">
         <div className="card-h">
           <h2>Ventaja</h2>
-          <span className="sub">Días por delante con todo hecho (terminado, programado o subido) · objetivo: 1 mes</span>
+          <span className="sub">Días por delante con todo hecho · toca una marca para adelantar lo siguiente</span>
         </div>
         <div className="adv-list">
           {clients.map((c) => {
             const a = advantage(state, today, c.id);
             const p = Math.min(100, Math.round((a.days / 30) * 100));
             return (
-              <button key={c.id} type="button" className={`adv-row sw-${c.swatch}`} onClick={() => { try { localStorage.setItem('sunshine.mc.brand', c.id); } catch { /* */ } go({ name: 'metricool' }); }}>
+              <button key={c.id} type="button" className={`adv-row sw-${c.swatch}`} onClick={() => setAdvFor(c.id)}>
                 <b>{c.name}</b>
                 <span className="adv-bar"><i style={{ width: `${Math.max(3, p)}%` }} /></span>
                 <span className="adv-n">{a.days === 0 ? 'Al día' : `${a.days} ${a.days === 1 ? 'día' : 'días'}`}</span>
@@ -145,6 +147,8 @@ export default function Home() {
           })}
         </div>
       </section>
+
+      {advFor && <AdvantageSheet clientId={advFor} onClose={() => setAdvFor(null)} />}
 
       <div className="home">
         <div>
@@ -295,5 +299,43 @@ export default function Home() {
       {spread && <SpreadLateSheet late={movableLate} onClose={() => setSpread(false)} />}
       {bankFor && <StoryBankPicker task={bankFor} onClose={() => setBankFor(null)} />}
     </>
+  );
+}
+
+/** Tareas para ganar ventaja en una marca: lo próximo sin hacer, aunque sea de otros días, para adelantarlo. */
+function AdvantageSheet({ clientId, onClose }: { clientId: string; onClose: () => void }) {
+  const { state, today } = useStore();
+  const c = state.clients.find((x) => x.id === clientId);
+  const a = advantage(state, today, clientId);
+  const todo = advantageTodo(state, today, clientId, 12);
+  if (!c) return null;
+  const days = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
+  return (
+    <Modal
+      title={`Ganar ventaja · ${c.name}`}
+      sub={a.days === 0 ? 'Ahora mismo vais al día: lo siguiente es para ya.' : `Ahora tenéis ${days(a.days)} de ventaja. Adelantad lo siguiente aunque sea de otro día.`}
+      onClose={onClose}
+      cls="adv-sheet"
+    >
+      {todo.length === 0 ? (
+        <div className="empty">Todo lo que hay en el calendario de {c.name} está hecho. Para ganar más ventaja, pasad el plan del mes que viene al calendario.</div>
+      ) : (
+        <div className="adv-todo">
+          {todo.map(({ piece, crear, daysAfter }, i) => (
+            <div key={piece.id} className="adv-step">
+              <div className="adv-step-h">
+                <span className="adv-num">{i + 1}</span>
+                <b>{piece.kind === 'story' ? 'Story' : 'Post'} del {fmtShort(piece.date)}</b>
+                <span className="adv-gain">al hacerla: {days(daysAfter)}</span>
+              </div>
+              <div className="list">
+                {crear && <TaskRow t={crear} showClient={false} showDate />}
+                <PieceRow t={piece} showClient={false} showDate />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </Modal>
   );
 }

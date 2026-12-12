@@ -5,6 +5,14 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.14',
+    date: '2026-12-12',
+    title: 'Ganar ventaja, marca a marca',
+    items: [
+      { e: '🏁', t: 'Tareas para ganar ventaja', d: 'En Inicio → Ventaja, tocad una marca: salen sus próximas piezas sin hacer, en orden, con su tarea de crear, para adelantarlas aunque sean de otros días. Cada una dice cuántos días de ventaja tendréis al hacerla.' },
+    ],
+  },
+  {
     v: '1.13',
     date: '2026-12-12',
     title: 'Metricool y Sunshine, siempre iguales',
