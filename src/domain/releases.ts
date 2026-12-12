@@ -5,6 +5,14 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.15',
+    date: '2026-12-12',
+    title: 'Cada tarea dice qué hay que hacer',
+    items: [
+      { e: '🏷️', t: 'Tres etiquetas', d: 'En toda la app cada tarea lleva la marca, el tipo (Story, Post, Reel, Carrusel, Meta Ads…) y una etiqueta de color con lo que toca: Crear, Subir, Programar, Revisar o Grabar. Aunque le cambiéis el nombre, se sabe qué es.' },
+    ],
+  },
+  {
     v: '1.14',
     date: '2026-12-12',
     title: 'Ganar ventaja, marca a marca',

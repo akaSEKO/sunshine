@@ -5,7 +5,7 @@ import { celebrate } from '../lib/celebrate';
 import { pieceTitle } from '../domain/plans';
 import type { Task } from '../domain/types';
 import { useStore } from '../store/store';
-import { batchProgress, claimOf, customTitle, isBatch, isDone, isPiece, itemsOf, kindLabel, pieceState, pieceType } from '../domain/selectors';
+import { ACT_LABEL, actionOf, batchProgress, claimOf, customTitle, isBatch, isDone, isPiece, itemsOf, kindLabel, pieceState, pieceType } from '../domain/selectors';
 import { fmtRelative, fmtShort, type ISODate } from '../domain/dates';
 import { Avatar, ClientChip, toast } from './ui';
 import { NoteBadges } from './Notes';
@@ -169,7 +169,11 @@ function usePieceSwipe(t: Task) {
   };
 }
 
-const ACTION: Record<string, string> = { crear: 'Crear', subir: 'Subir', revisar: 'Revisar' };
+/** Etiqueta de color con lo que hay que hacer: Crear, Subir, Programar… */
+export function ActTag({ t }: { t: Pick<Task, 'kind' | 'action'> }) {
+  const v = actionOf(t);
+  return v ? <span className={`act act-${v}`}>{ACT_LABEL[v]}</span> : null;
+}
 
 function Meta({ t, today, showClient = true, showDate, hideKind }: { t: Task; today: ISODate; showClient?: boolean; showDate?: boolean; hideKind?: boolean }) {
   const { state } = useStore();
@@ -183,9 +187,10 @@ function Meta({ t, today, showClient = true, showDate, hideKind }: { t: Task; to
     <div className="meta">
       {showClient && client && <ClientChip client={client} />}
       {ptype && <span className={`ktype k-${ptype.toLowerCase()}`}>{ptype}</span>}
+      {!ptype && !hideKind && <span className="tag">{kindLabel(t)}</span>}
+      <ActTag t={t} />
       {claim && <span className={`claim ${claim.by}`} title="Lo tiene cogido">✋ {claim.by === 'jenni' ? 'Jenni' : 'Sergio'}</span>}
       {project && <span className={`chip sw-${project.swatch}`}>{project.name}</span>}
-      {!hideKind && <span className="tag">{ptype ? ACTION[t.action ?? ''] ?? kindLabel(t) : kindLabel(t)}</span>}
       {tl && <span className="tag"><Clock />{tl}</span>}
       {t.priority && <span className="pill prio"><Star />Prioridad</span>}
       {late && !isPiece(t) && <span className="pill bad">Atrasada · {fmtShort(t.date)}</span>}
@@ -211,6 +216,7 @@ export function PieceRow({ t, showClient = true, showDate }: { t: Task; showClie
         <div className="meta">
           {showClient && <Meta t={t} today={today} />}
           {!showClient && pieceType(state, t) && <span className={`ktype k-${pieceType(state, t)!.toLowerCase()}`}>{pieceType(state, t)}</span>}
+          {!showClient && <ActTag t={t} />}
           {!showClient && timeLabel(t) && <span className="tag"><Clock />{timeLabel(t)}</span>}
           {!showClient && t.priority && <span className="pill prio"><Star />Prioridad</span>}
           <PiecePill t={t} today={today} />
@@ -312,6 +318,7 @@ function BatchItem({ t }: { t: Task }) {
       <div className="body" onClick={() => openTask(t.id)}>
         <div className="title">{fmtShort(t.date)} · {pieceTitle(state, t)}</div>
         <div className="meta">
+          <ActTag t={t} />
           {t.priority && <span className="pill prio"><Star />Prioridad</span>}
           {timeLabel(t) && <span className="tag"><Clock />{timeLabel(t)}</span>}
           <NoteBadges t={t} />

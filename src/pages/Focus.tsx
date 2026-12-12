@@ -4,13 +4,13 @@ import {
 } from 'lucide-react';
 import { useStore } from '../store/store';
 import type { Task } from '../domain/types';
-import { byKind, customTitle, forUser, isBatch, isDone, isPiece, itemsOf, kindLabel, overdue } from '../domain/selectors';
+import { byKind, customTitle, forUser, isBatch, isDone, isPiece, itemsOf, kindLabel, overdue, pieceType } from '../domain/selectors';
 import { fmtRelative } from '../domain/dates';
 import { chime, startScene, startSound, THEMES, type Ambience, type Theme, type Variant } from '../lib/ambience';
 import { marksOf, toggleMark, type Mark } from '../lib/marks';
 import { celebrate } from '../lib/celebrate';
 import { pieceTitle } from '../domain/plans';
-import { openTask } from '../components/tasks';
+import { ActTag, openTask } from '../components/tasks';
 import { openPublisher } from '../components/Publisher';
 import { anim, buzz, POP, sparks } from '../lib/motion';
 import { ui } from '../lib/uisound';
@@ -338,7 +338,8 @@ export default function Focus() {
               </div>
               <div className="fx-meta">
                 {client && <span className={`chip sw-${client.swatch}`}>{client.name}</span>}
-                <span>{kindLabel(t)}</span>
+                <span>{pieceType(state, t) ?? kindLabel(t)}</span>
+                <ActTag t={t} />
                 <span>{fmtRelative(t.date, today)}{t.time ? ` · ${t.time}` : ''}</span>
               </div>
               <h2 onClick={() => openTask(t.id)}>{state.posts[t.id]?.title || customTitle(t) ? pieceTitle(state, t) : isPiece(t) ? `${t.title} · ${client?.name ?? ''}` : t.title}</h2>

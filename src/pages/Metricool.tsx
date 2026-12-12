@@ -5,6 +5,7 @@ import { CalendarCheck, ChevronDown, Loader2, Trash2, ChevronLeft, ChevronRight,
 import type { Task } from '../domain/types';
 import { useStore } from '../store/store';
 import { isPiece, pieceState } from '../domain/selectors';
+import { ActTag } from '../components/tasks';
 import { addDays, weekday } from '../domain/dates';
 import { openComposer } from '../components/Composer';
 import { openUploader } from '../components/Uploader';
@@ -176,7 +177,7 @@ export default function MetricoolPage() {
               <button type="button" className="mcx-item" onClick={() => openComposer({ taskId: t.id })}>
                 <span className="th"><Img src={card?.image ?? card?.media?.find((x) => !/\.(mp4|mov|m4v|webm)/i.test(x))} /></span>
                 <span className="tx">
-                  <b>{card?.scheduledAt?.slice(11, 16) ?? t.time ?? 'Sin hora'} · {c?.name}</b>
+                  <b>{card?.scheduledAt?.slice(11, 16) ?? t.time ?? 'Sin hora'} · {c?.name} <ActTag t={t} /></b>
                   <small>{t.kind === 'story' ? 'Historia' : card?.igType === 'REEL' || card?.format === 'Reel' ? 'Reel' : 'Post'}{card?.title ? ` · ${card.title}` : t.title && !/^(post|story)$/i.test(t.title) ? ` · ${t.title}` : ''}</small>
                   {card?.copy && <small className="cp">{card.copy.slice(0, 80)}</small>}
                 </span>

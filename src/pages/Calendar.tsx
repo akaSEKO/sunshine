@@ -9,7 +9,7 @@ import {
 import { batchProgress, byKind, forUser, isBatch, isDone, isPiece, kindLabel, notesOf, pieceState } from '../domain/selectors';
 import { isHoliday } from '../domain/engine';
 import { Seg } from '../components/ui';
-import { TaskRow, PieceRow, openTask } from '../components/tasks';
+import { ActTag, TaskRow, PieceRow, openTask } from '../components/tasks';
 import { NewTaskSheet } from '../components/TaskSheet';
 
 type View = 'mes' | 'semana' | 'dia';
@@ -232,6 +232,7 @@ export default function Calendar() {
                 return (
                   <button key={t.id} className={evClass(state, t)} {...drag(t)} onClick={() => openTask(t.id)} style={dragId === t.id ? { opacity: 0.4 } : undefined}>
                     <b>{l.b}</b>
+                    <ActTag t={t} />
                     {l.s && <span>{l.s}</span>}
                   </button>
                 );

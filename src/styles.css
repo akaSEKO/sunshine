@@ -3081,3 +3081,15 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .adv-step-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 14px; }
 .adv-num { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 800; }
 .adv-gain { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--ok); white-space: nowrap; }
+
+/* Etiqueta de acción: Crear · Subir · Programar · Revisar · Grabar */
+.act { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: .02em; line-height: 1; white-space: nowrap; vertical-align: middle; }
+.act { color: #fff !important; }
+.act-crear { background: #7c4dff !important; }
+.act-subir { background: #2b7fd9 !important; }
+.act-programar { background: #e08a00 !important; }
+.act-revisar { background: #1f9d68 !important; }
+.act-grabar { background: #e5484d !important; }
+.mcx-item .tx b .act { margin-left: 4px; font-size: 10px; height: 18px; }
+.td-hero-k .act { height: 22px; }
+.wcol > button > .act { align-self: flex-start; margin: 3px 0 1px; height: 17px; font-size: 10px; padding: 0 6px; }

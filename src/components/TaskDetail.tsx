@@ -28,7 +28,7 @@ import { notifyPartner } from '../lib/notify';
 import { openPublisher } from './Publisher';
 import { NotesPanel } from './Notes';
 import { AssigneeSeg, Field, Modal, toast } from './ui';
-import { BatchRow, timeLabel } from './tasks';
+import { ActTag, BatchRow, timeLabel } from './tasks';
 import { go } from '../router';
 import { openShootList } from './ShootDay';
 import { StoryBankPicker, isEmptyStory } from './StoryBank';
@@ -359,6 +359,7 @@ function Hero({ d, compact }: { d: D; compact?: boolean }) {
       <div className="td-hero-t">
         <div className="td-hero-k">
           <span>{kind}</span>
+          <ActTag t={t} />
           {client && <span className={`chip sw-${client.swatch}`}>{client.name}</span>}
           {t.priority && <span className="td-star"><Star />Prioridad</span>}
         </div>

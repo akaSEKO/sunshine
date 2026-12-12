@@ -115,6 +115,17 @@ export function kindLabel(t: Pick<Task, 'kind' | 'action'>): string {
   return base[t.kind];
 }
 
+/** Qué hay que hacer con la tarea (la etiqueta de color de cada fila): crear, subir, programar… */
+export type ActVerb = 'crear' | 'subir' | 'programar' | 'revisar' | 'grabar';
+export const ACT_LABEL: Record<ActVerb, string> = { crear: 'Crear', subir: 'Subir', programar: 'Programar', revisar: 'Revisar', grabar: 'Grabar' };
+export function actionOf(t: Pick<Task, 'kind' | 'action'>): ActVerb | undefined {
+  if (t.kind === 'story' || t.kind === 'post') return t.action === 'crear' ? 'crear' : t.action === 'revisar' ? 'revisar' : 'subir';
+  if (t.kind === 'meta_ad') return t.action === 'subir' ? 'programar' : t.action === 'crear' ? 'crear' : t.action === 'revisar' ? 'revisar' : 'programar';
+  if (t.kind === 'planificar') return 'programar';
+  if (t.kind === 'rodaje') return 'grabar';
+  return undefined;
+}
+
 /** Título puesto a mano en Detalles (p. ej. «Subir cartel de horario»); undefined si es el genérico. */
 const GENERIC_TITLE = /^(crear|subir|revisar)?\s*(story|stories|post|historia|historias|reel|carrusel)$/i;
 export function customTitle(t: Pick<Task, 'title' | 'kind' | 'action'>): string | undefined {
