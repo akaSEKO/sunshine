@@ -5,6 +5,18 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.16',
+    date: '2026-12-12',
+    title: 'Nuevo plan, paso a paso',
+    items: [
+      { e: '🧭', t: 'Nuevo plan en 6 pasos', d: 'Marca, mes, tipo de plan, qué incluye, cuántas y el prompt para Banano, con botones grandes.' },
+      { e: '✅', t: 'Posts, historias y Meta Ads a la vez', d: 'Elegid uno, dos o los tres. Y «Otro» para poner cualquier número de publicaciones o de packs de historias por semana.' },
+      { e: '📝', t: 'El prompt para Banano', d: 'Lo que antes eran «pistas» ahora es el prompt del plan: pegad el que os prepara vuestro creador de prompts o dictadlo.' },
+      { e: '📥', t: 'Pegar un plan hecho en Claude', d: '«Ya lo tengo hecho en Claude»: pegáis el bloque del plan y se crea como propuesta para revisar y editar.' },
+      { e: '📋', t: 'Ficha de la marca para Claude', d: 'Al elegir la marca, «Copiar la ficha para Claude» copia todo lo que sabe Sunshine (memoria, análisis, SEO, lo que funciona, planes anteriores e ideas guardadas) para pegarlo en vuestra conversación de planes.' },
+    ],
+  },
+  {
     v: '1.15',
     date: '2026-12-12',
     title: 'Cada tarea dice qué hay que hacer',

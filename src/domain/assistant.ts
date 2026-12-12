@@ -178,7 +178,8 @@ export const TOOLS: ToolDef[] = [
         clientId: str('id de la marca'),
         month: str('mes YYYY-MM'),
         items: {
-          type: 'array', minItems: 3, maxItems: 12,
+          type: 'array', minItems: 0, maxItems: 31,
+          description: 'publicaciones del feed (vacío solo si el plan es solo de historias)',
           items: {
             type: 'object',
             properties: {
@@ -193,7 +194,7 @@ export const TOOLS: ToolDef[] = [
           },
         },
         stories: {
-          type: 'array', maxItems: 20,
+          type: 'array', maxItems: 40,
           description: 'feed de historias (solo si lo piden): packs de historias elaboradas, en orden de publicación (normalmente 3 por semana)',
           items: {
             type: 'object',

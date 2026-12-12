@@ -1,23 +1,27 @@
-// Qué lleva un plan: tipo (Rodaje mensual / Campaña / Rodaje exprés), qué incluye (posts, posts + historias o solo Meta Ads),
-// cuántas publicaciones (cualquier número), historias por semana y, si se quiere, la campaña de Meta Ads.
+// Qué lleva un plan: tipo (Rodaje mensual / Campaña / Rodaje exprés), qué incluye (posts, historias y/o Meta Ads,
+// cualquier combinación), cuántas publicaciones y packs de historias (cualquier número) y la campaña de Meta Ads.
 import type { ContentPlan, MetaAdsPlan, PlanItem, PlanKind, PlanLabel } from '../domain/types';
-import { Field, Seg } from './ui';
+import type { ReactNode } from 'react';
+import { Field } from './ui';
 export { adsBrief } from '../domain/plans';
 
 export const PLAN_LABELS: PlanLabel[] = ['Rodaje mensual', 'Campaña', 'Rodaje exprés'];
-const KINDS: { v: PlanKind; l: string }[] = [
-  { v: 'posts', l: 'Solo posts' },
-  { v: 'posts+historias', l: 'Posts + historias' },
-  { v: 'ads', l: 'Solo Meta Ads' },
-];
+const LABEL_INFO: Record<PlanLabel, { e: string; d: string }> = {
+  'Rodaje mensual': { e: '📅', d: 'El plan de todo el mes' },
+  Campaña: { e: '🎯', d: 'Todo gira en torno a una fecha o una oferta' },
+  'Rodaje exprés': { e: '⚡', d: 'Pocas piezas, una sesión corta' },
+};
 const OBJECTIVES = ['Mensajes', 'Tráfico', 'Reconocimiento', 'Interacción', 'Llamadas / reservas', 'Seguidores'];
 
 export interface SetupVal {
   label: PlanLabel;
-  kind: PlanKind;
+  /** Qué incluye: se pueden elegir una, dos o las tres */
+  posts: boolean;
+  stories: boolean;
+  /** Campaña de Meta Ads (si está, el plan la incluye) */
+  ads?: MetaAdsPlan;
   count: number;
   perWeek: number;
-  ads?: MetaAdsPlan;
 }
 
 /** Semanas que cubre el plan (desde el día de inicio hasta fin de mes). */
@@ -33,22 +37,26 @@ export function setupOf(p: Partial<ContentPlan>): SetupVal {
   const kind: PlanKind = p.kind ?? (sc > 0 ? 'posts+historias' : 'posts');
   return {
     label: p.label ?? 'Rodaje mensual',
-    kind,
-    count: p.count ?? (p.items?.length || 9),
+    posts: kind === 'posts' || kind === 'posts+historias',
+    stories: kind === 'posts+historias' || kind === 'historias',
+    ads: kind === 'ads' ? { count: 3, ...p.ads } : p.ads,
+    count: (kind === 'ads' || kind === 'historias' ? 0 : p.count) || p.items?.length || 9,
     perWeek: p.storyPerWeek ?? (sc ? Math.max(1, Math.round(sc / 4)) : 3),
-    ads: p.ads,
   };
 }
 
+export const kindOf = (v: Pick<SetupVal, 'posts' | 'stories'>): PlanKind => (v.posts ? (v.stories ? 'posts+historias' : 'posts') : v.stories ? 'historias' : 'ads');
+
 /** Lo que se guarda en el plan a partir de lo elegido. */
 export function setupPatch(v: SetupVal, weeks: number): Partial<ContentPlan> {
-  const ads = v.kind === 'ads' ? { count: 3, ...v.ads } : v.ads;
+  const kind = kindOf(v);
+  const ads = kind === 'ads' ? { count: 3, ...v.ads } : v.ads;
   return {
     label: v.label,
-    kind: v.kind,
-    count: v.kind === 'ads' ? ads?.count || 3 : v.count,
-    storyPerWeek: v.kind === 'posts+historias' ? v.perWeek : undefined,
-    storyCount: v.kind === 'posts+historias' ? v.perWeek * weeks : undefined,
+    kind,
+    count: kind === 'ads' ? ads?.count || 3 : v.posts ? v.count : 0,
+    storyPerWeek: v.stories ? v.perWeek : undefined,
+    storyCount: v.stories ? v.perWeek * weeks : undefined,
     ads,
   };
 }
@@ -60,53 +68,98 @@ export function setupSummary(p: ContentPlan, posts: number, packs: number): stri
   if (p.label) parts.push(p.label);
   if (kind === 'ads') parts.push(`${posts || p.ads?.count || 3} anuncios de Meta Ads`);
   else {
-    parts.push(`${posts} publicaciones`);
-    if (packs) parts.push(`${packs} packs de historias`);
+    if (kind !== 'historias') parts.push(`${posts} ${posts === 1 ? 'publicación' : 'publicaciones'}`);
+    if (packs) parts.push(`${packs} ${packs === 1 ? 'pack' : 'packs'} de historias`);
     if (p.ads) parts.push('Meta Ads');
   }
   return parts.join(' · ');
 }
 
-export function PlanSetup({ value, onChange, weeks }: { value: SetupVal; onChange: (v: SetupVal) => void; weeks: number }) {
-  const set = (p: Partial<SetupVal>) => onChange({ ...value, ...p });
-  const preset = ['3', '6', '9', '12'];
-  const cs = String(value.count);
-  const other = !preset.includes(cs);
+/** Elegir con números grandes, y «Otro» para poner cualquier cantidad. */
+function Count({ value, presets, max, onChange, label }: { value: number; presets: number[]; max: number; onChange: (n: number) => void; label: string }) {
+  const other = !presets.includes(value);
   return (
-    <div className="form psu">
-      <Field label="Tipo de plan">
-        <Seg value={value.label} onChange={(l) => set({ label: l })} options={PLAN_LABELS.map((l) => ({ v: l, l }))} />
-      </Field>
-      <Field label="Qué incluye">
-        <Seg value={value.kind} onChange={(k) => set({ kind: k, ads: k === 'ads' ? { count: 3, ...value.ads } : value.ads })} options={KINDS} />
-      </Field>
-      {value.kind !== 'ads' && (
-        <Field label="Publicaciones del feed">
-          <div className="psu-count">
-            <Seg value={other ? 'otro' : cs} onChange={(v) => set({ count: v === 'otro' ? (other ? value.count : 8) : Number(v) })} options={[...preset.map((v) => ({ v, l: v })), { v: 'otro', l: 'Otro' }]} />
-            {other && <input className="input psu-n" type="number" min={1} max={31} inputMode="numeric" value={value.count} onChange={(e) => set({ count: Math.max(1, Math.min(31, Number(e.target.value) || 1)) })} aria-label="Número de publicaciones" />}
-          </div>
-        </Field>
-      )}
-      {value.kind === 'posts+historias' && (
-        <Field label="Packs de historias por semana">
-          <div className="psu-count">
-            <Seg value={String(value.perWeek)} onChange={(v) => set({ perWeek: Number(v) })} options={['1', '2', '3', '4', '5'].map((v) => ({ v, l: v }))} />
-            <span className="muted">≈ {value.perWeek * weeks} packs en el plan</span>
-          </div>
-        </Field>
-      )}
-      {value.kind === 'posts+historias' && <p className="muted psu-hint">Para historias sencillas de cada día (como las de Sabor a Colombia), mejor «Solo posts»: esas salen de las tareas de cada día.</p>}
-      {value.kind !== 'ads' && (
-        <label className="psu-check">
-          <input type="checkbox" checked={!!value.ads} onChange={(e) => set({ ads: e.target.checked ? { count: 1 } : undefined })} />
-          Añadir campaña de Meta Ads
-        </label>
-      )}
-      {value.ads && <AdsFields ads={value.ads} onChange={(a) => set({ ads: a })} />}
+    <div className="psu-nums" role="group" aria-label={label}>
+      {presets.map((n) => <button key={n} type="button" aria-pressed={!other && value === n} onClick={() => onChange(n)}>{n}</button>)}
+      <button type="button" className="other" aria-pressed={other} onClick={() => !other && onChange(presets[presets.length - 1] + 1)}>Otro</button>
+      {other && <input className="input psu-n" type="number" min={1} max={max} inputMode="numeric" autoFocus value={value} onChange={(e) => onChange(Math.max(1, Math.min(max, Number(e.target.value) || 1)))} aria-label={label} />}
     </div>
   );
 }
+
+/** Tipo de plan + qué incluye (posts, historias, Meta Ads: una, dos o las tres) + cuántas. */
+export function PlanSetup({ value, onChange, weeks, numbered = 0 }: { value: SetupVal; onChange: (v: SetupVal) => void; weeks: number; numbered?: number }) {
+  const set = (p: Partial<SetupVal>) => onChange({ ...value, ...p });
+  const n = (k: number) => (numbered ? numbered + k : 0);
+  const toggle = (k: 'posts' | 'stories' | 'ads') => {
+    const next = { posts: value.posts, stories: value.stories, ads: !!value.ads, [k]: !(k === 'ads' ? !!value.ads : value[k]) };
+    if (!next.posts && !next.stories && !next.ads) return; // siempre al menos una
+    set({ posts: next.posts, stories: next.stories, ads: next.ads ? value.ads ?? { count: next.posts || next.stories ? 1 : 3 } : undefined });
+  };
+  const inc = [
+    { k: 'posts' as const, on: value.posts, e: '🖼️', l: 'Posts', d: 'Reels y carruseles del feed' },
+    { k: 'stories' as const, on: value.stories, e: '📱', l: 'Historias', d: 'Packs de historias elaboradas' },
+    { k: 'ads' as const, on: !!value.ads, e: '📣', l: 'Meta Ads', d: 'Anuncios con presupuesto' },
+  ];
+  return (
+    <div className="psu">
+      <Step n={n(0)} title="Tipo de plan">
+        <div className="psu-cards">
+          {PLAN_LABELS.map((l) => (
+            <button key={l} type="button" className="psu-card" aria-pressed={value.label === l} onClick={() => set({ label: l })}>
+              <span className="e">{LABEL_INFO[l].e}</span><b>{l}</b><small>{LABEL_INFO[l].d}</small>
+            </button>
+          ))}
+        </div>
+      </Step>
+      <Step n={n(1)} title="Qué incluye" sub="Elegid uno, dos o los tres">
+        <div className="psu-cards">
+          {inc.map((x) => (
+            <button key={x.k} type="button" className="psu-card check" aria-pressed={x.on} onClick={() => toggle(x.k)}>
+              <span className="tick">{x.on ? '✓' : ''}</span>
+              <span className="e">{x.e}</span><b>{x.l}</b><small>{x.d}</small>
+            </button>
+          ))}
+        </div>
+      </Step>
+      <Step n={n(2)} title="Cuántas">
+        <div className="psu-qty">
+          {value.posts && (
+            <Field label="Publicaciones del feed">
+              <Count value={value.count} presets={[3, 6, 9, 12]} max={31} onChange={(c) => set({ count: c })} label="Número de publicaciones" />
+            </Field>
+          )}
+          {value.stories && (
+            <Field label="Packs de historias por semana">
+              <Count value={value.perWeek} presets={[1, 2, 3, 4, 5]} max={14} onChange={(c) => set({ perWeek: c })} label="Packs de historias por semana" />
+              <span className="muted psu-hint">≈ {value.perWeek * weeks} packs en el plan · cada pack, de 1 a 4 historias</span>
+            </Field>
+          )}
+          {value.stories && <p className="muted psu-hint">Las historias sencillas de cada día (como las de Sabor a Colombia) no hacen falta aquí: salen solas de las tareas de cada día.</p>}
+          {value.ads && (
+            <Field label="Meta Ads">
+              <AdsFields ads={value.ads} onChange={(a) => set({ ads: a })} />
+            </Field>
+          )}
+        </div>
+      </Step>
+    </div>
+  );
+}
+
+function Step({ n, title, sub, children }: { n: number; title: string; sub?: string; children: ReactNode }) {
+  return (
+    <section className="psu-step">
+      <div className="psu-step-h">
+        {n > 0 && <span className="psu-step-n">{n}</span>}
+        <div><h3>{title}</h3>{sub && <p>{sub}</p>}</div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export { Step as SetupStep };
 
 export function AdsFields({ ads, onChange, items }: { ads: MetaAdsPlan; onChange: (a: MetaAdsPlan) => void; items?: PlanItem[] }) {
   const set = (p: Partial<MetaAdsPlan>) => onChange({ ...ads, ...p });

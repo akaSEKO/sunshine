@@ -17,7 +17,10 @@ import type { ShootScript } from '../domain/types';
 import { cloudEnabled } from '../lib/supabase';
 import { missingTables } from '../store/cloud';
 import { PlanCopies, PlanMedia } from '../components/PlanTools';
-import { AdsFields, PlanSetup, planWeeks, setupOf, setupPatch, setupSummary, type SetupVal } from '../components/PlanSetup';
+import { AdsFields, PlanSetup, planWeeks, SetupStep, setupOf, setupPatch, setupSummary, type SetupVal } from '../components/PlanSetup';
+import { importedToPlan, parsePlanImport } from '../domain/planImport';
+import { planBrief } from '../domain/planBrief';
+import { ui } from '../lib/uisound';
 import { exportPlanPdf, PlanDocEditor, PlanPreview, type DocEdit } from '../components/PlanDoc';
 import { ClientChip, Field, Modal, Seg, toast, BackLink, TileRow } from '../components/ui';
 import { go, href, replaceRoute } from '../router';
@@ -53,7 +56,7 @@ const cleanList = (p: ContentPlan): ContentPlan => ({ ...p, shootingList: (p.sho
 /** En qué punto está un plan (para la lista y la cabecera). */
 function stage(p: ContentPlan): { label: string; tone: 'ok' | 'warn' | '' } {
   if (p.status === 'aprobado') return { label: '✓ En el calendario', tone: 'ok' };
-  if (p.items.some((i) => i.concept)) return { label: 'Plan listo para exportar', tone: 'warn' };
+  if (p.items.some((i) => i.concept) || p.stories?.some((x) => x.concept)) return { label: 'Plan listo para exportar', tone: 'warn' };
   if (p.draft) return { label: 'PDF generado', tone: '' };
   return { label: 'Vacío', tone: '' };
 }
@@ -98,7 +101,7 @@ export default function Plans() {
               <small>{c.name.toUpperCase()}</small>
               <b>PLAN {monthUpper(p.month)}</b>
               <span className="plan-dots">{items.map((it, i) => <i key={i} style={{ background: itemColor(c, it, i + 1, items.length) }} />)}</span>
-              <em>{p.label ? `${p.label} · ` : ''}{stage(p).label}{items.length ? ` · ${items.length} ${p.kind === 'ads' ? 'anuncios' : 'posts'}` : ''}</em>
+              <em>{p.label ? `${p.label} · ` : ''}{stage(p).label}{items.length ? ` · ${items.length} ${p.kind === 'ads' ? 'anuncios' : 'posts'}` : p.kind === 'historias' ? ' · historias' : ''}</em>
             </a>
           );
         })}
@@ -111,65 +114,133 @@ export default function Plans() {
 function NewPlan({ onClose, clientId }: { onClose: () => void; clientId?: string }) {
   const { state, api, today } = useStore();
   const clients = state.clients.filter((c) => !c.archived);
-  const [cid, setCid] = useState(clientId ?? clients[0]?.id ?? '');
+  const [cid, setCid] = useState(clientId ?? '');
   const [month, setMonth] = useState(addMonths(`${today.slice(0, 7)}-01`, 1).slice(0, 7));
   const lastSetup = (id: string): SetupVal => {
     const last = [...state.plans].filter((p) => p.clientId === id).sort((a, b) => b.month.localeCompare(a.month))[0];
-    return last ? { ...setupOf(last), ads: undefined, ...(last.kind === 'ads' ? { kind: 'posts' as const, count: 9 } : {}) } : setupOf({});
+    return last ? { ...setupOf(last), ads: undefined, ...(last.kind === 'ads' ? { posts: true, count: 9 } : {}) } : setupOf({});
   };
-  const [setup, setSetup] = useState<SetupVal>(() => lastSetup(clientId ?? clients[0]?.id ?? ''));
+  const [setup, setSetup] = useState<SetupVal>(() => lastSetup(clientId ?? ''));
   const [hints, setHints] = useState('');
   const [start, setStart] = useState('');
+  const [how, setHow] = useState<'banano' | 'pegar'>('banano');
+  const [paste, setPaste] = useState('');
   const startDefault = month === today.slice(0, 7) ? today : `${month}-01`;
-  const exists = state.plans.find((p) => p.clientId === cid && p.month === month);
+  const exists = cid ? state.plans.find((p) => p.clientId === cid && p.month === month) : undefined;
+  const months = [0, 1, 2, 3].map((k) => addMonths(`${today.slice(0, 7)}-01`, k).slice(0, 7));
+  const base = (): ContentPlan => ({
+    id: `${cid}:${month}:${uid().slice(0, 4)}`, clientId: cid, month, status: 'borrador', items: [], ...setupPatch(setup, planWeeks(month, start || startDefault)), hints: hints.trim() || undefined,
+    shootingIntro: '', shootingList: [], createdAt: new Date().toISOString(), createdBy: state.currentUser,
+    startFrom: start || startDefault,
+  });
   const create = (auto: boolean) => {
+    if (!cid) return toast('Elegid primero la marca (paso 1).');
     if (exists) return go({ name: 'plan', id: exists.id });
-    const plan: ContentPlan = {
-      id: `${cid}:${month}:${uid().slice(0, 4)}`, clientId: cid, month, status: 'borrador', items: [], ...setupPatch(setup, planWeeks(month, start || startDefault)), hints: hints.trim() || undefined,
-      shootingIntro: '', shootingList: [], createdAt: new Date().toISOString(), createdBy: state.currentUser,
-      startFrom: start || startDefault,
-    };
+    const plan = base();
     api.upsertPlan(plan);
     if (auto) sessionStorage.setItem(AUTO_KEY, plan.id);
     onClose();
     go({ name: 'plan', id: plan.id });
   };
+  /** Plan hecho en una conversación con Claude: se pega y queda como propuesta para revisar y editar. */
+  const importIt = () => {
+    try {
+      const im = parsePlanImport(paste, clients);
+      const c = im.clientId ?? cid;
+      const m = im.month ?? month;
+      if (!c) return toast('El plan no dice de qué marca es: elegidla en el paso 1.');
+      const dup = state.plans.find((p) => p.clientId === c && p.month === m);
+      if (dup && !confirm(`Ya hay un plan de ${monthLabel(m)} de ${clients.find((x) => x.id === c)?.name}. ¿Crear otro igualmente?`)) return;
+      const sd = im.startFrom ?? (m === today.slice(0, 7) ? today : `${m}-01`);
+      const plan = importedToPlan(im, { ...base(), id: `${c}:${m}:${uid().slice(0, 4)}`, clientId: c, month: m, startFrom: sd, hints: im.prompt ?? (hints.trim() || undefined) });
+      api.upsertPlan(plan);
+      ui('pick');
+      toast(`Plan importado: ${im.items.length} publicaciones${im.packs.length ? ` y ${im.packs.length} packs de historias` : ''}. Revisadlo y pulsad «Usar este plan».`);
+      onClose();
+      go({ name: 'plan', id: plan.id });
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+  const c = clients.find((x) => x.id === cid);
   return (
     <Modal
       title="Nuevo plan de contenido"
+      sub="Paso a paso: marca, mes, tipo, qué incluye y el prompt para Banano."
       onClose={onClose}
+      cls="np-modal"
       footer={
         exists ? (
           <button className="btn primary" onClick={() => create(false)}>Abrir el plan que ya existe</button>
+        ) : how === 'pegar' ? (
+          <button className="btn primary" disabled={!paste.trim()} onClick={importIt}><Check />Crear con este plan</button>
         ) : (
           <>
-            <button className="btn" onClick={() => create(false)}>Crear sin generar</button>
-            <button className="btn primary" disabled={!cloudEnabled} onClick={() => create(true)}><Sparkles />Generar el PDF con Banano</button>
+            <button className="btn" disabled={!cid} onClick={() => create(false)}>Crear sin generar</button>
+            <button className="btn primary" disabled={!cloudEnabled || !cid} onClick={() => create(true)}><Sparkles />Generar el plan con Banano</button>
           </>
         )
       }
     >
-      <div className="form">
-        <div className="row2">
-          <Field label="Marca">
-            <select className="select" value={cid} onChange={(e) => { setCid(e.target.value); setSetup(lastSetup(e.target.value)); }}>
-              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+      <div className="np">
+        <SetupStep n={1} title="Marca">
+          <div className="np-brands">
+            {clients.map((x) => (
+              <button key={x.id} type="button" className={`np-brand sw-${x.swatch}`} aria-pressed={cid === x.id} onClick={() => { ui('tap'); setCid(x.id); setSetup(lastSetup(x.id)); }} style={{ ['--bc' as string]: planMain(x) }}>
+                <b>{x.name}</b>
+              </button>
+            ))}
+          </div>
+          {c && <CopyBrief clientId={c.id} month={month} />}
+        </SetupStep>
+        <SetupStep n={2} title="Para qué mes">
+          <div className="np-months">
+            {months.map((m) => (
+              <button key={m} type="button" aria-pressed={month === m} onClick={() => { ui('tap'); setMonth(m); }}>{monthLabel(m)}</button>
+            ))}
+            <input className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} aria-label="Otro mes" />
+          </div>
+          <Field label="Se pasa al calendario a partir del día">
+            <input className="input" type="date" value={start || startDefault} onChange={(e) => setStart(e.target.value)} style={{ maxWidth: 220 }} />
           </Field>
-          <Field label="Mes"><input className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></Field>
-        </div>
-        <PlanSetup value={setup} onChange={setSetup} weeks={planWeeks(month, start || startDefault)} />
-        <Field label="Pistas para Banano (opcional)">
-          <textarea className="textarea" value={hints} onChange={(e) => setHints(e.target.value)} placeholder="Ej.: nos han pedido un reel de Navidad con gorro; queremos dar protagonismo a los desayunos…" />
-        </Field>
-        <Field label="Se exportará a partir del día">
-          <input className="input" type="date" value={start || startDefault} onChange={(e) => setStart(e.target.value)} />
-        </Field>
-        <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>Por ejemplo, el día después de grabar. Se puede cambiar al final, antes de exportar.</p>
-        {exists && <p className="note warn" style={{ margin: 0 }}>Ya hay un plan de {monthLabel(month)} para esta marca.</p>}
-        {!cloudEnabled && <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>En la vista previa Banano no puede generar: créalo sin generar y escríbelo a mano.</p>}
+          <p className="muted psu-hint">Por ejemplo, el día después de grabar. Se puede cambiar al final, antes de exportar.</p>
+          {exists && <p className="note warn" style={{ margin: 0 }}>Ya hay un plan de {monthLabel(month)} para {c?.name}.</p>}
+        </SetupStep>
+        <PlanSetup value={setup} onChange={setSetup} weeks={planWeeks(month, start || startDefault)} numbered={3} />
+        <SetupStep n={6} title="El prompt para Banano" sub="Lo que queréis en este plan, con todo el detalle">
+          <div className="np-how" role="group" aria-label="Cómo se hace el plan">
+            <button type="button" aria-pressed={how === 'banano'} onClick={() => setHow('banano')}><Sparkles />Lo hace Banano con mi prompt</button>
+            <button type="button" aria-pressed={how === 'pegar'} onClick={() => setHow('pegar')}><FileText />Ya lo tengo hecho en Claude</button>
+          </div>
+          {how === 'banano' ? (
+            <>
+              <DictTextarea minHeight={170} value={hints} onChange={setHints} placeholder={'Pegad aquí el prompt que os prepara vuestro creador de prompts, o dictadlo.\nEj.: «P1 exactamente: reel del menú de Navidad con Rodri…; P2-P9 libres sobre desayunos y producto. Historias: 3 por semana, encuestas los lunes…»'} />
+              <p className="muted psu-hint">Banano ya sabe la marca (su memoria), el mes, lo elegido arriba, las ideas guardadas de la biblioteca y lo que se hizo el mes anterior: aquí va lo que queréis vosotros. Lo que pongáis entre comillas o con «exactamente», lo copia tal cual.</p>
+            </>
+          ) : (
+            <>
+              <textarea className="textarea np-paste" value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'Pegad aquí el bloque del plan que os ha dado Claude (empieza por { "sunshinePlan" … ).\nSe crea como propuesta: la revisáis, la editáis y pulsáis «Usar este plan».'} />
+              <p className="muted psu-hint">Si el bloque dice la marca, el mes o qué incluye, manda sobre lo elegido arriba.</p>
+            </>
+          )}
+          {how === 'banano' && !cloudEnabled && <p className="muted psu-hint">En la vista previa Banano no puede generar: cread el plan sin generar y escribidlo a mano.</p>}
+        </SetupStep>
       </div>
     </Modal>
+  );
+}
+
+/** Copia la ficha de la marca (todo lo que sabe Sunshine) para pegarla en la conversación de Claude que hace el prompt o el plan. */
+function CopyBrief({ clientId, month }: { clientId: string; month: string }) {
+  const { state } = useStore();
+  const name = state.clients.find((x) => x.id === clientId)?.name ?? '';
+  return (
+    <button type="button" className="btn sm ghost np-brief" onClick={async () => {
+      const txt = planBrief(state, clientId, month);
+      try { await navigator.clipboard.writeText(txt); toast(`Ficha de ${name} copiada: pegadla en vuestra conversación de Claude.`); } catch { toast('No se ha podido copiar.'); }
+    }}>
+      <Library />Copiar la ficha de {name} para Claude
+    </button>
   );
 }
 
@@ -238,7 +309,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
     setBusy(withChange ? 'change' : 'gen');
     try {
       const d = plan.draft;
-      const n = Number(count) || d?.items.length || plan.count || plan.items.length || 9;
+      const n = plan.kind === 'historias' ? 0 : Number(count) || d?.items.length || plan.count || plan.items.length || 9;
       const sn = sCount !== '' ? Number(sCount) : withChange && d ? d.stories?.length ?? 0 : plan.storyCount ?? plan.stories?.length ?? 0;
       const r = await quickPlan(state, today, {
         clientId: plan.clientId, month: plan.month, count: n, stories: plan.kind === 'ads' ? 0 : sn, perWeek: plan.storyPerWeek, hints: plan.hints,
@@ -391,7 +462,7 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
   };
 
   const draft = plan.draft;
-  const hasPlan = plan.items.some((i) => i.concept);
+  const hasPlan = plan.items.some((i) => i.concept) || !!plan.stories?.some((x) => x.concept);
   const transferred = !!draft?.transferredAt;
   const slots = planSlotsAll(state, plan).filter((t) => !state.posts[t.id]?.fromPlan || state.posts[t.id]!.fromPlan!.planId === plan.id);
   const assign = planAssignment(state, plan);
@@ -428,13 +499,14 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
         {!hasPlan && <StepHead n={1} title={draft ? 'Propuesta de Banano' : 'Generar el plan'} sub={draft ? 'Revisadla: con «Editar» cambiáis cualquier texto o color tocándolo; para cambios grandes, pedídselo a Banano abajo. Cuando os guste, «Usar este plan».' : 'Banano prepara el plan del mes (con las ideas de la biblioteca). También lo podéis escribir a mano.'} />}
         {!draft && busy !== 'gen' && (
           <div className="form">
-            <div className="row2">
+            <div className="np-edit">
               <PlanSetup value={setupOf(plan)} onChange={(v) => up(setupPatch(v, planWeeks(plan.month, plan.startFrom)))} weeks={planWeeks(plan.month, plan.startFrom)} />
-              <Field label="Pistas para Banano (opcional)">
-                <DictTextarea minHeight={44} value={plan.hints ?? ''} onChange={(v) => up({ hints: v || undefined })} placeholder="Navidad, desayunos, una chica que pose…" />
+              <Field label="El prompt para Banano">
+                <DictTextarea minHeight={120} value={plan.hints ?? ''} onChange={(v) => up({ hints: v || undefined })} placeholder="Pegad el prompt de vuestro creador de prompts, o dictad lo que queréis en este plan." />
               </Field>
             </div>
             <IdeasHint plan={plan} client={client} />
+            <CopyBrief clientId={plan.clientId} month={plan.month} />
             <div className="chips-row">
               <button className="btn primary" disabled={aiOff} onClick={() => generate()}><Sparkles />Generar PDF</button>
               {!cloudEnabled && <span className="muted" style={{ fontSize: 12.5 }}>En la vista previa Banano no puede generar.</span>}
@@ -748,7 +820,7 @@ function ScriptStep({ plan, client }: { plan: ContentPlan; client: Client }) {
     setUndoN(hist.current.length);
     if (prev) api.patchPlan(plan.id, (p) => ({ ...p, script: prev }));
   };
-  const hasPlan = plan.items.some((i) => i.concept);
+  const hasPlan = plan.items.some((i) => i.concept) || !!plan.stories?.some((x) => x.concept);
   const source = hasPlan ? cleanList(plan) : plan.draft ? cleanList(draftAsPlan(plan)) : undefined;
   const script = plan.script;
   /** Cambia una publicación en el plan y en el documento (el PDF), para que todo diga lo mismo. */

@@ -3093,3 +3093,44 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .mcx-item .tx b .act { margin-left: 4px; font-size: 10px; height: 18px; }
 .td-hero-k .act { height: 22px; }
 .wcol > button > .act { align-self: flex-start; margin: 3px 0 1px; height: 17px; font-size: 10px; padding: 0 6px; }
+
+/* Nuevo plan: pasos grandes */
+.np, .psu { display: grid; gap: 14px; }
+.np-edit { display: grid; gap: 14px; }
+.psu-step { display: grid; gap: 10px; padding: 14px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); }
+.psu-step-h { display: flex; align-items: center; gap: 10px; }
+.psu-step-h h3 { margin: 0; font-size: 16px; }
+.psu-step-h p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+.psu-step-n { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--bg); font-weight: 800; font-size: 14px; }
+.psu-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 520px) { .psu-cards { grid-template-columns: 1fr; } }
+.psu-card { position: relative; display: grid; gap: 2px; justify-items: start; text-align: left; padding: 14px; border-radius: 16px; border: 2px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; font: inherit; transition: transform .12s, border-color .12s; }
+.psu-card:hover { transform: translateY(-1px); }
+.psu-card .e { font-size: 22px; line-height: 1; margin-bottom: 4px; }
+.psu-card b { font-size: 15px; }
+.psu-card small { color: var(--muted); font-size: 12px; }
+.psu-card[aria-pressed='true'] { border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 12%, transparent); }
+.psu-card.check .tick { position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; border-radius: 7px; border: 2px solid var(--line-2); display: grid; place-items: center; font-size: 13px; font-weight: 800; }
+.psu-card.check[aria-pressed='true'] .tick { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.psu-qty { display: grid; gap: 12px; }
+.psu-nums { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.psu-nums button { min-width: 44px; height: 44px; padding: 0 12px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-weight: 800; font-size: 15px; cursor: pointer; }
+.psu-nums button.other { font-weight: 700; font-size: 13.5px; }
+.psu-nums button[aria-pressed='true'] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.psu-nums .psu-n { width: 90px; height: 44px; }
+.psu-hint { font-size: 12.5px; margin: 0; }
+.np-brands { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.np-brand { height: 64px; border-radius: 16px; border: 2px solid transparent; background: var(--bc, var(--ink)); color: #fff; font: inherit; font-size: 15px; cursor: pointer; text-shadow: 0 1px 3px rgba(0,0,0,.35); opacity: .78; transition: opacity .12s, transform .12s; }
+.np-brand:hover { opacity: 1; }
+.np-brand[aria-pressed='true'] { opacity: 1; border-color: var(--ink); box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--ink); transform: scale(1.02); }
+.np-months { display: flex; flex-wrap: wrap; gap: 6px; }
+.np-months button { height: 44px; padding: 0 14px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
+.np-months button[aria-pressed='true'] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.np-months .input { width: auto; height: 44px; }
+.np-how { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+@media (max-width: 520px) { .np-how { grid-template-columns: 1fr; } }
+.np-how button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 8px 12px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
+.np-how button svg { width: 17px; height: 17px; }
+.np-how button[aria-pressed='true'] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.np-paste { min-height: 170px; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
+.np-brief { justify-self: start; }

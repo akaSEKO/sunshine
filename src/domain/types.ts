@@ -278,7 +278,7 @@ export interface StoryPack {
 /** Tipo de plan (etiqueta para nosotros y para el PDF) */
 export type PlanLabel = 'Rodaje mensual' | 'Campaña' | 'Rodaje exprés';
 /** Qué incluye el plan */
-export type PlanKind = 'posts' | 'posts+historias' | 'ads';
+export type PlanKind = 'posts' | 'posts+historias' | 'historias' | 'ads';
 /** Campaña de Meta Ads del plan (opcional; o el plan entero si es «Solo Meta Ads») */
 export interface MetaAdsPlan {
   /** Anuncios (creatividades) que hay que preparar */

@@ -67,7 +67,10 @@ export async function quickPlan(state: AppState, today: ISODate, opts: { clientI
     .filter((p) => p.clientId === opts.clientId && p.month < opts.month)
     .sort((a, b) => b.month.localeCompare(a.month))[0];
   const onlyAds = opts.kind === 'ads';
-  let ask = onlyAds
+  const onlyStories = opts.kind === 'historias';
+  let ask = onlyStories
+    ? `Plan de historias de ${meses[mesNum]} ${opts.month.slice(0, 4)} para ${c?.name} (id ${opts.clientId}, mes ${opts.month}). Este plan NO lleva publicaciones de feed: deja items vacío ([]) y haz solo los packs de historias.`
+    : onlyAds
     ? `Plan de Meta Ads de ${meses[mesNum]} ${opts.month.slice(0, 4)} para ${c?.name} (id ${opts.clientId}, mes ${opts.month}). Es SOLO una campaña de anuncios, no feed orgánico: ${opts.count} piezas, una por anuncio (reels o carruseles pensados para anuncio: gancho en los 3 primeros segundos, oferta o motivo claro, llamada a la acción concreta), cada una con «cómo lo haremos» en pasos. En «pillar» pon el objetivo del anuncio.`
     : `Plan de contenido de ${meses[mesNum]} ${opts.month.slice(0, 4)} para ${c?.name} (id ${opts.clientId}, mes ${opts.month}). ${opts.count} piezas para el feed, cada una con «cómo lo haremos» en pasos.`;
   if (opts.label === 'Rodaje exprés') ask += '\nTipo: rodaje exprés. Se graba todo en una sesión corta (una mañana, un solo sitio): piezas sencillas de grabar, pocas localizaciones y pocos cambios de vestuario o montaje.';
@@ -96,9 +99,9 @@ export async function quickPlan(state: AppState, today: ISODate, opts: { clientI
   }
   const r = await callAssistant([{ role: 'user', content: ask }], buildContext(state, today), 'propose_plan');
   const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
-  if (!tu?.input?.items?.length) throw new Error('Banano no ha devuelto un plan. Prueba otra vez.');
+  if (!tu?.input?.items?.length && !(onlyStories && tu?.input?.stories?.length)) throw new Error('Banano no ha devuelto un plan. Prueba otra vez.');
   return {
-    items: tu.input.items,
+    items: onlyStories ? [] : tu.input.items,
     stories: opts.stories ? (tu.input.stories ?? []).map((p: any) => ({ concept: p.concept ?? '', pillar: p.pillar ?? '', description: p.description ?? '', pieces: Array.isArray(p.pieces) ? p.pieces : [], how: p.how ?? '', ...(p.ideaId ? { ideaId: String(p.ideaId) } : {}) })) : undefined,
     shootingIntro: tu.input.shootingIntro ?? '',
     shootingList: tu.input.shootingList ?? [],
