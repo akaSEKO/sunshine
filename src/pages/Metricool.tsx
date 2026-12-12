@@ -14,7 +14,7 @@ import { useMedia } from '../lib/media';
 import { ui } from '../lib/uisound';
 import { syncMcBrands } from '../lib/mcBrands';
 import { toast } from '../components/ui';
-import { deletedMsg, deleteFromMetricool, forgetScheduled } from '../lib/mcDelete';
+import { deletedMsg, deleteFromMetricool, forgetScheduled, syncDeleted } from '../lib/mcDelete';
 
 const MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const MES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -68,11 +68,16 @@ export default function MetricoolPage() {
     if (!list.length) return;
     setLoading(true);
     const out: Record<string, McPost[]> = {};
+    let gone = 0;
     await Promise.all(list.map(async (c) => {
       const r = await apiFetch('/api/metricool/scheduled', { blogId: c.metricoolBlogId, from: start, to: end }).catch(() => null);
       const j = r?.ok ? await r.json().catch(() => null) : null;
-      for (const p of (j?.posts ?? []) as McPost[]) (out[p.date.slice(0, 10)] ??= []).push({ ...p, id: `${c.id}:${p.id}`, text: p.text, networks: p.networks });
+      if (!j || !Array.isArray(j.posts)) return;
+      for (const p of j.posts as McPost[]) (out[p.date.slice(0, 10)] ??= []).push({ ...p, id: `${c.id}:${p.id}`, text: p.text, networks: p.networks });
+      // Lo que habéis borrado en la app de Metricool deja de salir como programado aquí
+      gone += syncDeleted(api, state, c.id, start, end, j.posts as McPost[]);
     }));
+    if (gone) toast(`${gone} ${gone === 1 ? 'publicación ya no estaba' : 'publicaciones ya no estaban'} en Metricool (borradas allí): quitadas de aquí también.`);
     setMc(out);
     setLoading(false);
   };
@@ -177,7 +182,7 @@ export default function MetricoolPage() {
                 </span>
                 <span className={`st ${st}`}>{STATE_L[st]}</span>
               </button>
-              {card?.metricool?.ok && c?.metricoolBlogId && day >= today && (
+              {card?.metricool?.ok && c?.metricoolBlogId && t.status !== 'hecha' && (
                 <button type="button" className="mcx-del" aria-label="Borrar de Metricool" title="Borrar de Metricool" disabled={!!deleting}
                   onClick={() => void remove(c.id, card.metricool!.when ?? `${t.date}T${card.scheduledAt?.slice(11, 16) ?? t.time ?? '00:00'}`, `${kindL} de ${c.name} del ${Number(t.date.slice(8))} a las ${(card.metricool!.when ?? '').slice(11, 16)}`, inMc?.id.split(':').slice(1).join(':'))}>
                   {deleting && deleting === (inMc?.id.split(':').slice(1).join(':') ?? card.metricool.when) ? <Loader2 className="spin" /> : <Trash2 />}

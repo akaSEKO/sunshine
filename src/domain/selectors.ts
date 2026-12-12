@@ -173,8 +173,12 @@ export function taskLabel(state: AppState, t: Task): string {
 
 /** Ventaja de una marca: cuántos días seguidos, desde hoy, tienen todo lo que se publica ya programado (o hecho). */
 export function advantage(state: AppState, today: ISODate, clientId: string): { days: number; nextGap?: ISODate; ready: number } {
-  const pieces = Object.values(state.tasks).filter((t) => isPiece(t) && t.clientId === clientId && t.date >= today && t.status !== 'omitida');
-  const open = pieces.filter((t) => t.status === 'pendiente' && t.prep !== 'programada').sort((a, b) => a.date.localeCompare(b.date));
+  const all = Object.values(state.tasks);
+  const pieces = all.filter((t) => isPiece(t) && t.clientId === clientId && t.date >= today && t.status !== 'omitida');
+  // Hecha = terminada, programada (marcada aquí o en Metricool) o subida; o su «crear» ya está hecho
+  const made = new Set(all.filter((t) => t.action === 'crear' && t.status === 'hecha').flatMap((t) => t.items ?? []));
+  const done = (t: Task) => t.status === 'hecha' || t.prep === 'hecha' || t.prep === 'programada' || !!state.posts[t.id]?.metricool?.ok || made.has(t.id);
+  const open = pieces.filter((t) => !done(t)).sort((a, b) => a.date.localeCompare(b.date));
   const ready = pieces.length - open.length;
   if (!open.length) {
     const last = pieces.map((t) => t.date).sort().pop();

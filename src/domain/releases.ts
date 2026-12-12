@@ -5,6 +5,16 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.13',
+    date: '2026-12-12',
+    title: 'Metricool y Sunshine, siempre iguales',
+    items: [
+      { e: '🔄', t: 'Borrar en los dos sitios', d: 'Si la borráis en Sunshine, se borra en Metricool. Si la borráis en la app de Metricool, al abrir el calendario de Metricool en Sunshine deja de salir como programada.' },
+      { e: '🗑️', t: 'Si ya no estaba', d: 'Borrar una que ya habíais quitado en Metricool ya no da error: simplemente se quita de Sunshine.' },
+      { e: '🏁', t: 'Ventaja más justa', d: 'Cuentan como hechas las terminadas, las programadas (en Metricool o marcadas a mano) y las subidas.' },
+    ],
+  },
+  {
     v: '1.12',
     date: '2026-12-11',
     title: 'Borrar de Metricool y textos profesionales con Banano',

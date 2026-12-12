@@ -128,7 +128,7 @@ export default function Home() {
       <section className="card adv">
         <div className="card-h">
           <h2>Ventaja</h2>
-          <span className="sub">Días por delante con todo programado · objetivo: 1 mes</span>
+          <span className="sub">Días por delante con todo hecho (terminado, programado o subido) · objetivo: 1 mes</span>
         </div>
         <div className="adv-list">
           {clients.map((c) => {
@@ -139,7 +139,7 @@ export default function Home() {
                 <b>{c.name}</b>
                 <span className="adv-bar"><i style={{ width: `${Math.max(3, p)}%` }} /></span>
                 <span className="adv-n">{a.days === 0 ? 'Al día' : `${a.days} ${a.days === 1 ? 'día' : 'días'}`}</span>
-                {a.nextGap && <small>Lo siguiente sin programar: {fmtShort(a.nextGap)}</small>}
+                {a.nextGap && <small>Lo siguiente por hacer: {fmtShort(a.nextGap)}</small>}
               </button>
             );
           })}
