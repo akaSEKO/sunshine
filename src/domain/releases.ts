@@ -5,6 +5,16 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.18',
+    date: '2026-12-12',
+    title: 'Planes de Claude, más claros',
+    items: [
+      { e: '📥', t: 'Pegar un plan de Claude', d: 'Al elegir «Ya lo tengo hecho en Claude», los pasos 1 a 5 se apagan: todo sale del bloque que pegáis (marca, mes, tipo, qué incluye y cuántas). Con «Lo hace Banano con mi prompt» sí cuentan.' },
+      { e: '📚', t: 'Profesional lee todos los PDFs', d: 'Banano ya no se queda en los 4 primeros: lee todos los documentos técnicos de la marca.' },
+      { e: '🧹', t: '«Aprender» sin código raro', d: 'A veces se colaba un trozo de código en lo que Banano aprende de la marca. Arreglado.' },
+    ],
+  },
+  {
     v: '1.17',
     date: '2026-12-12',
     title: 'Repaso y arreglos',

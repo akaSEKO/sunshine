@@ -3096,6 +3096,10 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 
 /* Nuevo plan: pasos grandes */
 .np, .psu { display: grid; gap: 14px; }
+/* Nuevo plan con «Ya lo tengo hecho en Claude»: los pasos 1 a 5 se apagan porque no se usan */
+.np-steps { display: grid; gap: 14px; transition: opacity .2s ease, filter .2s ease; }
+.np-locked { opacity: .38; filter: grayscale(1); pointer-events: none; user-select: none; }
+.np-locked-note { margin: 0; }
 .np-edit { display: grid; gap: 14px; }
 .psu-step { display: grid; gap: 10px; padding: 14px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); }
 .psu-step-h { display: flex; align-items: center; gap: 10px; }

@@ -125,6 +125,13 @@ function NewPlan({ onClose, clientId }: { onClose: () => void; clientId?: string
   const [start, setStart] = useState('');
   const [how, setHow] = useState<'banano' | 'pegar'>('banano');
   const [paste, setPaste] = useState('');
+  // Con «Ya lo tengo hecho en Claude», los pasos 1 a 5 se apagan y no se pueden tocar (tampoco con el teclado).
+  const lockRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = lockRef.current;
+    if (!el) return;
+    if (how === 'pegar') el.setAttribute('inert', ''); else el.removeAttribute('inert');
+  }, [how]);
   const startDefault = month === today.slice(0, 7) ? today : `${month}-01`;
   const exists = cid ? state.plans.find((p) => p.clientId === cid && p.month === month) : undefined;
   const months = [0, 1, 2, 3].map((k) => addMonths(`${today.slice(0, 7)}-01`, k).slice(0, 7));
@@ -146,13 +153,18 @@ function NewPlan({ onClose, clientId }: { onClose: () => void; clientId?: string
   const importIt = () => {
     try {
       const im = parsePlanImport(paste, clients);
-      const c = im.clientId ?? cid;
-      const m = im.month ?? month;
-      if (!c) return toast('El plan no dice de qué marca es: elegidla en el paso 1.');
+      // Con un plan de Claude todo sale del bloque pegado: los pasos 1 a 5 no cuentan.
+      const c = im.clientId;
+      const m = im.month;
+      if (!c) return toast('El bloque no dice de qué marca es (o no coincide con ninguna). Pedidle a Claude que lo vuelva a dar.');
+      if (!m) return toast('El bloque no dice el mes. Pedidle a Claude que lo vuelva a dar.');
       const dup = state.plans.find((p) => p.clientId === c && p.month === m);
       if (dup && !confirm(`Ya hay un plan de ${monthLabel(m)} de ${clients.find((x) => x.id === c)?.name}. ¿Crear otro igualmente?`)) return;
       const sd = im.startFrom ?? (m === today.slice(0, 7) ? today : `${m}-01`);
-      const plan = importedToPlan(im, { ...base(), id: `${c}:${m}:${uid().slice(0, 4)}`, clientId: c, month: m, startFrom: sd, hints: im.prompt ?? (hints.trim() || undefined) });
+      const plan = importedToPlan(im, {
+        id: `${c}:${m}:${uid().slice(0, 4)}`, clientId: c, month: m, status: 'borrador', items: [], shootingIntro: '', shootingList: [],
+        createdAt: new Date().toISOString(), createdBy: state.currentUser, startFrom: sd, hints: im.prompt,
+      });
       api.upsertPlan(plan);
       ui('pick');
       toast(`Plan importado: ${im.items.length} publicaciones${im.packs.length ? ` y ${im.packs.length} packs de historias` : ''}. Revisadlo y pulsad «Usar este plan».`);
@@ -170,10 +182,10 @@ function NewPlan({ onClose, clientId }: { onClose: () => void; clientId?: string
       onClose={onClose}
       cls="np-modal"
       footer={
-        exists ? (
-          <button className="btn primary" onClick={() => create(false)}>Abrir el plan que ya existe</button>
-        ) : how === 'pegar' ? (
+        how === 'pegar' ? (
           <button className="btn primary" disabled={!paste.trim()} onClick={importIt}><Check />Crear con este plan</button>
+        ) : exists ? (
+          <button className="btn primary" onClick={() => create(false)}>Abrir el plan que ya existe</button>
         ) : (
           <>
             <button className="btn" disabled={!cid} onClick={() => create(false)}>Crear sin generar</button>
@@ -183,6 +195,10 @@ function NewPlan({ onClose, clientId }: { onClose: () => void; clientId?: string
       }
     >
       <div className="np">
+        {how === 'pegar' && (
+          <p className="note np-locked-note">Con «Ya lo tengo hecho en Claude» solo cuenta el bloque que pegáis en el paso 6: la marca, el mes, el tipo de plan, qué incluye y cuántas vienen ahí. Los pasos 1 a 5 no se usan.</p>
+        )}
+        <div className={`np-steps${how === 'pegar' ? ' np-locked' : ''}`} ref={lockRef} aria-disabled={how === 'pegar' || undefined}>
         <SetupStep n={1} title="Marca">
           <div className="np-brands">
             {clients.map((x) => (
@@ -207,6 +223,7 @@ function NewPlan({ onClose, clientId }: { onClose: () => void; clientId?: string
           {exists && <p className="note warn" style={{ margin: 0 }}>Ya hay un plan de {monthLabel(month)} para {c?.name}.</p>}
         </SetupStep>
         <PlanSetup value={setup} onChange={setSetup} weeks={planWeeks(month, start || startDefault)} numbered={3} />
+        </div>
         <SetupStep n={6} title="El prompt para Banano" sub="Lo que queréis en este plan, con todo el detalle">
           <div className="np-how" role="group" aria-label="Cómo se hace el plan">
             <button type="button" aria-pressed={how === 'banano'} onClick={() => setHow('banano')}><Sparkles />Lo hace Banano con mi prompt</button>
@@ -220,7 +237,7 @@ function NewPlan({ onClose, clientId }: { onClose: () => void; clientId?: string
           ) : (
             <>
               <textarea className="textarea np-paste" value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'Pegad aquí el bloque del plan que os ha dado Claude (empieza por { "sunshinePlan" … ).\nSe crea como propuesta: la revisáis, la editáis y pulsáis «Usar este plan».'} />
-              <p className="muted psu-hint">Si el bloque dice la marca, el mes o qué incluye, manda sobre lo elegido arriba.</p>
+              <p className="muted psu-hint">Todo sale de este bloque: la marca, el mes, el tipo de plan, qué incluye, cuántas y desde qué día. Lo de arriba no se usa.</p>
             </>
           )}
           {how === 'banano' && !cloudEnabled && <p className="muted psu-hint">En la vista previa Banano no puede generar: cread el plan sin generar y escribidlo a mano.</p>}
