@@ -48,7 +48,39 @@ export async function callAssistant(messages: Msg[], ctx: AssistantContext, forc
   if (!r) throw new Error('Inicia sesión para usar el ayudante.');
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error ?? `Error ${r.status}`);
+  if (Array.isArray(j.content)) j.content = j.content.map((b: Block) => (b.type === 'tool_use' ? { ...b, input: unleak(b.input) } : b));
   return j;
+}
+
+/* A veces Banano mete dentro de un texto el cierre de ese campo y el siguiente campo entero
+   («…</voice> <parameter name="words">[…]»). Se corta el texto ahí y se recupera el campo que se coló. */
+const LEAK = /<\/[a-z_]+>|<\/?parameter\b|<\/?invoke\b/i;
+const cutLeak = (s: string) => { const i = s.search(LEAK); return i < 0 ? s : s.slice(0, i).trim(); };
+function cleanDeep(v: unknown): unknown {
+  if (typeof v === 'string') return cutLeak(v);
+  if (Array.isArray(v)) return v.map(cleanDeep);
+  if (v && typeof v === 'object') return unleak(v as Record<string, unknown>);
+  return v;
+}
+function unleak(x: unknown): any {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return cleanDeep(x);
+  const out: Record<string, unknown> = {};
+  const leaked: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
+    if (typeof v === 'string' && LEAK.test(v)) {
+      const re = /<parameter\s+name="([A-Za-z_]+)">([\s\S]*?)(?=<\/?parameter\b|<\/?invoke\b|$)/g;
+      for (let m = re.exec(v); m; m = re.exec(v)) {
+        const raw = m[2].trim();
+        try { leaked[m[1]] = JSON.parse(raw); } catch { leaked[m[1]] = raw; }
+      }
+    }
+    out[k] = cleanDeep(v);
+  }
+  for (const [k, v] of Object.entries(leaked)) {
+    const cur = out[k];
+    if (cur === undefined || cur === '' || (Array.isArray(cur) && !cur.length)) out[k] = cleanDeep(v);
+  }
+  return out;
 }
 
 export interface PlanProposal {
@@ -445,9 +477,9 @@ Devuelve la historia corregida completa (top, bottom y logo, con los textos aunq
 
 /* ---------- Profesional: texto técnico dentro de cada foto ---------- */
 const docCache = new Map<string, string>();
-/** Lo que se puede leer de los PDFs técnicos de la marca (hasta ~30.000 letras). */
+/** Lo que se puede leer de todos los PDFs técnicos de la marca (hasta ~50.000 letras en total, repartidas entre ellos). */
 async function proDocsText(c: Client): Promise<string> {
-  const docs = (c.pro?.docs ?? []).filter((d) => d.chars !== 0).slice(0, 4);
+  const docs = (c.pro?.docs ?? []).filter((d) => d.chars !== 0);
   if (!docs.length) return '';
   const { resolveMedia } = await import('./media');
   const { readPdfText } = await import('./pdfPoems');
@@ -462,7 +494,7 @@ async function proDocsText(c: Client): Promise<string> {
       } catch { txt = ''; }
       docCache.set(d.ref, txt);
     }
-    if (txt) out.push(`«${d.name}»:\n${txt.slice(0, 30000 / docs.length)}`);
+    if (txt) out.push(`«${d.name}»:\n${txt.slice(0, Math.floor(50000 / docs.length))}`);
   }
   return out.join('\n\n');
 }
