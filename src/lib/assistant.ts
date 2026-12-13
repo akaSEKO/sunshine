@@ -9,9 +9,10 @@ import { PLAN_EXAMPLE } from '../domain/planExamples';
 import { ideasForPlan } from '../domain/ideas';
 import { completeScript } from '../domain/script';
 import { cloudEnabled } from './supabase';
+import { withTags } from '../domain/copyStyle';
 
 /** Recordatorio al final de cada petición de copys (las reglas completas van en las instrucciones de Banano). */
-const COPY_REMINDER = 'Sigue «Cómo escribimos los copys»: habla solo del tema de la publicación (nada de colar platos, productos o datos de la ficha que no vengan a cuento), con cuerpo (3-5 párrafos cortos, unas 90-180 palabras salvo que pidamos otra longitud), cálido y con emoción, y sin inventar datos.';
+const COPY_REMINDER = 'Sigue «Cómo escribimos los copys»: que parezcan escritos por Jenni o Sergio, centrados en el tema de la publicación, con mucho SEO local sobre ese tema si es un plato, producto o servicio (y marca y pueblo si va de otra cosa), con cuerpo (3-5 párrafos cortos, unas 90-180 palabras salvo que pidamos otra longitud) y con los datos que te damos';
 
 export type Block =
   | { type: 'text'; text: string }
@@ -280,7 +281,7 @@ export const analysisText = (a: NonNullable<Client['analysis']>) =>
   `Quiénes son: ${a.summary}\nPersonalidad: ${a.personality}\nA quién hablan: ${a.audience}\nCómo escribir: ${a.voice}\nSus palabras: ${a.words.join(', ')}\nNunca: ${a.avoid.join('; ')}\nDatos: ${a.facts.join('; ')}\nBúsquedas locales (SEO): ${a.seo.join('; ')}\nHashtags de SEO local: ${a.hashtags.join(' ')}`;
 const brandDossier = (c: Client) =>
   [
-    c.analysis ? `Análisis de ${c.name} (para el tono y para no equivocarte; sus datos y búsquedas NO hay que meterlos en el copy si no tienen que ver con el tema):\n${analysisText(c.analysis)}` : '',
+    c.analysis ? `Análisis de ${c.name} (para el tono y los datos; úsalos cuando tengan que ver con el tema de la publicación):\n${analysisText(c.analysis)}` : '',
     c.brief ? `Ficha completa de ${c.name}:\n${c.brief.slice(0, 12000)}` : '',
     (c.lastCopies ?? []).length ? `Copys reales de ${c.name} (coge su trato y sus emojis; no los repitas):\n${(c.lastCopies ?? []).slice(0, 15).map((x) => `«${x.text.slice(0, 600)}»`).join('\n')}` : '',
     c.hashtags?.length ? `Hashtags guardados: ${c.hashtags.join(' ')}` : '',
@@ -301,7 +302,10 @@ export async function writeCopies(state: AppState, today: ISODate, clientId: str
   const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'write_copies');
   const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
   const x = (tu?.input ?? {}) as { posts?: { id: string; options?: string[]; hashtags?: string[]; seen?: string }[] };
-  return (x.posts ?? []).filter((p) => posts.some((q) => q.id === p.id) && p.options?.length);
+  // Los hashtags van dentro del copy, al final (todo junto para copiarlo de una vez)
+  return (x.posts ?? [])
+    .filter((p) => posts.some((q) => q.id === p.id) && p.options?.length)
+    .map((p) => ({ ...p, options: (p.options ?? []).map((o) => withTags(o, p.hashtags)), hashtags: [] as string[] }));
 }
 
 export interface CopyTarget { id: string; brand: string; brandName: string; kind: string; date: string; title: string; idea?: string; seen?: string }
@@ -414,7 +418,9 @@ ${items}
 Un copy por publicación (las ${plan.items.length}), con el tono de la marca y variado entre sí: que no empiecen igual ni repitan estructura. Sin hashtags dentro del copy (van aparte).${c ? `\n\n${brandDossier(c)}` : ''}\n\n${COPY_REMINDER}`;
   const r = await callAssistant([{ role: 'user', content: ask }], buildContext(state, today), 'plan_copies');
   const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
-  return ((tu?.input?.copies ?? []) as PlanCopy[]).filter((x) => x && typeof x.copy === 'string' && Number.isFinite(x.i));
+  return ((tu?.input?.copies ?? []) as PlanCopy[])
+    .filter((x) => x && typeof x.copy === 'string' && Number.isFinite(x.i))
+    .map((x) => ({ ...x, copy: withTags(x.copy, x.hashtags), hashtags: [] }));
 }
 
 /* ---------- Memoria de marca que se llena sola ---------- */
@@ -544,7 +550,7 @@ Copy actual (${words} palabras):
 
 Cambio que piden: ${change}
 
-Reescríbelo haciendo EXACTAMENTE ese cambio. Si piden «más largo» con una cantidad (frases, párrafos, líneas), añade justo esa cantidad, con contenido de verdad (no relleno ni repetir lo mismo). Si piden más largo sin cantidad, que tenga al menos un 50 % más. Mantén lo que funciona, el tema, el tono de la marca, los emojis con la misma medida y la llamada a la acción. Si añades texto, que siga hablando del tema de la publicación (no metas platos, productos ni datos de la ficha que no vengan a cuento) y no te inventes hechos. Sin hashtags.`,
+Reescríbelo haciendo EXACTAMENTE ese cambio. Si piden «más largo» con una cantidad (frases, párrafos, líneas), añade justo esa cantidad, con contenido de verdad (no relleno ni repetir lo mismo). Si piden más largo sin cantidad, que tenga al menos un 50 % más. Mantén lo que funciona, el tema, el tono de la marca, los emojis con la misma medida y la llamada a la acción. Si añades texto, que siga hablando del tema de la publicación, con los datos que te damos. Que parezca escrito por Jenni o Sergio. Si el copy lleva hashtags al final, déjalos al final tal cual (salvo que pidan cambiarlos).`,
   }];
   const r = await callAssistant([{ role: 'user', content }], buildContext(state, today), 'rewrite_copy');
   const tu = r.content.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');

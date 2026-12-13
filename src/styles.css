@@ -2575,6 +2575,10 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .ps2-opts { display: grid; gap: 6px; }
 .ps2-opt { text-align: left; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 9px 11px; font: inherit; font-size: 12.5px; line-height: 1.4; color: inherit; cursor: pointer; white-space: pre-wrap; }
 .ps2-opt:hover { border-color: var(--ink); }
+.cs-opt { position: relative; display: grid; }
+.cs-opt .ps2-opt { padding-bottom: 40px; }
+.cs-opt-copy { position: absolute; right: 8px; bottom: 8px; }
+.cs-copy-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ps2-opt-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .ps2-opt-row > span { flex: 1; }
 .ps2-opt-row > svg { width: 16px; height: 16px; flex: none; }

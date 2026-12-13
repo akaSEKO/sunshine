@@ -432,7 +432,6 @@ export function Assistant({ onFlash }: { onFlash: () => void }) {
                   <div className="opt-act">
                     <button className="btn sm" onClick={async () => { await navigator.clipboard?.writeText(full).catch(() => undefined); toast('Copy copiado'); }}><Copy />Copiar</button>
                     <button className="btn sm" onClick={() => { openPublisher({ clientId: c.clientId, copy: full }); setOpen(false); }}><CalendarCheck />Programar</button>
-                    <button className="btn sm ghost" onClick={() => void send(`Me quedo con la opción ${i + 1}. Ahora propón los hashtags.`)}><Sparkles />Hashtags</button>
                   </div>
                 </div>
               );

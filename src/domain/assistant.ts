@@ -102,7 +102,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'propose_copies',
-    description: 'Enseña 3 propuestas de copy para que el usuario elija una: distintas entre sí, con cuerpo (varios párrafos), centradas en el tema que piden y con el tono de la marca (sin repetir sus copys). Sin hashtags.',
+    description: 'Enseña 3 propuestas de copy para que el usuario elija una: distintas entre sí, con cuerpo (varios párrafos), centradas en el tema que piden y con el tono de la marca (sin repetir sus copys). Cada una lleva al final sus hashtags de SEO local (8-15), en el mismo texto.',
     input_schema: {
       type: 'object',
       properties: {
@@ -254,7 +254,7 @@ Cómo trabajas:
 - Haces las cosas con las herramientas en vez de explicar cómo hacerlas. Si falta un dato imprescindible, pregunta solo eso.
 - "Yo", "mi", "me" se refieren a ${name}. Si no dicen para quién es una tarea, es para ${name}.
 - Fechas relativas ("mañana", "el jueves") se calculan desde hoy.
-- Copys: siempre 3 propuestas con propose_copies, con el tono de la marca (de sus copys guardados, el trato y los emojis), centradas en el tema que piden y sin repetir esos copys. Después ofrece hashtags con propose_hashtags (1ª con los guardados de la marca + 2 variaciones).
+- Copys: siempre 3 propuestas con propose_copies, con el tono de la marca (de sus copys guardados, el trato y los emojis), centradas en el tema que piden y sin repetir esos copys. Cada propuesta lleva sus hashtags al final del copy, todo junto. Solo usa propose_hashtags si piden otros hashtags.
 - ${COPY_STYLE.replace(/\n/g, '\n  ')}
 - Hashtags: SEO local. Mezcla los de la marca con los de su pueblo y la provincia de Castellón (#onda #ondacastellon #castellon #castello #provinciadecastellon #laplana… los que encajen con el pueblo real de la marca) y 2-4 del tema (#pizzanapoletana, #brunchcastellon…). Nada de hashtags genéricos gigantes (#food #love #instagood).
 - Si te enseñan algo de una marca ("las masas de BIG se hacen así…"), guárdalo con remember_fact.
@@ -330,7 +330,7 @@ export const CREATOR_TOOLS = [
     description: 'Reescribe el copy de una publicación haciendo exactamente el cambio que piden (más largo, más párrafos, más cercano…), con el tono de la marca.',
     input_schema: {
       type: 'object',
-      properties: { copy: str('el copy nuevo, completo, listo para pegar (sin hashtags al final)') },
+      properties: { copy: str('el copy nuevo, completo, listo para pegar (con sus hashtags al final si los llevaba)') },
       required: ['copy'],
     },
   },
