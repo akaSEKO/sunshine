@@ -1,5 +1,6 @@
 // «Copys» de una publicación: se abre desde «Crear post» y desde «Subir post» (es la misma ficha),
 // así el copy que se deja hecho al crearla está listo el día de subirla.
+import { CopyOptions } from './CopyOptions';
 import { useEffect, useState } from 'react';
 import { Check, Copy, Loader2, Sparkles, Undo2, WandSparkles } from 'lucide-react';
 import { useStore } from '../store/store';
@@ -10,17 +11,6 @@ import type { AppState } from '../domain/types';
 import { cloudEnabled } from '../lib/supabase';
 import { fmtShort } from '../domain/dates';
 import { useMedia } from '../lib/media';
-import { withTags } from '../domain/copyStyle';
-
-/** Copia al portapapeles con un clic. */
-async function copyText(text: string) {
-  try {
-    await navigator.clipboard.writeText(text.trim());
-    toast('Copiado');
-  } catch {
-    toast('No se ha podido copiar. Prueba otra vez.');
-  }
-}
 
 /** Lo que Banano necesita saber de una publicación para escribir su copy (sacado del plan si lo hay). */
 export function copyPostFor(state: AppState, id: string): CopyPost | null {
@@ -36,7 +26,7 @@ export function copyPostFor(state: AppState, id: string): CopyPost | null {
   ].filter(Boolean).join(' · ');
   return { id, kind: item?.format ?? card?.format ?? 'Post', date: fmtShort(task.date), title: item?.concept || card?.title || task.title, idea, thumbs: [] };
 }
-export const TOPIC_HINT = 'habla del tema de la publicación (el aniversario, el plato, el evento…), no de cada foto o plano';
+export const TOPIC_HINT = 'habla del tema de la publicación en general (por ejemplo el plato o el ingrediente), no de cada foto o plano';
 
 let opener: ((id: string) => void) | null = null;
 export const openCopys = (pieceId: string) => opener?.(pieceId);
@@ -85,8 +75,8 @@ function CopySheet({ pieceId, onClose }: { pieceId: string; onClose: () => void 
   const client = state.clients.find((c) => c.id === task?.clientId);
   const plan = card?.fromPlan ? state.plans.find((p) => p.id === card.fromPlan!.planId) : undefined;
   const item = plan && card?.fromPlan && !card.fromPlan.story ? plan.items[card.fromPlan.idx] : undefined;
-  // Los hashtags van dentro del copy, al final (si había hashtags aparte de antes, se juntan)
-  const [copy, setCopy] = useState(withTags(card?.copy ?? '', card?.hashtagsText));
+  const [copy, setCopy] = useState(card?.copy ?? '');
+  const [tags, setTags] = useState(card?.hashtagsText ?? '');
   const [opts, setOpts] = useState<string[]>([]);
   const [style, setStyle] = useState<string | null>(null);
   const [hint, setHint] = useState('');
@@ -110,18 +100,26 @@ function CopySheet({ pieceId, onClose }: { pieceId: string; onClose: () => void 
         item?.pillar ? `Pilar: ${item.pillar}` : '',
       ].filter(Boolean).join(' · ');
       const want = [
-        'habla del tema de la publicación (el aniversario, el plato, el evento…), no de cada foto o plano',
+        'habla del tema de la publicación en general (por ejemplo el plato o el ingrediente), no de cada foto o plano',
         style ? style.toLowerCase() : '',
         hint.trim(),
       ].filter(Boolean).join('; ');
       const r = await writeCopies(state, today, client.id, [{ id: pieceId, kind, date: fmtShort(task.date), title, idea, thumbs }], 3, want);
       if (!r[0]?.options?.length) throw new Error('Banano no ha podido escribir ahora. Prueba otra vez.');
       setOpts(r[0].options);
+      if (r[0].hashtags?.length && !tags.trim()) setTags(r[0].hashtags.join(' '));
     } catch (e) {
       toast((e as Error).message);
     } finally {
       setBusy(false);
     }
+  };
+  /** Otra propuesta en lugar de una que no gusta (con el motivo). */
+  const one = async (why: string) => {
+    const thumbs = (await Promise.all(imgs.map(toB64))).filter(Boolean) as string[];
+    const idea = [item?.description || card?.idea, item?.pillar ? `Pilar: ${item.pillar}` : ''].filter(Boolean).join(' · ');
+    const r = await writeCopies(state, today, client.id, [{ id: pieceId, kind, date: fmtShort(task.date), title, idea, thumbs }], 1, `habla del tema de la publicación en general; no nos ha gustado una propuesta porque: ${why}. Que este no tenga ese fallo`);
+    return r[0]?.options?.[0];
   };
   /** Banano cambia el copy de arriba como le digáis (más largo, más párrafos, más cercano…). */
   const reshape = async (what = change.trim()) => {
@@ -141,7 +139,7 @@ function CopySheet({ pieceId, onClose }: { pieceId: string; onClose: () => void 
     }
   };
   const save = () => {
-    api.patchPost(pieceId, { copy: copy.trim(), hashtagsText: '', copyBy: card?.copy === copy && card?.copyBy === 'banano' ? 'banano' : undefined });
+    api.patchPost(pieceId, { copy: copy.trim(), hashtagsText: tags.trim(), copyBy: card?.copy === copy && card?.copyBy === 'banano' ? 'banano' : undefined });
     toast('Copy guardado: estará también el día de subirla.');
     onClose();
   };
@@ -153,7 +151,7 @@ function CopySheet({ pieceId, onClose }: { pieceId: string; onClose: () => void 
       onClose={onClose}
       footer={
         <>
-          <button className="btn ghost" onClick={() => void copyText(copy)} disabled={!copy.trim()}><Copy />Copiar</button>
+          <button className="btn ghost" onClick={async () => { await navigator.clipboard?.writeText([copy.trim(), tags.trim()].filter(Boolean).join('\n\n')).catch(() => undefined); toast('Copy y hashtags copiados'); }} disabled={!copy.trim()}><Copy />Copiar</button>
           <button className="btn primary" onClick={save}><Check />Hecho</button>
         </>
       }
@@ -168,22 +166,14 @@ function CopySheet({ pieceId, onClose }: { pieceId: string; onClose: () => void 
           <p className="muted" style={{ margin: 0, fontSize: 12 }}>Banano usa lo que pone el plan ({item ? 'título, idea y cómo se hizo' : 'título e idea'}){imgs.length ? ', las fotos de la ficha' : ''} y vuestra forma de escribir de {client.name}.</p>
         </div>
         {opts.length > 0 && (
-          <div className="ps2-opts">
-            {opts.map((o, i) => (
-              <div key={i} className="cs-opt">
-                <button className={`ps2-opt${copy === o ? ' on' : ''}`} onClick={() => setCopy(o)}>{o}</button>
-                <button className="btn sm cs-opt-copy" onClick={() => void copyText(o)}><Copy />Copiar</button>
-              </div>
-            ))}
-          </div>
+          <CopyOptions client={client} options={opts} current={copy} onPick={setCopy} onReplace={(why) => one(why)} />
         )}
-        <div className="cs-copy-head">
-          <label className="ps2-lab">El copy con sus hashtags (elige una propuesta y retócala, o escríbelo tú)</label>
-          <button className="btn sm" onClick={() => void copyText(copy)} disabled={!copy.trim()}><Copy />Copiar</button>
-        </div>
+        <label className="ps2-lab">El copy (elige una propuesta y retócala, o escríbelo tú)</label>
         <DictTextarea value={copy} onChange={setCopy} minHeight={150} placeholder="El copy de la publicación…" />
+        <label className="ps2-lab">Hashtags</label>
+        <input className="input" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="#onda #castellon…" />
         {(client.analysis?.hashtags?.length ?? 0) > 0 && (
-          <button className="chip-btn" style={{ justifySelf: 'start' }} onClick={() => setCopy(withTags(copy, client.analysis!.hashtags.slice(0, 12)))}># Añadir SEO local de {client.name}</button>
+          <button className="chip-btn" style={{ justifySelf: 'start' }} onClick={() => setTags([...new Set([...tags.split(/\s+/).filter(Boolean), ...client.analysis!.hashtags.slice(0, 12)])].join(' '))}># SEO local de {client.name}</button>
         )}
         <div className="cs-change">
           <label className="ps2-lab">¿Qué quieres que cambie del copy?</label>

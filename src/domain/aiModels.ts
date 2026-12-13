@@ -21,6 +21,7 @@ export const groupOf = (force?: string): AiGroup => (force && ESCRIBIR.has(force
 
 export function modelFor(force: string | undefined, prefs?: Partial<Record<AiGroup, AiTier>>): string {
   const g = groupOf(force);
-  const t = prefs?.[g];
+  let t = prefs?.[g];
+  if (g === 'escribir' && t === 'haiku') t = 'sonnet'; // para escribir, nunca Haiku
   return AI_MODEL_ID[t && t in AI_MODEL_ID ? t : AI_DEFAULT[g]];
 }

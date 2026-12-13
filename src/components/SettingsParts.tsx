@@ -1,3 +1,4 @@
+import { isRefCopy, programmedCopies, refCopies } from '../domain/copies';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Brain, Check, ChevronDown, ExternalLink, FileText, GraduationCap, ImagePlus, Loader2, Plus, X } from 'lucide-react';
 import { learnNow } from '../lib/brandMemory';
@@ -414,7 +415,8 @@ function ProBaseEditor({ c }: { c: Client }) {
 function BrandMemory({ c }: { c: Client }) {
   const { api, state, today } = useStore();
   const up = (p: Partial<Client>) => api.updateClient(c.id, p);
-  const copies = c.lastCopies ?? [];
+  const copies = refCopies(c, state.posts);
+  const programmed = programmedCopies(c, state.posts);
   const auto = c.autoKnowledge ?? [];
   const [step, setStep] = useState(1);
   const [brief, setBrief] = useState(c.brief ?? '');
@@ -470,13 +472,29 @@ function BrandMemory({ c }: { c: Client }) {
         {step === 1 && (
           <>
             <h4>Paso 1 · Copys de {c.name}</h4>
-            <p className="muted">Pegad aquí copys que os gusten de esta marca (uno por cuadro). Los que programáis se guardan solos. Con 3 o más, Banano ya escribe con vuestro estilo.</p>
+            <p className="muted">Pegad aquí copys vuestros de esta marca (uno por cuadro). <b>Son el modelo:</b> Banano escribe igual que estos, por encima de todo lo demás. Con 3 o más ya copia vuestro estilo.</p>
             <ListEditor
               multiline
               items={copies.map((x) => x.text)}
-              onChange={(v) => up({ lastCopies: [...v.filter((text) => !copies.some((x) => x.text === text)).map((text) => ({ at: new Date().toISOString(), text })), ...copies.filter((x) => v.includes(x.text))].slice(0, 15) })}
-              placeholder="Pega un copy que os guste de esta marca"
+              onChange={(v) => up({ lastCopies: [
+                ...copies.filter((x) => v.includes(x.text)).map((x) => ({ ...x, ref: true })),
+                ...v.filter((text) => !copies.some((x) => x.text === text)).map((text) => ({ at: new Date().toISOString(), text, ref: true })),
+                ...programmed.map((x) => ({ ...x, ref: false })),
+              ] })}
+              placeholder="Pega un copy vuestro de esta marca"
             />
+            {programmed.length > 0 && (
+              <details className="mem-prog">
+                <summary>Programados desde Sunshine ({programmed.length}) · no marcan el estilo</summary>
+                <p className="muted">Se guardan para que Banano no los repita. Si uno os encanta, pasadlo a modelo.</p>
+                {programmed.map((x) => (
+                  <div key={x.at + x.text.slice(0, 20)} className="mem-prog-i">
+                    <span>{x.text.length > 220 ? `${x.text.slice(0, 220)}…` : x.text}</span>
+                    <button type="button" className="btn sm ghost" onClick={() => up({ lastCopies: (c.lastCopies ?? []).map((y) => (y === x ? { ...y, ref: true } : { ...y, ref: isRefCopy(y, state.posts) })) })}>Usar como modelo</button>
+                  </div>
+                ))}
+              </details>
+            )}
             <button type="button" className="btn primary mem-next" onClick={next(2)}>Siguiente: información general</button>
           </>
         )}
@@ -684,7 +702,7 @@ function BananoModels() {
     <div className="ai-row">
       <div><b>{title}</b><small>{what}</small></div>
       <div className="pk-chips" role="group" aria-label={title}>
-        {(['haiku', 'sonnet', 'opus'] as AiTier[]).map((t) => (
+        {((g === 'escribir' ? ['sonnet', 'opus'] : ['haiku', 'sonnet', 'opus']) as AiTier[]).map((t) => (
           <button key={t} type="button" disabled={busy || !v} aria-pressed={v?.[g] === t} onClick={() => void set(g, t)}>{t === 'haiku' ? 'Haiku' : t === 'sonnet' ? 'Sonnet' : 'Opus'}</button>
         ))}
       </div>
@@ -695,7 +713,7 @@ function BananoModels() {
       <b>Modelo de Banano</b>
       {row('escribir', 'Para escribir y crear', 'Copys, planes, Profesional, textos de historias, memoria de la marca, ideas, estilo de historias y Canva')}
       {row('resto', 'Para lo rápido', 'Chat, repartir archivos, encajar copys, guion de rodaje, «Esta no me gusta» e historias de reserva')}
-      <span className="muted" style={{ fontSize: 12 }}>Haiku: rápido y muy barato · Sonnet: escribe mucho mejor (unas 20 veces más caro) · Opus: el mejor (el doble que Sonnet). Lo que se repite se guarda en caché y sale más barato.</span>
+      <span className="muted" style={{ fontSize: 12 }}>Para escribir, nunca Haiku. Sonnet: escribe muy bien · Opus: el mejor (el doble de caro que Sonnet) · Haiku, solo para lo rápido. Lo que se repite se guarda en caché y sale más barato.</span>
     </div>
   );
 }

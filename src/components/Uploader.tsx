@@ -2,9 +2,10 @@
 // lo reparte entre las próximas publicaciones de cada marca (y escribe el copy mirando las fotos).
 // Se ven las marcas en cuadrados; se arrastra para corregir; cada publicación tiene su ficha con todo
 // lo de Metricool; «Copys» coloca los copys pegados; «Revisar y programar» lo manda todo.
+import { addProgrammedCopy } from '../domain/copies';
+import { CopyOptions } from './CopyOptions';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import { withTags } from '../domain/copyStyle';
-import { CalendarCheck, Check, ChevronLeft, Copy, ChevronRight, Film, ImagePlus, Loader2, Music2, Play, RotateCcw, Sparkles, Trash2, TriangleAlert, Upload, X } from 'lucide-react';
+import { CalendarCheck, Check, ChevronLeft, ChevronRight, Film, ImagePlus, Loader2, Music2, Play, RotateCcw, Sparkles, Trash2, TriangleAlert, Upload, X } from 'lucide-react';
 import type { Client, PostCard, Task } from '../domain/types';
 import { useStore } from '../store/store';
 import { Modal, toast } from './ui';
@@ -461,7 +462,7 @@ function Uploader({ onClose, semana }: { onClose: () => void; semana: boolean })
         for (const r of res) {
           const prev = postsRef.current[r.id];
           if (prev?.copy?.trim() || !r.options?.[0]) continue;
-          api.patchPost(r.id, { copy: withTags(r.options[0], prev?.hashtagsText), hashtagsText: '', copyBy: 'banano' });
+          api.patchPost(r.id, { copy: r.options[0], hashtagsText: prev?.hashtagsText || r.hashtags?.join(' ') || '', copyBy: 'banano' });
           n++;
         }
       } catch {
@@ -662,8 +663,7 @@ function Uploader({ onClose, semana }: { onClose: () => void; semana: boolean })
         api.patchPost(t.id, { ...base, mcChanged: undefined, metricool: { at: new Date().toISOString(), by: state.currentUser, ok: true, id: lastId || 'ok', when: at } });
         if (!draft && !marksOf(t.task).programado) toggleMark(api, state, t.task, 'programado', true);
         if (!story && card.copy?.trim()) {
-          const prev = (client.lastCopies ?? []).filter((x) => x.text !== card.copy!.trim());
-          api.updateClient(client.id, { lastCopies: [{ at: new Date().toISOString(), text: card.copy.trim() }, ...prev].slice(0, 30) });
+          api.updateClient(client.id, { lastCopies: addProgrammedCopy(client, card.copy.trim(), state.posts) });
         }
         const what = story && media.length > 1 ? `${media.length} historias programadas` : 'Programado';
         setResults((x) => ({ ...x, [t.id]: { ok: true, msg: draft ? 'Borrador en Metricool (sin copy)' : manual.length ? `${what} con aviso al móvil · ${fmtShort(date)} ${time}` : `${what} · ${fmtShort(date)} ${time}` } }));
@@ -1084,6 +1084,7 @@ function PieceSheet({ t, files, siblings, w, ig, check, live, onReorder, onUnpla
     try {
       const r = await writeCopies(state, today, client.id, [{ id: t.id, kind: typeLabel(igT, files.length), date: fmtShort(t.date), title: t.title, idea: t.idea, thumbs: files.map((f) => f.thumb?.split(',')[1]).filter(Boolean) as string[] }], 3);
       setOpts(r[0]?.options ?? []);
+      if (r[0]?.hashtags?.length && !d.hashtagsText?.trim()) set({ hashtagsText: r[0].hashtags.join(' ') });
       if (!r[0]) toast('Banano no ha podido escribir ahora. Prueba otra vez.');
     } catch (e) {
       toast((e as Error).message);
@@ -1153,26 +1154,24 @@ function PieceSheet({ t, files, siblings, w, ig, check, live, onReorder, onUnpla
 
             {!story && (
               <div className="ps2-card">
-                <h4 className="cs-copy-head"><span>Copy <small>{copyLen} / 2.200 · {tags} / 30 #</small></span><button className="btn sm" disabled={!(d.copy ?? '').trim()} onClick={async () => { try { await navigator.clipboard.writeText([(d.copy ?? '').trim(), (d.hashtagsText ?? '').trim()].filter(Boolean).join('\n\n')); toast('Copiado'); } catch { toast('No se ha podido copiar. Prueba otra vez.'); } }}><Copy />Copiar</button></h4>
+                <h4>Copy <small>{copyLen} / 2.200 · {tags} / 30 #</small></h4>
                 <DictTextarea value={d.copy ?? ''} onChange={(v) => set({ copy: v, copyBy: undefined })} minHeight={140} placeholder="Escribe o pega el copy…" />
                 {d.copyBy === 'banano' && d.copy && <p className="ps2-note ai">✨ Lo ha escrito Banano mirando las fotos. Revísalo; al cambiarlo pasa a ser vuestro. <button className="linklike" onClick={() => set({ copyBy: undefined })}>Está bien así</button></p>}
                 <div className="up-chips">
                   <button className="chip-btn" onClick={propose} disabled={busyAi || !cloudEnabled}>{busyAi ? <Loader2 className="spin" /> : <Sparkles />}Banano: 3 propuestas</button>
-                  {(client.hashtags ?? []).length > 0 && <button className="chip-btn" onClick={() => set({ copy: withTags(d.copy ?? '', client.hashtags) })}># Hashtags guardados</button>}
-                  {(client.analysis?.hashtags ?? []).length > 0 && <button className="chip-btn" onClick={() => set({ copy: withTags(d.copy ?? '', (client.analysis?.hashtags ?? []).slice(0, 12)) })}># SEO local</button>}
+                  {(client.hashtags ?? []).length > 0 && <button className="chip-btn" onClick={() => set({ hashtagsText: [...new Set([...(d.hashtagsText ?? '').split(/\s+/).filter(Boolean), ...(client.hashtags ?? [])])].join(' ') })}># Hashtags guardados</button>}
+                  {(client.analysis?.hashtags ?? []).length > 0 && <button className="chip-btn" onClick={() => set({ hashtagsText: [...new Set([...(d.hashtagsText ?? '').split(/\s+/).filter(Boolean), ...(client.analysis?.hashtags ?? []).slice(0, 12)])].join(' ') })}># SEO local</button>}
                   {(client.ctas ?? []).slice(0, 3).map((c) => <button key={c} className="chip-btn" onClick={() => set({ copy: `${(d.copy ?? '').trim()}\n\n${c}`.trim() })}>+ {c}</button>)}
                 </div>
                 {opts.length > 0 && (
-                  <div className="ps2-opts">
-                    {opts.map((o, i) => <button key={i} className="ps2-opt" onClick={() => { set({ copy: o, copyBy: 'banano' }); setOpts([]); }}>{o}</button>)}
-                  </div>
+                  <CopyOptions client={client} options={opts} current={d.copy} onPick={(o) => set({ copy: o, copyBy: 'banano' })}
+                    onReplace={async (why) => {
+                      const r = await writeCopies(state, today, client.id, [{ id: t.id, kind: typeLabel(igT, files.length), date: fmtShort(t.date), title: t.title, idea: t.idea, thumbs: files.map((f) => f.thumb?.split(',')[1]).filter(Boolean) as string[] }], 1, `no nos ha gustado una propuesta porque: ${why}. Que este no tenga ese fallo`);
+                      return r[0]?.options?.[0];
+                    }} />
                 )}
-                {!!d.hashtagsText?.trim() && (
-                  <>
-                    <label className="ps2-lab">Hashtags (de antes; <button className="linklike" onClick={() => set({ copy: withTags(d.copy ?? '', d.hashtagsText), hashtagsText: '' })}>pasarlos al copy</button>)</label>
-                    <input className="input" value={d.hashtagsText ?? ''} onChange={(e) => set({ hashtagsText: e.target.value })} placeholder="#onda #castellon…" />
-                  </>
-                )}
+                <label className="ps2-lab">Hashtags</label>
+                <input className="input" value={d.hashtagsText ?? ''} onChange={(e) => set({ hashtagsText: e.target.value })} placeholder="#onda #castellon…" />
                 <label className="ps2-lab">Primer comentario</label>
                 <input className="input" value={d.firstComment ?? ''} onChange={(e) => set({ firstComment: e.target.value })} placeholder="Por ejemplo, para dejar aquí los hashtags" />
                 <label className="ps2-lab">Colaboradores {igT === 'TRIAL' ? '(no en reels de prueba)' : '(hasta 5)'}</label>

@@ -1,6 +1,5 @@
 // Herramientas del plan aprobado: copys de todo el plan de una vez y montajes que se colocan solos en su post.
 import { useMemo, useRef, useState } from 'react';
-import { withTags } from '../domain/copyStyle';
 import { Check, FileVideo, Loader2, Sparkles, Upload } from 'lucide-react';
 import { useStore } from '../store/store';
 import type { Client, ContentPlan, PostCard, Task } from '../domain/types';
@@ -49,7 +48,7 @@ export function PlanCopies({ plan, client }: { plan: ContentPlan; client: Client
     let n = 0;
     for (const d of drafts) {
       if (!d.on || !d.task || !d.copy.trim()) continue;
-      api.patchPost(d.task.id, { copy: withTags(d.copy, d.tags), hashtagsText: '', copyBy: 'banano' });
+      api.patchPost(d.task.id, { copy: d.copy.trim(), hashtagsText: d.tags.trim(), copyBy: 'banano' });
       n++;
     }
     toast(n ? `${n} ${n === 1 ? 'copy guardado' : 'copys guardados'} en sus fichas` : 'No se ha guardado ninguno');

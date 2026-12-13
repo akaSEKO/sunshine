@@ -1,6 +1,5 @@
 // Copys desde el chat de Banano: marca → cuántas publicaciones → cuántos copys de cada una.
 import { useState } from 'react';
-import { withTags } from '../domain/copyStyle';
 import { Check, Copy, Loader2, Sparkles } from 'lucide-react';
 import { useStore } from '../store/store';
 import { toast } from './ui';
@@ -40,7 +39,7 @@ export function CopyFlow() {
   const save = (id: string, text: string, tags?: string[]) => {
     const prev = state.posts[id];
     if (prev?.copy?.trim() && prev.copyBy !== 'banano' && !confirm('Esa publicación ya tenía un copy vuestro. ¿Cambiarlo por este?')) return;
-    api.patchPost(id, { copy: withTags(text, tags), hashtagsText: '', copyBy: 'banano' });
+    api.patchPost(id, { copy: text, hashtagsText: prev?.hashtagsText || tags?.join(' ') || '', copyBy: 'banano' });
     toast('Guardado en la ficha: estará el día de subirla.');
   };
   return (
