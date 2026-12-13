@@ -28,7 +28,7 @@ export function proposeTitle(caption?: string): string {
     .replace(/\p{Extended_Pictographic}|️|‍/gu, '')
     .replace(/\s+/g, ' ')
     .trim();
-  const first = clean.split(/(?<=[.!?¡¿])\s+|\n/)[0]?.trim() ?? '';
+  const first = clean.replace(/([.!?¡¿])\s+/g, '$1\n').split('\n')[0]?.trim() ?? '';
   const t = first.replace(/[.:;,\s]+$/, '');
   return t.length > 60 ? t.slice(0, 57).replace(/\s+\S*$/, '') + '…' : t;
 }
@@ -448,7 +448,7 @@ function PickCard({ idea: i, showBrand, onPick }: { idea: ContentIdea; showBrand
 
 /** Pasa una referencia a una publicación del plan: nombre, idea y planos (uno por línea). */
 export function fromLibrary(i: ContentIdea): { concept: string; description: string; how?: string; ideaId: string; refUrl?: string; format?: 'Reel' | 'Carrusel' } {
-  const sentences = (t?: string) => (t ?? '').split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter((x) => x.length > 3);
+  const sentences = (t?: string) => (t ?? '').replace(/([.!?])\s+/g, '$1\n').split(/\n+/).map((x) => x.trim()).filter((x) => x.length > 3);
   const how = i.ai?.how?.trim() || sentences(i.desc).join('\n') || undefined;
   return {
     concept: ideaTitle(i),

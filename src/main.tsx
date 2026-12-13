@@ -76,10 +76,28 @@ window.addEventListener('unhandledrejection', (e) => {
   if (/Importing a module script failed|dynamically imported module|Failed to fetch dynamically/i.test(m)) reloadForUpdate();
 });
 
+/** Si algo de la app falla al pintarse, en vez de quedarse en blanco sale qué ha pasado y cómo repararlo. */
+class RootGuard extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    const w = window as unknown as { __sunshineErrors?: string[]; __sunshineShow?: (why: string) => void };
+    w.__sunshineErrors?.push(`${error?.name ?? 'Error'}: ${error?.message ?? error}`, (info.componentStack ?? '').trim().split('\n').slice(0, 6).join('\n'));
+    w.__sunshineShow?.('Ha habido un error al abrir una pantalla.');
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <StoreProvider>
-      <App />
-    </StoreProvider>
+    <RootGuard>
+      <StoreProvider>
+        <App />
+      </StoreProvider>
+    </RootGuard>
   </React.StrictMode>,
 );

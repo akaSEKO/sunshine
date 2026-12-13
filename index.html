@@ -15,6 +15,58 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Red de seguridad: si la app no arranca (error o carga atascada), se ve qué pasa y se puede reparar sin borrar nada de la nube. -->
+    <script>
+      (function () {
+        var errs = [];
+        // Si la última vez no llegó a abrirse (se quedó en negro o el móvil la cerró), se repara sola al volver a entrar:
+        // fuera la copia guardada en el móvil y el service worker viejo. Los datos de la nube no se tocan.
+        try {
+          if (localStorage.getItem('sunshine.boot') === 'start') {
+            localStorage.setItem('sunshine.boot', 'repaired');
+            localStorage.removeItem('sunshine.cache.v1');
+            if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); });
+            if (window.caches) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); });
+          } else localStorage.setItem('sunshine.boot', 'start');
+        } catch (e) {}
+        function note(m) { try { errs.push(String(m).slice(0, 400)); } catch (e) {} }
+        window.addEventListener('error', function (e) { note((e.message || 'Error') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (window.__sunshineFail) window.__sunshineFail(); });
+        window.addEventListener('unhandledrejection', function (e) { var r = e.reason; note((r && (r.message || r)) || 'Promesa rechazada'); });
+        function repair() {
+          try { localStorage.removeItem('sunshine.cache.v1'); } catch (e) {}
+          var done = function () { location.reload(); };
+          var tasks = [];
+          try { if (navigator.serviceWorker) tasks.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) {}
+          try { if (window.caches) tasks.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) {}
+          Promise.all(tasks).then(done, done);
+          setTimeout(done, 3000);
+        }
+        function show(why) {
+          if (document.getElementById('boot-fail')) return;
+          var d = document.createElement('div');
+          d.id = 'boot-fail';
+          d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#fffaf0;color:#222;font:15px/1.45 -apple-system,system-ui,sans-serif;padding:calc(30px + env(safe-area-inset-top)) 22px 30px;overflow:auto';
+          d.innerHTML = '<div style="font-size:40px">☀️</div><h1 style="font-size:22px;margin:8px 0">Sunshine no ha arrancado</h1><p style="margin:0 0 14px;opacity:.8"></p>' +
+            '<button id="bf-r" style="display:block;width:100%;padding:14px;margin:8px 0;border-radius:14px;border:0;background:#111;color:#fff;font-size:16px;font-weight:600">Recargar</button>' +
+            '<button id="bf-x" style="display:block;width:100%;padding:14px;margin:8px 0;border-radius:14px;border:1px solid #ccc;background:#fff;color:#111;font-size:16px;font-weight:600">Reparar y recargar</button>' +
+            '<p style="font-size:13px;opacity:.7;margin:6px 0 16px">«Reparar» borra solo la copia guardada en este móvil. Vuestros datos están en la nube y no se tocan.</p>' +
+            '<div style="font-size:12px;opacity:.75">Si vuelve a pasar, haced captura de esto:</div><pre style="white-space:pre-wrap;word-break:break-word;font-size:11px;background:#f2ede2;padding:10px;border-radius:10px;margin-top:6px"></pre>';
+          d.querySelector('p').textContent = why;
+          d.querySelector('pre').textContent = (errs.length ? errs.join('\n') : 'Sin mensaje de error') + '\n' + navigator.userAgent + '\n' + new Date().toISOString();
+          document.body.appendChild(d);
+          d.querySelector('#bf-r').onclick = function () { location.reload(); };
+          d.querySelector('#bf-x').onclick = repair;
+        }
+        window.__sunshineFail = function () { setTimeout(function () { var r = document.getElementById('root'); if (!r || !r.firstChild) show('Ha habido un error al abrirla.'); }, 400); };
+        window.__sunshineShow = show;
+        window.__sunshineErrors = errs;
+        setTimeout(function () {
+          var r = document.getElementById('root'), b = '';
+          try { b = localStorage.getItem('sunshine.boot'); } catch (e) {}
+          if (!r || !r.firstChild || b === 'start' || b === 'repaired') show('Está tardando demasiado en cargar.');
+        }, 20000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

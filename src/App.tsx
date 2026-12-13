@@ -140,6 +140,10 @@ export default function App() {
   }, [route, state.currentUser]);
 
   const ready = mode !== 'nube' || (auth !== 'comprobando' && !(auth === 'dentro' && sync === 'cargando'));
+  // Arranque completado: la red de seguridad de index.html ya no tiene que reparar nada la próxima vez
+  useEffect(() => {
+    if (ready) try { localStorage.setItem('sunshine.boot', 'ok'); } catch { /* nada */ }
+  }, [ready]);
   const splashLeave = useCallback(() => {
     setBoot(skipHub.current || (mode === 'nube' && auth !== 'dentro') ? 'app' : 'hub');
   }, [mode, auth]);

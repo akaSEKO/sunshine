@@ -31,7 +31,7 @@ const norm = (s: string) => clean(s).toLowerCase().replace(/\s+/g, ' ');
 export function howLines(it: PlanItem): string[] {
   const how = (it.how ?? '').split('\n').map(clean).filter(Boolean);
   if (how.length) return how;
-  return (it.description ?? '').split(/(?<=[.!?])\s+/).map(clean).filter((x) => x.length > 3).slice(0, 4);
+  return (it.description ?? '').replace(/([.!?])\s+/g, '$1\u0000').split('\u0000').map(clean).filter((x) => x.length > 3).slice(0, 4);
 }
 
 const refN = (r: PieceRef) => Number(r.slice(1).split('.')[0]);
