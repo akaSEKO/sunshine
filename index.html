@@ -19,16 +19,8 @@
     <script>
       (function () {
         var errs = [];
-        // Si la última vez no llegó a abrirse (se quedó en negro o el móvil la cerró), se repara sola al volver a entrar:
-        // fuera la copia guardada en el móvil y el service worker viejo. Los datos de la nube no se tocan.
-        try {
-          if (localStorage.getItem('sunshine.boot') === 'start') {
-            localStorage.setItem('sunshine.boot', 'repaired');
-            localStorage.removeItem('sunshine.cache.v1');
-            if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); });
-            if (window.caches) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); });
-          } else localStorage.setItem('sunshine.boot', 'start');
-        } catch (e) {}
+        // Marca de arranque: si se queda a medias, a los 20 s sale la pantalla con Recargar / Reparar (no borra nada sola)
+        try { localStorage.setItem('sunshine.boot', 'start'); } catch (e) {}
         function note(m) { try { errs.push(String(m).slice(0, 400)); } catch (e) {} }
         window.addEventListener('error', function (e) { note((e.message || 'Error') + (e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); if (window.__sunshineFail) window.__sunshineFail(); });
         window.addEventListener('unhandledrejection', function (e) { var r = e.reason; note((r && (r.message || r)) || 'Promesa rechazada'); });
@@ -63,7 +55,7 @@
         setTimeout(function () {
           var r = document.getElementById('root'), b = '';
           try { b = localStorage.getItem('sunshine.boot'); } catch (e) {}
-          if (!r || !r.firstChild || b === 'start' || b === 'repaired') show('Está tardando demasiado en cargar.');
+          if (!r || !r.firstChild || b === 'start') show('Está tardando demasiado en cargar.');
         }, 20000);
       })();
     </script>

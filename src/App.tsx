@@ -66,7 +66,7 @@ function useTheme(inFocus: boolean) {
 const pageKey = (r: Route) => (r.name === 'tareas' ? `tareas-${r.user}` : r.name === 'cliente' || r.name === 'plan' ? `${r.name}-${r.id}` : r.name === 'creador' ? `creador-${r.id ?? ''}-${r.tool ?? ''}` : r.name);
 
 export default function App() {
-  const { state, today, mode, auth, sync, api } = useStore();
+  const { state, today, mode, auth, sync, api, fromCache } = useStore();
   // Memoria de marca automática: un rato después de abrir, una vez al día
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -139,7 +139,8 @@ export default function App() {
     else anim(mainRef.current, [{ opacity: 0, translate: `${dx}px ${dx ? 0 : 18}px` }, { opacity: 1, translate: '0 0' }], SOFT);
   }, [route, state.currentUser]);
 
-  const ready = mode !== 'nube' || (auth !== 'comprobando' && !(auth === 'dentro' && sync === 'cargando'));
+  // Con copia guardada en el móvil se abre ya; la nube se pone al día detrás (mientras, solo lectura)
+  const ready = mode !== 'nube' || (auth !== 'comprobando' && !(auth === 'dentro' && sync === 'cargando' && !fromCache));
   // Arranque completado: la red de seguridad de index.html ya no tiene que reparar nada la próxima vez
   useEffect(() => {
     if (ready) try { localStorage.setItem('sunshine.boot', 'ok'); } catch { /* nada */ }

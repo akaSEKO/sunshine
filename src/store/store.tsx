@@ -48,6 +48,8 @@ interface Ctx {
   email?: string;
   sync: SyncStatus | 'local';
   readOnly: boolean;
+  /** Se está viendo la copia guardada en este dispositivo mientras llega la nube */
+  fromCache: boolean;
   signIn: (email: string, password: string) => Promise<string | null>;
   signOut: () => Promise<void>;
   sendReset: (email: string) => Promise<string | null>;
@@ -82,6 +84,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [uid, setUid] = useState<string>();
   const [sync, setSync] = useState<SyncStatus | 'local'>(cloud ? 'cargando' : 'local');
   const [readOnly, setReadOnly] = useState(cloud);
+  const [fromCache, setFromCache] = useState(false);
   const roRef = useRef(readOnly);
   roRef.current = readOnly;
   const engine = useRef<CloudSync | null>(null);
@@ -155,13 +158,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!supabase) return;
     let alive = true;
+    let settled = false;
     supabase.auth.getSession().then(({ data }) => {
       if (!alive) return;
+      settled = true;
       const u = data.session?.user;
       setEmail(u?.email);
       setUid(u?.id);
       setAuth(u ? 'dentro' : 'fuera');
     });
+    // Si internet va lento (p. ej. bloqueos en días de fútbol), no esperar: con la sesión guardada en el móvil
+    // se entra ya con la copia local, y la nube confirma después.
+    const peek = setTimeout(() => {
+      if (!alive || settled) return;
+      const u = storedUser();
+      if (!u) return;
+      setEmail(u.email);
+      setUid(u.id);
+      setAuth((a) => (a === 'comprobando' ? 'dentro' : a));
+    }, 1500);
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') return setAuth('recuperar');
       const u = session?.user;
@@ -172,6 +187,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
     return () => {
       alive = false;
+      clearTimeout(peek);
       sub.subscription.unsubscribe();
     };
   }, []);
@@ -186,6 +202,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       const raw = localStorage.getItem(CACHE);
       const cached = raw ? (JSON.parse(raw) as { uid: string; state: AppState }) : null;
+      if (cached?.uid === uid && cached.state?.version === 1) setFromCache(true);
       if (cached?.uid === uid && cached.state?.version === 1) commit({ ...cached.state, notes: cached.state.notes ?? [], personal: cached.state.personal ?? [], finance: cached.state.finance ?? [], plans: cached.state.plans ?? [], library: cached.state.library ?? [], theme: readTheme() });
     } catch {
       /* sin caché */
@@ -206,6 +223,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const loaded = { ...raw, rules: migrateRules(raw.rules), clients: migrateClients(raw.clients) };
       const withTasks = resyncPlans({ ...loaded, tasks: syncTasks(loaded) });
       commit(withTasks);
+      setFromCache(false);
       engine.current = eng;
       setReadOnly(false);
       roRef.current = false;
@@ -288,10 +306,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(
     () => ({
-      state, api, today, mode: cloud ? 'nube' : 'demo', auth, email, sync, readOnly: cloud && readOnly,
+      state, api, today, mode: cloud ? 'nube' : 'demo', auth, email, sync, readOnly: cloud && readOnly, fromCache,
       signIn, signOut, sendReset, updatePassword,
     }),
-    [state, api, today, cloud, auth, email, sync, readOnly, signIn, signOut, sendReset, updatePassword],
+    [state, api, today, cloud, auth, email, sync, readOnly, signIn, signOut, sendReset, updatePassword, fromCache],
   );
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
 }
@@ -307,6 +325,22 @@ function readTheme(): ThemePref {
 }
 
 let lastRO = 0;
+/** Usuario de la sesión guardada en este dispositivo (sin ir a internet). */
+function storedUser(): { id: string; email?: string } | null {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) ?? '';
+      if (!/^sb-.*-auth-token$/.test(k)) continue;
+      const v = JSON.parse(localStorage.getItem(k) ?? 'null');
+      const u = v?.user ?? v?.currentSession?.user;
+      if (u?.id) return { id: u.id, email: u.email };
+    }
+  } catch {
+    /* nada */
+  }
+  return null;
+}
+
 function toastReadOnly() {
   const now = Date.now();
   if (now - lastRO < 3000) return;

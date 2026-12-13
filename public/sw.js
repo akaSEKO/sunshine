@@ -1,5 +1,5 @@
 // Service worker de Sunshine: notificaciones push y consulta sin conexión.
-const CACHE = 'sunshine-v2';
+const CACHE = 'sunshine-v3';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) =>
@@ -15,16 +15,23 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
-  // La app: siempre la última versión; sin conexión, la guardada
+  // La app: la última versión si llega rápido; si internet va lento o está bloqueado (días de fútbol),
+  // a los 2,5 s se abre la guardada y la nueva se guarda para la próxima vez.
   if (req.mode === 'navigate') {
+    const net = fetch(req).then((res) => {
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put('/', copy));
+      }
+      return res;
+    });
+    e.waitUntil(net.catch(() => undefined));
     e.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put('/', copy));
-          return res;
-        })
-        .catch(() => caches.match('/')),
+      caches.match('/').then((hit) => {
+        if (!hit) return net;
+        const slow = new Promise((r) => setTimeout(() => r(hit), 2500));
+        return Promise.race([net.catch(() => hit), slow]);
+      }),
     );
     return;
   }
