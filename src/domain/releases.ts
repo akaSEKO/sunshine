@@ -5,6 +5,18 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.20',
+    date: '2026-12-13',
+    title: 'Copys con más cuerpo',
+    items: [
+      { e: '✍️', t: 'Copys como los vuestros', d: 'Banano escribe como si los hubierais escrito vosotros: 3 a 5 párrafos cortos, con gancho, algo que contar y un cierre cálido.' },
+      { e: '🎯', t: 'SEO donde toca', d: 'Si la publicación enseña un plato (unas salchipapas), le mete mucho SEO a ese plato: qué es, qué lleva y dónde comerlo en Onda. Si es el aniversario, habla del aniversario.' },
+      { e: '#️⃣', t: 'Hashtags dentro del copy', d: 'Los hashtags ya van al final del copy, todo junto, como los ponéis vosotros. Si alguna publicación los tenía aparte, se juntan solos al abrir «Copys».' },
+      { e: '📋', t: 'Botón Copiar', d: 'Cada propuesta y el copy de cada publicación tienen su botón «Copiar»: un clic y se copia entero, con los hashtags.' },
+      { e: '🖊️', t: 'Lo seguís retocando igual', d: 'Elegís una propuesta y la editáis a mano, o le decís a Banano qué cambiar («más corto», «quita los emojis»…), con «Deshacer».' },
+    ],
+  },
+  {
     v: '1.19',
     date: '2026-12-13',
     title: 'Más claro, Banano mejor y PDF sin cortes',

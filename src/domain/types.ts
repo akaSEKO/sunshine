@@ -95,10 +95,7 @@ export interface Client {
   metricoolBlogId?: string;
   igUsername?: string;
   /** Últimos copys publicados (para no repetirse) */
-  /** Copys de la marca. ref = vuestro (modelo, manda en el estilo); false = programado desde Sunshine */
-  lastCopies?: { at: string; text: string; ref?: boolean }[];
-  /** «Este no me gusta» de los copys de Banano: por qué (se tiene en cuenta en los siguientes) */
-  copyFeedback?: { at: string; text: string; copy?: string }[];
+  lastCopies?: { at: string; text: string }[];
   /** Lo que Banano ha aprendido solo de vuestro trabajo (copys, planes, notas…) */
   autoKnowledge?: { text: string; at: string }[];
   /** Cuándo aprendió por última vez (para no repetir) */
