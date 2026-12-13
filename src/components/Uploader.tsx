@@ -2,6 +2,8 @@
 // lo reparte entre las próximas publicaciones de cada marca (y escribe el copy mirando las fotos).
 // Se ven las marcas en cuadrados; se arrastra para corregir; cada publicación tiene su ficha con todo
 // lo de Metricool; «Copys» coloca los copys pegados; «Revisar y programar» lo manda todo.
+import { addProgrammedCopy } from '../domain/copies';
+import { CopyOptions } from './CopyOptions';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { withTags } from '../domain/copyStyle';
 import { CalendarCheck, Check, ChevronLeft, Copy, ChevronRight, Film, ImagePlus, Loader2, Music2, Play, RotateCcw, Sparkles, Trash2, TriangleAlert, Upload, X } from 'lucide-react';
@@ -662,8 +664,7 @@ function Uploader({ onClose, semana }: { onClose: () => void; semana: boolean })
         api.patchPost(t.id, { ...base, mcChanged: undefined, metricool: { at: new Date().toISOString(), by: state.currentUser, ok: true, id: lastId || 'ok', when: at } });
         if (!draft && !marksOf(t.task).programado) toggleMark(api, state, t.task, 'programado', true);
         if (!story && card.copy?.trim()) {
-          const prev = (client.lastCopies ?? []).filter((x) => x.text !== card.copy!.trim());
-          api.updateClient(client.id, { lastCopies: [{ at: new Date().toISOString(), text: card.copy.trim() }, ...prev].slice(0, 30) });
+          api.updateClient(client.id, { lastCopies: addProgrammedCopy(client, card.copy.trim(), state.posts) });
         }
         const what = story && media.length > 1 ? `${media.length} historias programadas` : 'Programado';
         setResults((x) => ({ ...x, [t.id]: { ok: true, msg: draft ? 'Borrador en Metricool (sin copy)' : manual.length ? `${what} con aviso al móvil · ${fmtShort(date)} ${time}` : `${what} · ${fmtShort(date)} ${time}` } }));
@@ -1163,9 +1164,11 @@ function PieceSheet({ t, files, siblings, w, ig, check, live, onReorder, onUnpla
                   {(client.ctas ?? []).slice(0, 3).map((c) => <button key={c} className="chip-btn" onClick={() => set({ copy: `${(d.copy ?? '').trim()}\n\n${c}`.trim() })}>+ {c}</button>)}
                 </div>
                 {opts.length > 0 && (
-                  <div className="ps2-opts">
-                    {opts.map((o, i) => <button key={i} className="ps2-opt" onClick={() => { set({ copy: o, copyBy: 'banano' }); setOpts([]); }}>{o}</button>)}
-                  </div>
+                  <CopyOptions client={client} options={opts} current={d.copy} onPick={(o) => set({ copy: o, copyBy: 'banano' })}
+                    onReplace={async (why) => {
+                      const r = await writeCopies(state, today, client.id, [{ id: t.id, kind: typeLabel(igT, files.length), date: fmtShort(t.date), title: t.title, idea: t.idea, thumbs: files.map((f) => f.thumb?.split(',')[1]).filter(Boolean) as string[] }], 1, `no nos ha gustado una propuesta porque: ${why}. Que este no tenga ese fallo`);
+                      return r[0]?.options?.[0];
+                    }} />
                 )}
                 {!!d.hashtagsText?.trim() && (
                   <>

@@ -272,7 +272,7 @@ ${c.clients
       (x.hashtags?.length ? `\n  hashtags: ${x.hashtags.join(' ')}` : '') +
       (x.ctas?.length ? `\n  CTAs: ${x.ctas.join(' | ')}` : '') +
       (x.knowledge?.length ? `\n  sabes: ${x.knowledge.join(' / ')}` : '') +
-      (x.lastCopies?.length ? `\n  copys de la marca (para imitar el tono, sin repetirlos): ${x.lastCopies.map((t) => `«${t}»`).join(' ')}` : '') +
+      (x.lastCopies?.length ? `\n  copys modelo de la marca (escribe exactamente como ellos, sin repetirlos): ${x.lastCopies.map((t) => `«${t}»`).join(' ')}` : '') +
       (x.pillars?.length ? `\n  pilares de contenido: ${x.pillars.join(' / ')}` : '') +
       (x.performance ? `\n  lo que ha funcionado en sus redes: ${x.performance}` : ''),
   )
@@ -469,7 +469,7 @@ export const CREATOR_TOOLS = [
             type: 'object',
             properties: {
               id: str('id exacto de la publicación'),
-              options: { type: 'array', items: str('un copy completo y con cuerpo (varios párrafos cortos), listo para publicar, que hable solo del tema de la publicación, con la voz de la marca; sin hashtags (van aparte)'), description: 'los copys pedidos para esta publicación' },
+              options: { type: 'array', items: str('un copy completo, listo para publicar, escrito como los copys modelo de la marca (igual de largo que ellos, nunca más corto; misma estructura, trato y emojis), que hable solo del tema de la publicación; sin hashtags (van aparte)'), description: 'los copys pedidos para esta publicación' },
               hashtags: { type: 'array', items: str('hashtag con #'), description: '8-15 hashtags de SEO local: los de la marca, su pueblo, la provincia de Castellón y el tema' },
               seen: str('qué se ve en las fotos, en pocas palabras'),
             },

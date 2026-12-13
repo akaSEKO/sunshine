@@ -5,6 +5,16 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.21',
+    date: '2026-12-13',
+    title: 'Vuestros copys mandan',
+    items: [
+      { e: '✍️', t: 'Mandan vuestros copys', d: 'Los copys que pegasteis en la memoria de cada marca son el modelo: Banano escribe igual de largo, con la misma forma, el mismo trato y los mismos emojis. El SEO solo si sale natural.' },
+      { e: '👎', t: '«No me gusta» con motivo', d: 'En las 3 propuestas: «Usar este» lo pone abajo, «Copiar» lo copia, y «No me gusta» os pregunta por qué. Banano lo apunta en la marca, lo tiene en cuenta siempre y os escribe otro en su lugar.' },
+      { e: '🧠', t: 'Nunca Haiku para escribir', d: 'Los copys y todo lo de escribir van con Sonnet (u Opus si lo elegís en Ajustes). Los copys que programáis se guardan aparte y ya no os quitan los vuestros.' },
+    ],
+  },
+  {
     v: '1.20',
     date: '2026-12-13',
     title: 'Copys con más cuerpo',

@@ -1,6 +1,7 @@
 // «Nueva publicación», como en la app de Metricool: fecha y hora, redes, tipo de contenido, texto,
 // multimedia, más opciones, errores, configuración global y de Instagram, y notas. Programa de verdad
 // en Metricool (o lo guarda en la ficha si la marca aún no está en Metricool).
+import { addProgrammedCopy } from '../domain/copies';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Clock, Copy as CopyIcon, FileText, Film, ImagePlus, Loader2, MoreHorizontal, Settings2, Sparkles, Trash2, TriangleAlert, X } from 'lucide-react';
 import type { AppState, Client, PostCard, Task } from '../domain/types';
@@ -270,8 +271,7 @@ function Composer({ opts, onClose }: { opts: ComposerOpts; onClose: (ok: boolean
         if (t && !draft && !marksOf(t).programado) toggleMark(api, state, t, 'programado', true);
       }
       if (!story && text.trim()) {
-        const prev = (client.lastCopies ?? []).filter((x) => x.text !== text.trim());
-        api.updateClient(client.id, { lastCopies: [{ at: new Date().toISOString(), text: text.trim() }, ...prev].slice(0, 30) });
+        api.updateClient(client.id, { lastCopies: addProgrammedCopy(client, text.trim(), state.posts) });
       }
       ui('pick');
       toast(draft ? 'Borrador en Metricool (sin texto)' : `Programado · ${fmtShort(date)} ${time}`);

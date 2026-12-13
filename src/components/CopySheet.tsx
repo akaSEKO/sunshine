@@ -1,5 +1,6 @@
 // «Copys» de una publicación: se abre desde «Crear post» y desde «Subir post» (es la misma ficha),
 // así el copy que se deja hecho al crearla está listo el día de subirla.
+import { CopyOptions } from './CopyOptions';
 import { useEffect, useState } from 'react';
 import { Check, Copy, Loader2, Sparkles, Undo2, WandSparkles } from 'lucide-react';
 import { useStore } from '../store/store';
@@ -123,6 +124,13 @@ function CopySheet({ pieceId, onClose }: { pieceId: string; onClose: () => void 
       setBusy(false);
     }
   };
+  /** Otra propuesta en lugar de una que no gusta (con el motivo). */
+  const one = async (why: string) => {
+    const thumbs = (await Promise.all(imgs.map(toB64))).filter(Boolean) as string[];
+    const idea = [item?.description || card?.idea, item?.pillar ? `Pilar: ${item.pillar}` : ''].filter(Boolean).join(' · ');
+    const r = await writeCopies(state, today, client.id, [{ id: pieceId, kind, date: fmtShort(task.date), title, idea, thumbs }], 1, `habla del tema de la publicación en general; no nos ha gustado una propuesta porque: ${why}. Que este no tenga ese fallo`);
+    return r[0]?.options?.[0];
+  };
   /** Banano cambia el copy de arriba como le digáis (más largo, más párrafos, más cercano…). */
   const reshape = async (what = change.trim()) => {
     if (!what || !copy.trim()) return;
@@ -168,14 +176,7 @@ function CopySheet({ pieceId, onClose }: { pieceId: string; onClose: () => void 
           <p className="muted" style={{ margin: 0, fontSize: 12 }}>Banano usa lo que pone el plan ({item ? 'título, idea y cómo se hizo' : 'título e idea'}){imgs.length ? ', las fotos de la ficha' : ''} y vuestra forma de escribir de {client.name}.</p>
         </div>
         {opts.length > 0 && (
-          <div className="ps2-opts">
-            {opts.map((o, i) => (
-              <div key={i} className="cs-opt">
-                <button className={`ps2-opt${copy === o ? ' on' : ''}`} onClick={() => setCopy(o)}>{o}</button>
-                <button className="btn sm cs-opt-copy" onClick={() => void copyText(o)}><Copy />Copiar</button>
-              </div>
-            ))}
-          </div>
+          <CopyOptions client={client} options={opts} current={copy} onPick={setCopy} onReplace={(why) => one(why)} />
         )}
         <div className="cs-copy-head">
           <label className="ps2-lab">El copy con sus hashtags (elige una propuesta y retócala, o escríbelo tú)</label>

@@ -3253,3 +3253,18 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .pdf-ready-x { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; padding: 0; font-size: 20px; line-height: 1; }
 @media (min-width: 700px) { .pdf-ready { left: auto; width: 380px; } }
 @keyframes pdfReady { from { transform: translateY(12px); opacity: 0; } }
+
+/* Propuestas de copy: usar o «no me gusta» con motivo */
+.cpo { display: grid; gap: 10px; }
+.cpo-h { margin: 0; font-size: 12.5px; color: var(--muted); }
+.cpo-i { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--surface); display: grid; gap: 10px; }
+.cpo-i.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink) inset; }
+.cpo-t { margin: 0; white-space: pre-wrap; font-size: 14px; line-height: 1.5; }
+.cpo-t .spin { width: 14px; height: 14px; vertical-align: -2px; }
+.cpo-b { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.cpo-why { display: grid; gap: 8px; padding-top: 4px; border-top: 1px dashed var(--line); }
+.mem-prog { margin-top: 10px; }
+.mem-prog summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.mem-prog-i { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.mem-prog-i span { white-space: pre-wrap; opacity: .85; }
+.mem-prog-i .btn { flex: none; }
