@@ -25,7 +25,7 @@ export function copyPostFor(state: AppState, id: string): CopyPost | null {
   ].filter(Boolean).join(' · ');
   return { id, kind: item?.format ?? card?.format ?? 'Post', date: fmtShort(task.date), title: item?.concept || card?.title || task.title, idea, thumbs: [] };
 }
-export const TOPIC_HINT = 'habla del tema de la publicación en general (por ejemplo el plato o el ingrediente), no de cada foto o plano';
+export const TOPIC_HINT = 'habla del tema de la publicación (el aniversario, el plato, el evento…), no de cada foto o plano';
 
 let opener: ((id: string) => void) | null = null;
 export const openCopys = (pieceId: string) => opener?.(pieceId);
@@ -99,7 +99,7 @@ function CopySheet({ pieceId, onClose }: { pieceId: string; onClose: () => void 
         item?.pillar ? `Pilar: ${item.pillar}` : '',
       ].filter(Boolean).join(' · ');
       const want = [
-        'habla del tema de la publicación en general (por ejemplo el plato o el ingrediente), no de cada foto o plano',
+        'habla del tema de la publicación (el aniversario, el plato, el evento…), no de cada foto o plano',
         style ? style.toLowerCase() : '',
         hint.trim(),
       ].filter(Boolean).join('; ');

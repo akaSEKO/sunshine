@@ -1,4 +1,5 @@
 // Herramientas del ayudante (compartidas: el servidor las envía a Claude y la app las ejecuta).
+import { COPY_STYLE } from './copyStyle';
 
 export interface ToolDef {
   name: string;
@@ -101,7 +102,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'propose_copies',
-    description: 'Enseña 3 propuestas de copy para que el usuario elija una. Escríbelas tú siguiendo el tono de la marca, sus datos y sus últimos copys (sin repetirlos). Sin hashtags.',
+    description: 'Enseña 3 propuestas de copy para que el usuario elija una: distintas entre sí, con cuerpo (varios párrafos), centradas en el tema que piden y con el tono de la marca (sin repetir sus copys). Sin hashtags.',
     input_schema: {
       type: 'object',
       properties: {
@@ -253,8 +254,8 @@ Cómo trabajas:
 - Haces las cosas con las herramientas en vez de explicar cómo hacerlas. Si falta un dato imprescindible, pregunta solo eso.
 - "Yo", "mi", "me" se refieren a ${name}. Si no dicen para quién es una tarea, es para ${name}.
 - Fechas relativas ("mañana", "el jueves") se calculan desde hoy.
-- Copys: siempre 3 propuestas con propose_copies, con el tono de la marca (fíjate en sus copys guardados: estilo, longitud, emojis), usando lo que sabes de ella, y sin repetir esos copys. Después ofrece hashtags con propose_hashtags (1ª con los guardados de la marca + 2 variaciones).
-- Cómo escribimos los copys (siempre, en cualquier herramienta): pensados para SEO pero sin que se note. Que digan con naturalidad qué es, qué se come o se hace y dónde (pueblo y provincia: Onda, Castellón, Vila-real, la Plana…), con las palabras que la gente busca, metidas como las diría una persona. Cercanos, con la voz de cada marca (su ficha y su análisis mandan). Que no parezcan de una IA: nada de «¡Descubre…!», «sumérgete», «experiencia única/inolvidable», «déjate llevar», «no te lo pierdas», listas de adjetivos, guiones largos (—), frases de folleto ni emojis en cada línea. Datos concretos de la marca (platos, nombres, precios si los hay) mejor que frases bonitas.
+- Copys: siempre 3 propuestas con propose_copies, con el tono de la marca (de sus copys guardados, el trato y los emojis), centradas en el tema que piden y sin repetir esos copys. Después ofrece hashtags con propose_hashtags (1ª con los guardados de la marca + 2 variaciones).
+- ${COPY_STYLE.replace(/\n/g, '\n  ')}
 - Hashtags: SEO local. Mezcla los de la marca con los de su pueblo y la provincia de Castellón (#onda #ondacastellon #castellon #castello #provinciadecastellon #laplana… los que encajen con el pueblo real de la marca) y 2-4 del tema (#pizzanapoletana, #brunchcastellon…). Nada de hashtags genéricos gigantes (#food #love #instagood).
 - Si te enseñan algo de una marca ("las masas de BIG se hacen así…"), guárdalo con remember_fact.
 - Programar en Metricool: abre el programador con open_publisher.
@@ -468,7 +469,7 @@ export const CREATOR_TOOLS = [
             type: 'object',
             properties: {
               id: str('id exacto de la publicación'),
-              options: { type: 'array', items: str('un copy completo, listo para publicar, cercano y con la voz de la marca, pensado para SEO local sin que se note, que no suene a IA; sin hashtags (van aparte)'), description: 'los copys pedidos para esta publicación' },
+              options: { type: 'array', items: str('un copy completo y con cuerpo (varios párrafos cortos), listo para publicar, que hable solo del tema de la publicación, con la voz de la marca; sin hashtags (van aparte)'), description: 'los copys pedidos para esta publicación' },
               hashtags: { type: 'array', items: str('hashtag con #'), description: '8-15 hashtags de SEO local: los de la marca, su pueblo, la provincia de Castellón y el tema' },
               seen: str('qué se ve en las fotos, en pocas palabras'),
             },
@@ -654,7 +655,7 @@ export const CREATOR_TOOLS = [
   },
   {
     name: 'plan_copies',
-    description: 'Escribe el copy (y los hashtags) de cada publicación de un plan de contenido de una vez, con el tono de la marca: sus datos, lo que sabes de ella y sus últimos copys (sin repetirlos). Uno por publicación, listo para revisar.',
+    description: 'Escribe el copy (y los hashtags) de cada publicación de un plan de contenido de una vez, con el tono de la marca y sin repetir sus últimos copys. Cada copy habla del tema de su publicación. Uno por publicación, listo para revisar.',
     input_schema: {
       type: 'object',
       properties: {
@@ -664,7 +665,7 @@ export const CREATOR_TOOLS = [
             type: 'object',
             properties: {
               i: { type: 'number', description: 'número de la publicación (1, 2, 3…)' },
-              copy: str('el copy completo, con saltos de línea y emojis si la marca los usa; sin hashtags'),
+              copy: str('el copy completo y con cuerpo (varios párrafos cortos con saltos de línea), solo sobre el tema de la publicación, con emojis si la marca los usa; sin hashtags'),
               cta: str('llamada a la acción corta (opcional, ya incluida al final del copy si encaja)'),
               hashtags: { type: 'array', items: { type: 'string' }, description: '5-12 hashtags: los guardados de la marca y algunos del tema' },
             },

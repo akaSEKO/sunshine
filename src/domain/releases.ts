@@ -5,6 +5,16 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.20',
+    date: '2026-12-13',
+    title: 'Copys con más cuerpo',
+    items: [
+      { e: '✍️', t: 'Copys más llenos', d: 'Banano escribe copys de 3 a 5 párrafos cortos, con gancho, algo que contar y un cierre cálido. Más emoción y menos frase de folleto.' },
+      { e: '🎯', t: 'Solo del tema', d: 'Si la publicación es el aniversario, habla del aniversario: ya no cuela platos, productos ni palabras de SEO que no vienen a cuento. El SEO va en los hashtags.' },
+      { e: '🖊️', t: 'Lo seguís retocando igual', d: 'En «Copys» elegís una propuesta y la editáis a mano, o le decís a Banano qué cambiar («más corto», «quita los emojis»…), con «Deshacer».' },
+    ],
+  },
+  {
     v: '1.19',
     date: '2026-12-13',
     title: 'Más claro, Banano mejor y PDF sin cortes',
