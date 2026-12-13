@@ -46,7 +46,7 @@ function BrandCard({ c, i }: { c: Client; i: number }) {
   return (
     <a ref={ref} className={`cr-brand${isReady(c) ? '' : ' fresh'}`} href={href({ name: 'creador', id: c.id })} style={{ background: planMain(c) }} onClick={() => ui('tap')}>
       {imgs.logo ? <img src={imgs.logo} alt="" /> : <b>{c.name}</b>}
-      <small>{c.name}{isReady(c) ? (n ? ` · ${n} ejemplos` : '') : ' · preparadla en 2 minutos'}</small>
+      <small>{c.name}{isReady(c) ? (n ? ` · ${n} ejemplos` : '') : ' · sin ejemplos'}</small>
     </a>
   );
 }

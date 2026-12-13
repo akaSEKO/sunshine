@@ -6,7 +6,8 @@ import { autoStats } from './lib/realFeed';
 import { WhatsNewHost } from './components/WhatsNew';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from './store/store';
-import { useRoute, type Route } from './router';
+import { go, useRoute, type Route } from './router';
+import { CalendarCheck2 } from 'lucide-react';
 import { SKINS } from './domain/types';
 import { ToastHost } from './components/ui';
 import { TaskSheetHost } from './components/TaskSheet';
@@ -199,6 +200,9 @@ export default function App() {
         </button>
         <div className="tb-r">
           <SyncDot />
+          <button className={`tb-mc${route.name === 'metricool' ? ' on' : ''}`} onClick={() => { ui('tap'); go({ name: 'metricool' }); }} aria-label="Ir a Metricool" title="Metricool">
+            <CalendarCheck2 />
+          </button>
           <button className={`avatar ${state.currentUser}`} onClick={() => setMenu(true)} aria-label="Menú: todas las secciones" title="Todas las secciones">
             {state.currentUser === 'jenni' ? 'J' : 'S'}
           </button>

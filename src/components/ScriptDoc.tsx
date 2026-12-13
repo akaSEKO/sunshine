@@ -7,7 +7,7 @@ import { ZoomStage } from './ZoomStage';
 import type { Client, ContentPlan, PieceRef, ShootBlock, ShootScript, ShootShot } from '../domain/types';
 import { itemColor, monthUpper, packColor, planMain } from '../domain/plans';
 import { resolveMedia } from '../lib/media';
-import { Add, EdCtx, T, usePlanImgs, saveOrShare } from './PlanDoc';
+import { Add, EdCtx, T, usePlanImgs, saveOrShare, pagesToPdf } from './PlanDoc';
 import { planImgRefs } from '../domain/plans';
 import { allPieces, shotOf, whereIs } from '../domain/script';
 
@@ -370,7 +370,7 @@ export function ScriptPages({ script, plan, client, logo, k = 1, only, onReady, 
       </div>
     );
     // Con escala, cada página va en su marco (si no, se montan unas sobre otras)
-    return framed ? <div key={n} className="sd-frame" style={{ width: SW * k, height: SH * k }}>{pg}</div> : pg;
+    return framed ? <div key={n} className="sd-frame" style={{ width: Math.floor(SW * k), height: Math.floor(SH * k) }}>{pg}</div> : pg;
   };
   const body = (
     <>
@@ -435,7 +435,7 @@ export function ScriptPreview({ script, plan, client }: { script: ShootScript; p
       <div className="sd-hidden"><ScriptPages script={script} plan={plan} client={client} logo={imgs.logo} onReady={setN} /></div>
       <div className="sd-grid">
         {Array.from({ length: shown }, (_, i) => (
-          <div key={i} className="sd-frame" style={{ width: SW * k, height: SH * k }}>
+          <div key={i} className="sd-frame" style={{ width: Math.floor(SW * k), height: Math.floor(SH * k) }}>
             <ScriptPages script={script} plan={plan} client={client} logo={imgs.logo} k={k} only={i} />
           </div>
         ))}
@@ -489,7 +489,7 @@ export function ScriptViewer({ script, plan, client, onClose, onDownload }: { sc
       <div className="sv-strip" ref={strip} onScroll={(e) => { const el = e.currentTarget; setCur(Math.round(el.scrollLeft / Math.max(1, el.clientWidth))); }}>
         {Array.from({ length: n }, (_, i) => (
           <div className="sv-slide" key={i}>
-            <div className="sd-frame" style={{ width: SW * k, height: SH * k }}>
+            <div className="sd-frame" style={{ width: Math.floor(SW * k), height: Math.floor(SH * k) }}>
               {Math.abs(i - cur) <= 2 && <ScriptPages script={script} plan={plan} client={client} logo={imgs.logo} k={k} only={i} />}
             </div>
           </div>
@@ -523,7 +523,6 @@ async function toDataUrl(url?: string): Promise<string | undefined> {
 
 /** Genera el PDF vertical del guion y lo descarga (o lo comparte en el móvil). */
 export async function exportScriptPdf(script: ShootScript, plan: ContentPlan, client: Client): Promise<void> {
-  const [{ toJpeg }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')]);
   const logo = await toDataUrl(await resolveMedia(planImgRefs(client).logo));
   const host = document.createElement('div');
   host.className = 'pd-export';
@@ -533,14 +532,8 @@ export async function exportScriptPdf(script: ShootScript, plan: ContentPlan, cl
   const ready = new Promise<void>((res) => root.render(<ScriptPages script={script} plan={plan} client={client} logo={logo} onReady={() => setTimeout(res, 250)} />));
   await ready;
   try {
-    const pdf = new jsPDF({ orientation: 'portrait', unit: 'px', format: [SW, SH], hotfixes: ['px_scaling'] });
-    const pages = Array.from(host.querySelectorAll<HTMLElement>('.sd-page'));
-    for (let i = 0; i < pages.length; i++) {
-      const img = await toJpeg(pages[i], { width: SW, height: SH, pixelRatio: 3, quality: 0.9, cacheBust: true });
-      if (i) pdf.addPage([SW, SH], 'portrait');
-      pdf.addImage(img, 'JPEG', 0, 0, SW, SH);
-    }
-    await saveOrShare(pdf.output('blob'), `GUION DE RODAJE ${client.name.toUpperCase()} ${monthUpper(plan.month)}.pdf`);
+    const blob = await pagesToPdf(host, '.sd-page', SW, SH, { ratio: 3, quality: 0.9, orientation: 'portrait' });
+    await saveOrShare(blob, `GUION DE RODAJE ${client.name.toUpperCase()} ${monthUpper(plan.month)}.pdf`);
   } finally {
     root.unmount();
     host.remove();

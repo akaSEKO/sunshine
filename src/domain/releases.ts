@@ -5,6 +5,21 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.19',
+    date: '2026-12-13',
+    title: 'Más claro, Banano mejor y PDF sin cortes',
+    items: [
+      { e: '✍️', t: 'Banano escribe mejor', d: 'Los copys, el plan, los textos de Profesional y lo de aprender la marca van con Sonnet; lo rápido sigue con Haiku. Se puede cambiar en Ajustes → Conexiones → Modelo de Banano. Y gasta menos: repite menos lo que ya sabe.' },
+      { e: '🪙', t: 'Aviso de créditos', d: 'Si se acaban los créditos de Banano, os lo dice claro y cómo recargar. El resto de Sunshine sigue igual.' },
+      { e: '🏠', t: 'Inicio plegable', d: 'Días de ventaja, Hoy se sube, Tareas de hoy y el resto se abren y se cierran (se acuerda de cómo los dejáis). Y arriba, al lado de vuestra foto, un botón directo a Metricool.' },
+      { e: '🚀', t: 'Ganar ventaja', d: 'Arriba elegís la marca (primero la que va más justa) y veis de cuántos a cuántos días pasáis. Las filas son las de siempre, con sus tres puntos y su círculo.' },
+      { e: '🧩', t: 'Nueva tarea y Detalles', d: 'Por pasos y con botones grandes: Hoy, Mañana, el lunes… y quién la hace. «Los dos» es una sola tarea: la hace quien sea y desaparece para el otro.' },
+      { e: '🎬', t: 'Día de grabación', d: 'La ventana para organizarlo va numerada: marca, cuándo, quién graba y dónde, y el plan.' },
+      { e: '📄', t: 'PDF del plan sin cortes', d: 'Si los pasos de «Cómo lo haremos» no caben, siguen en otra hoja de la misma publicación con la numeración seguida. Cada hoja tiene letra más grande o más pequeña, «Pasos aquí» para decidir cuántos van en la primera, y cada paso se sube, se baja o se quita. Todo sigue unido al guion de rodaje.' },
+      { e: '📲', t: 'Descargar y compartir', d: 'El PDF sale bien a la primera (con logo, titular y nombre). Sin la raya blanca de abajo en la portada y la parrilla. En el móvil, si no se abre solo, sale «El PDF está listo» con Compartir, Abrir y Guardar.' },
+    ],
+  },
+  {
     v: '1.18',
     date: '2026-12-12',
     title: 'Planes de Claude, más claros',

@@ -8,7 +8,8 @@ import { isWorkday } from '../domain/engine';
 import {
   type Move, type MovePlan, assigneeOf, planFilmPieces, planShootDay, plansToFilm, shooters, shootersLabel, spreadOverdue,
 } from '../domain/shootDay';
-import { Field, Modal, Seg, toast } from './ui';
+import { Modal, toast } from './ui';
+import { Box, BrandPick, DayPick, TimePick, WhoPick } from './Picks';
 
 export interface ShootDayInit {
   clientId?: string;
@@ -199,7 +200,7 @@ export function ShootDaySheet({ init, onClose }: { init: ShootDayInit; onClose: 
     <Modal
       wide
       title={date === today ? 'Hoy toca grabación' : date === addDays(today, 1) ? 'Mañana toca grabación' : 'Día de grabación'}
-      sub="Os dejo el día libre: lo que teníais ese día pasa a otros días con menos trabajo, sin pasarse de cuándo se publica."
+      sub="Lo de ese día se mueve a otros días con menos trabajo, sin pasarse de cuándo se publica."
       onClose={onClose}
       footer={
         <>
@@ -209,33 +210,24 @@ export function ShootDaySheet({ init, onClose }: { init: ShootDayInit; onClose: 
       }
     >
       <div className="gd-grid">
-        <div className="form">
-          <Field label="Marca">
-            <div className="gd-brands">
-              {clients.map((c) => (
-                <button key={c.id} type="button" className={`chip sw-${c.swatch}${c.id === clientId ? ' on' : ''}`} aria-pressed={c.id === clientId} onClick={() => pickClient(c.id)}>
-                  {c.name}
-                </button>
-              ))}
+        <div className="pk-form">
+          <Box n={1} title="Marca">
+            <BrandPick value={clientId} onChange={pickClient} clients={clients} none={false} />
+          </Box>
+          <Box n={2} title="Cuándo">
+            <DayPick value={date} onChange={setDate} today={today} />
+            <div className="pk-times">
+              <TimePick label="Desde" value={time} onChange={setTime} optional={false} />
+              <TimePick label="Hasta (más o menos)" value={until} onChange={setUntil} optional={false} />
             </div>
-          </Field>
-          <Field label="Día">
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <Seg value={isChip ? date : 'otro'} onChange={(v) => v !== 'otro' && setDate(v)} options={[...dayChips, { v: 'otro', l: 'Otro día' }]} label="Día" />
-              {!isChip && <input className="input" type="date" style={{ width: 'auto' }} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />}
-            </div>
-          </Field>
-          <div className="row2">
-            <Field label="Desde"><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} /></Field>
-            <Field label="Hasta (más o menos)"><input className="input" type="time" value={until} onChange={(e) => setUntil(e.target.value)} /></Field>
-          </div>
-          <Field label="Dónde"><input className="input" value={location} placeholder={client ? `Local de ${client.name}` : 'Local del cliente'} onChange={(e) => setLocation(e.target.value)} /></Field>
-          <Field label="Quién graba">
-            <Seg value={who} onChange={setWho} options={WHO_OPTS} label="Quién graba" />
-          </Field>
-          {single && <p className="muted gd-hint">{client!.name} es solo de {client!.owner === 'jenni' ? 'Jenni' : 'Sergio'}: las tareas de {client!.owner === 'jenni' ? 'Sergio' : 'Jenni'} se quedan como están.</p>}
+          </Box>
+          <Box n={3} title="Quién graba y dónde">
+            <WhoPick value={who} onChange={setWho} />
+            <input className="input" value={location} placeholder={client ? `Dónde: local de ${client.name}` : 'Dónde: local del cliente'} onChange={(e) => setLocation(e.target.value)} />
+            {single && <p className="muted gd-hint" style={{ margin: 0 }}>{client!.name} es solo de {client!.owner === 'jenni' ? 'Jenni' : 'Sergio'}: las tareas de {client!.owner === 'jenni' ? 'Sergio' : 'Jenni'} se quedan como están.</p>}
+          </Box>
           {client && plans.length > 0 && (
-            <Field label={plans.length === 1 ? `¿Es la grabación del plan de ${planMonth(plans[0].month)}?` : '¿De qué plan es la grabación?'}>
+            <Box n={4} title={plans.length === 1 ? `¿Es la grabación del plan de ${planMonth(plans[0].month)}?` : '¿De qué plan es la grabación?'}>
               <div className="gd-plans">
                 {plans.map((p) => {
                   const n = planFilmPieces(state, p).length;
@@ -251,7 +243,7 @@ export function ShootDaySheet({ init, onClose }: { init: ShootDayInit; onClose: 
                   <span>Es otra cosa</span>
                 </button>
               </div>
-            </Field>
+            </Box>
           )}
         </div>
 

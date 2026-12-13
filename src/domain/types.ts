@@ -239,6 +239,10 @@ export interface PlanItem {
   description: string; // idea para el rodaje / la pieza
   /** Cómo lo haremos: pasos o planos, uno por línea (página propia en el PDF) */
   how?: string;
+  /** Pasos que caben en la hoja de la publicación (el resto sigue en hojas de «cómo lo haremos»). Vacío = automático */
+  howFirst?: number;
+  /** Tamaño del texto de la hoja (1 = normal) */
+  fs?: number;
   color?: string;
   /** Post del calendario elegido a mano para esta pieza (id de la tarea «subir post») */
   slot?: string;
@@ -268,6 +272,8 @@ export interface StoryPack {
   description: string; // resumen para la lista
   pieces: StoryPiece[];
   how?: string;
+  howFirst?: number;
+  fs?: number;
   /** Día orientativo (p. ej. «Lun 4») */
   day?: string;
   color?: string;

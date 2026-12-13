@@ -10,6 +10,7 @@ import { uid, useStore } from '../store/store';
 import type { Client } from '../domain/types';
 import { Field, toast } from './ui';
 import { apiFetch } from '../lib/notify';
+import { AI_DEFAULT, type AiGroup, type AiTier } from '../domain/aiModels';
 import { cloudEnabled } from '../lib/supabase';
 import { Diagnostics } from './NotificationsCard';
 import { plannerUrl } from '../lib/metricool';
@@ -663,11 +664,48 @@ function VideoStorage() {
   );
 }
 
+/** Qué modelo de Claude usa Banano: uno para lo que escribe y otro para lo rápido. Se guarda para los dos. */
+function BananoModels() {
+  const [v, setV] = useState<Record<AiGroup, AiTier> | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!cloudEnabled) return setV({ ...AI_DEFAULT });
+    void apiFetch('/api/ai/models', {}).then((r) => (r?.ok ? r.json() : null)).then((x) => setV(x ?? { ...AI_DEFAULT })).catch(() => setV({ ...AI_DEFAULT }));
+  }, []);
+  const set = async (g: AiGroup, t: AiTier) => {
+    if (!v) return;
+    const next = { ...v, [g]: t };
+    setV(next);
+    if (!cloudEnabled) return;
+    setBusy(true);
+    try { await apiFetch('/api/ai/models', { set: next }); toast('Guardado: Banano ya usa ese modelo.'); } catch { toast('No se ha podido guardar.'); } finally { setBusy(false); }
+  };
+  const row = (g: AiGroup, title: string, what: string) => (
+    <div className="ai-row">
+      <div><b>{title}</b><small>{what}</small></div>
+      <div className="pk-chips" role="group" aria-label={title}>
+        {(['haiku', 'sonnet', 'opus'] as AiTier[]).map((t) => (
+          <button key={t} type="button" disabled={busy || !v} aria-pressed={v?.[g] === t} onClick={() => void set(g, t)}>{t === 'haiku' ? 'Haiku' : t === 'sonnet' ? 'Sonnet' : 'Opus'}</button>
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <div className="conn-line ai-models">
+      <b>Modelo de Banano</b>
+      {row('escribir', 'Para escribir y crear', 'Copys, planes, Profesional, textos de historias, memoria de la marca, ideas, estilo de historias y Canva')}
+      {row('resto', 'Para lo rápido', 'Chat, repartir archivos, encajar copys, guion de rodaje, «Esta no me gusta» e historias de reserva')}
+      <span className="muted" style={{ fontSize: 12 }}>Haiku: rápido y muy barato · Sonnet: escribe mucho mejor (unas 20 veces más caro) · Opus: el mejor (el doble que Sonnet). Lo que se repite se guarda en caché y sale más barato.</span>
+    </div>
+  );
+}
+
 export function Connections() {
   return (
     <div>
       <Diagnostics />
       <BananoStatus />
+      <BananoModels />
       <MetricoolConnect />
       <VideoStorage />
       <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>Las claves nunca se escriben en la app ni en el chat: solo en Cloudflare.</p>

@@ -226,8 +226,21 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/link') return json(await linkInfo(String(body.url ?? '')));
   if (path === '/api/shortcut-token') return json({ token: await shortcutToken(sb, me, !!body.renew) });
   if (path === '/api/assistant') {
-    const r = await assistant(env.ANTHROPIC_API_KEY, body);
+    // Qué modelo usa cada grupo (Ajustes → Conexiones → Banano); se guarda en el servidor para los dos móviles
+    const models = (await sb.from('app_secrets').select('value').eq('key', 'ai_models').maybeSingle()).data?.value ?? undefined;
+    const r = await assistant(env.ANTHROPIC_API_KEY, { ...body, models });
     return json(r.data, r.status);
+  }
+  if (path === '/api/ai/models') {
+    const ok = (v: unknown) => v === 'haiku' || v === 'sonnet' || v === 'opus';
+    if (body?.set) {
+      if (!ok(body.set.escribir) || !ok(body.set.resto)) return json({ error: 'Modelo no válido' }, 400);
+      const v = { escribir: body.set.escribir, resto: body.set.resto };
+      await sb.from('app_secrets').upsert({ key: 'ai_models', value: v }, { onConflict: 'key' });
+      return json(v);
+    }
+    const v = (await sb.from('app_secrets').select('value').eq('key', 'ai_models').maybeSingle()).data?.value;
+    return json(v ?? { escribir: 'sonnet', resto: 'haiku' });
   }
   // Metricool: con la API (plan Advanced) si hay token; si no, por su MCP (cualquier plan) si está conectado
   const viaApi = !!(env.METRICOOL_TOKEN && env.METRICOOL_USER_ID);

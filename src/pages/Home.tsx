@@ -12,6 +12,7 @@ import { PieceRow, TaskRow, openTask } from '../components/tasks';
 import { NewTaskSheet } from '../components/TaskSheet';
 import { unreadNotes, taskLabel, advantageTodo } from '../domain/selectors';
 import { Modal } from '../components/ui';
+import { Fold, openFold } from '../components/Fold';
 import { Linkified } from '../components/Notes';
 import { Avatar } from '../components/ui';
 import { isHoliday } from '../domain/engine';
@@ -60,7 +61,7 @@ export default function Home() {
   const late = overdue(state, today);
   const missed = missedStories(state, today);
 
-  const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const scrollTo = (id: string) => openFold(id);
 
   // Bloques de trabajo de hoy
   const lateWork = late.filter((t) => !isPiece(t));
@@ -75,6 +76,7 @@ export default function Home() {
     { who: me, label: me === 'jenni' ? 'Jenni' : 'Sergio' },
     { who: me === 'jenni' ? 'sergio' : 'jenni', label: me === 'jenni' ? 'Sergio' : 'Jenni' },
   ];
+  const todayWorkOpen = blocks.reduce((n, b) => n + block(b.who).filter((t) => !isDone(state, t)).length, 0);
 
   // Avisos
   const notices: { text: string; tone: 'warn' | 'bad' | 'ok' | 'mute'; act?: () => void }[] = [];
@@ -127,11 +129,7 @@ export default function Home() {
         <Stat swatch="lilac" title="Atrasadas" n={late.length} sub={late.length ? 'de días anteriores' : 'Nada pendiente de atrás'} onClick={() => scrollTo('trabajo')} />
       </div>
 
-      <section className="card adv">
-        <div className="card-h">
-          <h2>Ventaja</h2>
-          <span className="sub">Días por delante con todo hecho · toca una marca para adelantar lo siguiente</span>
-        </div>
+      <Fold id="ventaja" className="adv" title="Días de ventaja" sub="Cuántos días tenéis ya hechos por delante · tocad una marca para adelantar">
         <div className="adv-list">
           {clients.map((c) => {
             const a = advantage(state, today, c.id);
@@ -146,17 +144,13 @@ export default function Home() {
             );
           })}
         </div>
-      </section>
+      </Fold>
 
       {advFor && <AdvantageSheet clientId={advFor} onClose={() => setAdvFor(null)} />}
 
       <div className="home">
         <div>
-          <section className="card" id="hoy">
-            <div className="card-h">
-              <h2>Hoy se sube</h2>
-              <span className="sub">✓ subida · programada · ✕ hoy no</span>
-            </div>
+          <Fold id="hoy" title="Hoy se sube" count={todayPieces.filter((t) => ['sin-crear', 'sin-programar'].includes(pieceState(t))).length} hot sub="✓ subida · programada · ✕ hoy no">
             {todayPieces.length === 0 && <div className="empty">Hoy no hay nada que subir.</div>}
             {clients.map((c) => {
               const list = todayPieces.filter((t) => t.clientId === c.id).sort((a, b) => (a.kind === b.kind ? (a.time ?? '99').localeCompare(b.time ?? '99') : a.kind === 'post' ? -1 : 1));
@@ -178,13 +172,9 @@ export default function Home() {
                 </div>
               );
             })}
-          </section>
+          </Fold>
 
-          <section className="card" id="trabajo">
-            <div className="card-h">
-              <h2>Tareas de hoy</h2>
-              <a className="sub" href={`#tareas-${me}`}>Ver todas las mías</a>
-            </div>
+          <Fold id="trabajo" title="Tareas de hoy" count={todayWorkOpen} defaultOpen={todayWorkOpen > 0} sub={<a href={`#tareas-${me}`}>Ver todas las mías</a>}>
             {movableLate.length >= 2 && (
               <div className="gd-late">
                 <span>{movableLate.length} tareas atrasadas. Mejor repartirlas que hacerlas todas hoy.</span>
@@ -207,26 +197,18 @@ export default function Home() {
                 </div>
               );
             })}
-          </section>
+          </Fold>
 
           {unscheduled.length > 0 && (
-            <section className="card" id="sin-programar">
-              <div className="card-h">
-                <h2>Hechas sin programar</h2>
-                <span className="sub">Programadlas en Metricool y marcad el calendario</span>
-              </div>
+            <Fold id="sin-programar" title="Hechas sin programar" count={unscheduled.length} hot sub="Programadlas en Metricool y marcad el calendario">
               <div className="list">{unscheduled.map((t) => <PieceRow key={t.id} t={t} showDate />)}</div>
-            </section>
+            </Fold>
           )}
 
           {missed.length > 0 && (
-            <section className="card" id="no-subidas">
-              <div className="card-h">
-                <h2>No subidas</h2>
-                <span className="sub">Ni ✓ ni ✕: posible olvido</span>
-              </div>
+            <Fold id="no-subidas" title="No subidas" count={missed.length} hot sub="Ni ✓ ni ✕: posible olvido">
               <div className="list">{missed.map((t) => <PieceRow key={t.id} t={t} showDate />)}</div>
-            </section>
+            </Fold>
           )}
         </div>
 
@@ -302,38 +284,57 @@ export default function Home() {
   );
 }
 
-/** Tareas para ganar ventaja en una marca: lo próximo sin hacer, aunque sea de otros días, para adelantarlo. */
+/** Tareas para ganar ventaja: se elige la marca (primero las que van más justas) y salen sus próximas piezas sin hacer. */
 function AdvantageSheet({ clientId, onClose }: { clientId: string; onClose: () => void }) {
   const { state, today } = useStore();
-  const c = state.clients.find((x) => x.id === clientId);
-  const a = advantage(state, today, clientId);
-  const todo = advantageTodo(state, today, clientId, 12);
+  const [cid, setCid] = useState(clientId);
+  const brands = state.clients
+    .filter((c) => !c.archived)
+    .map((c) => ({ c, days: advantage(state, today, c.id).days }))
+    .sort((x, y) => x.days - y.days || x.c.name.localeCompare(y.c.name));
+  const c = state.clients.find((x) => x.id === cid);
+  const a = advantage(state, today, cid);
+  const todo = advantageTodo(state, today, cid, 12);
   if (!c) return null;
   const days = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
+  const end = todo.length ? todo[todo.length - 1].daysAfter : a.days;
+  const WD3 = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
   return (
-    <Modal
-      title={`Ganar ventaja · ${c.name}`}
-      sub={a.days === 0 ? 'Ahora mismo vais al día: lo siguiente es para ya.' : `Ahora tenéis ${days(a.days)} de ventaja. Adelantad lo siguiente aunque sea de otro día.`}
-      onClose={onClose}
-      cls="adv-sheet"
-    >
+    <Modal title="Ganar ventaja" onClose={onClose} cls="adv-sheet">
+      <div className="adv-brands" role="group" aria-label="Marca">
+        {brands.map(({ c: b, days: d }) => (
+          <button key={b.id} type="button" aria-pressed={b.id === cid} className={`sw-${b.swatch}`} onClick={() => setCid(b.id)}>
+            {b.name}<small>{d === 0 ? 'al día' : days(d)}</small>
+          </button>
+        ))}
+      </div>
+      <div className="adv-sum">
+        <span className="adv-big">{a.days}</span>
+        <span className="adv-arrow">→</span>
+        <span className="adv-big to">{end}</span>
+        <span className="adv-sum-t"><b>días de ventaja</b><small>{todo.length ? `si hacéis ${todo.length === 1 ? 'esta' : `estas ${todo.length}`}` : 'todo hecho'}</small></span>
+      </div>
       {todo.length === 0 ? (
         <div className="empty">Todo lo que hay en el calendario de {c.name} está hecho. Para ganar más ventaja, pasad el plan del mes que viene al calendario.</div>
       ) : (
         <div className="adv-todo">
-          {todo.map(({ piece, crear, daysAfter }, i) => (
-            <div key={piece.id} className="adv-step">
-              <div className="adv-step-h">
-                <span className="adv-num">{i + 1}</span>
-                <b>{piece.kind === 'story' ? 'Story' : 'Post'} del {fmtShort(piece.date)}</b>
-                <span className="adv-gain">al hacerla: {days(daysAfter)}</span>
+          {todo.map(({ piece, crear, daysAfter }, i) => {
+            const before = i === 0 ? a.days : todo[i - 1].daysAfter;
+            const gain = daysAfter - before;
+            return (
+              <div key={piece.id} className="adv-step">
+                <div className="adv-step-h">
+                  <span className="adv-date"><small>{WD3[weekday(piece.date)]}</small><b>{Number(piece.date.slice(8))}</b></span>
+                  <b>{piece.kind === 'story' ? 'Story' : 'Post'}</b>
+                  <span className="adv-gain">{gain > 0 ? `+${days(gain)}` : '+0'}</span>
+                </div>
+                <div className="list">
+                  {crear && <TaskRow t={crear} showClient={false} />}
+                  <PieceRow t={piece} showClient={false} />
+                </div>
               </div>
-              <div className="list">
-                {crear && <TaskRow t={crear} showClient={false} showDate />}
-                <PieceRow t={piece} showClient={false} showDate />
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </Modal>

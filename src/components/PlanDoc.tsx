@@ -118,22 +118,102 @@ function fit(text: string, width: number, height: number, max: number, min: numb
   return min;
 }
 
+/* «Cómo lo haremos» largo: los pasos que no caben siguen en hojas propias de la misma publicación. */
+const STEP_W = 815 - 118; // ancho del cuerpo menos los botones ↑ ↓ × del editor (así cabe igual en el PDF)
+const clampFs = (x?: number) => Math.max(0.7, Math.min(1.4, x ?? 1));
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+/** Cuántas líneas ocupa un texto a ese tamaño y ancho (mide con la letra de verdad; sin navegador, aproxima). */
+function lineCount(text: string, px: number, width: number): number {
+  if (measureCtx === undefined) {
+    try { measureCtx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null; } catch { measureCtx = null; }
+  }
+  const ctx = measureCtx;
+  if (!ctx) return Math.max(1, Math.ceil(text.length / (width / (px * 0.56))));
+  const fam = (typeof document !== 'undefined' && getComputedStyle(document.documentElement).getPropertyValue('--sans').trim()) || 'Montserrat, sans-serif';
+  ctx.font = `500 ${px}px ${fam}`;
+  let lines = 1;
+  let cur = 0;
+  const space = ctx.measureText(' ').width;
+  for (const w of text.split(/\s+/).filter(Boolean)) {
+    const ww = ctx.measureText(w).width;
+    if (cur && cur + space + ww > width) { lines += 1 + Math.floor(ww / width); cur = ww % width; }
+    else cur = cur ? cur + space + ww : ww;
+  }
+  return lines;
+}
+/** Alto de un paso (con su número y el hueco hasta el siguiente). */
+function stepH(text: string, fs: number, width = STEP_W) {
+  return lineCount(text, fs, width - fs * 1.75 - 14) * fs * 1.5 + fs * 0.7;
+}
+/** Hasta dónde pueden llegar los pasos (deja sitio a «Sigue en la hoja siguiente»). */
+const STEP_BOTTOM = 722;
+/** Hueco libre para los pasos en la hoja principal de una publicación. */
+function postRoom(it: PlanItem) {
+  const sc = clampFs(it.fs);
+  const tSize = it.concept.length > 26 ? 64 : 80;
+  const tLines = Math.max(1, Math.ceil(it.concept.length / (820 / (tSize * 0.6))));
+  const ideaFs = fit(it.description, 780, 170, 28 * sc, 14);
+  const ideaLines = it.description.split('\n').reduce((n, l) => n + lineCount(l, ideaFs, 780), 0);
+  return STEP_BOTTOM - (255 + tLines * tSize * 0.9 + ideaLines * ideaFs * 1.45);
+}
+const PACK_ROOM = STEP_BOTTOM - 655;
+const CONT_ROOM = STEP_BOTTOM - 150;
+/** Reparte los pasos en hojas: [inicio, fin) de cada hoja. La primera es la hoja de la publicación. */
+export function stepPages(how: string | undefined, o: { first?: number; fs?: number; room: number; step?: number }): [number, number][] {
+  const st = steps(how);
+  const fs = (o.step ?? 21) * clampFs(o.fs);
+  const out: [number, number][] = [];
+  let i = 0;
+  // Primera hoja: lo que digáis vosotros o lo que quepa
+  if (o.first !== undefined) i = Math.max(0, Math.min(st.length, o.first));
+  else {
+    let h = 0;
+    while (i < st.length && h + stepH(st[i], fs) <= o.room) h += stepH(st[i++], fs);
+  }
+  out.push([0, i]);
+  while (i < st.length) {
+    const a = i;
+    let h = 0;
+    while (i < st.length && (i === a || h + stepH(st[i], fs) <= CONT_ROOM)) h += stepH(st[i++], fs);
+    out.push([a, i]);
+  }
+  return out;
+}
+export const postPages = (it: PlanItem) => stepPages(it.how, { first: it.howFirst, fs: it.fs, room: postRoom(it) });
+export const packPages = (p: StoryPack) => stepPages(p.how, { first: p.howFirst, fs: p.fs, room: PACK_ROOM, step: 17 });
+
 /* Cambios sobre el plan */
 const setAt = <X,>(arr: X[], i: number, p: Partial<X>) => arr.map((x, k) => (k === i ? { ...x, ...p } : x));
 const itemUp = (i: number, p: Partial<PlanItem>) => (pl: ContentPlan): ContentPlan => ({ ...pl, items: setAt(pl.items, i, p) });
 const packUp = (i: number, p: Partial<StoryPack>) => (pl: ContentPlan): ContentPlan => ({ ...pl, stories: setAt(pl.stories ?? [], i, p) });
 const textUp = (key: string, v: string) => (pl: ContentPlan): ContentPlan => ({ ...pl, look: { ...pl.look, texts: { ...pl.look?.texts, [key]: v } } });
 
-/** Lista de pasos «cómo lo haremos» (cada paso se edita; vacío = se quita). */
-function Steps({ how, save, fs, color }: { how?: string; save: (how: string) => void; fs: number; color: string }) {
+/** Lista de pasos «cómo lo haremos» (cada paso se edita; vacío = se quita). Puede ser un trozo [from, to) de la lista. */
+function Steps({ how, save, fs, color, from = 0, to, last = true }: { how?: string; save: (how: string) => void; fs: number; color: string; from?: number; to?: number; last?: boolean }) {
+  const ed = useContext(EdCtx);
   const st = steps(how);
+  const end = to ?? st.length;
   const set = (arr: string[]) => save(arr.filter((x) => x.trim()).join('\n'));
+  const swap = (a: number, b: number) => { const n = [...st]; [n[a], n[b]] = [n[b], n[a]]; set(n); };
   return (
     <ol className="pd-steps" style={{ fontSize: fs, ['--c' as string]: color }}>
-      {st.map((x, i) => (
-        <li key={i}><span>{i + 1}</span><T v={x} save={(v) => set(st.map((y, q) => (q === i ? v : y)))} ph="Paso (vacío se quita)" /></li>
-      ))}
-      <Add onClick={() => set([...st, 'Nuevo paso'])} className="li">+ Añadir paso</Add>
+      {st.slice(from, end).map((x, q) => {
+        const i = from + q;
+        return (
+          <li key={i}>
+            <span>{i + 1}</span>
+            <T v={x} save={(v) => set(st.map((y, z) => (z === i ? v : y)))} ph="Paso (vacío se quita)" />
+            {ed && (
+              <span className="pd-stepctl" data-noexport>
+                <button type="button" aria-label="Subir paso" disabled={!i} onClick={() => swap(i, i - 1)}>↑</button>
+                <button type="button" aria-label="Bajar paso" disabled={i >= st.length - 1} onClick={() => swap(i, i + 1)}>↓</button>
+                <button type="button" aria-label="Quitar paso" onClick={() => set(st.filter((_, z) => z !== i))}>×</button>
+              </span>
+            )}
+          </li>
+        );
+      })}
+      {last && <Add onClick={() => set([...st, 'Nuevo paso'])} className="li">+ Añadir paso</Add>}
     </ol>
   );
 }
@@ -164,23 +244,21 @@ function Kicker({ c, k, d, n, total, name, color }: { c: PostCtx; k: string; d: 
 
 interface PostCtx { tx: (k: string, d: string) => string; st: (k: string) => ((v: string) => void) | undefined; up?: DocEdit['up'] }
 
-/** Página de una publicación del feed: qué es y cómo lo haremos. */
+/** Página de una publicación del feed: qué es y cómo lo haremos (los pasos que no caben siguen en otra hoja). */
 function PostPage({ it, i, total, color, name, k, c }: { it: PlanItem; i: number; total: number; color: string; name: string; k?: number; c: PostCtx }) {
   const st = steps(it.how);
+  const parts = postPages(it);
+  const [, firstEnd] = parts[0];
   const txt = readable(color);
   const n = i + 1;
-  const ideaFs = fit(it.description, 780, 170, 28, 16);
-  const stepFs = fit(st.join('\n'), 720, 330, 24, 14, 1.5);
+  const sc = clampFs(it.fs);
+  const ideaFs = fit(it.description, 780, 170, 28 * sc, 14);
+  const stepFs = 21 * sc;
   const up = c.up;
   const save = <K extends keyof PlanItem>(f: K) => (up ? (v: PlanItem[K]) => up(itemUp(i, { [f]: v } as Partial<PlanItem>)) : undefined);
   return (
     <Page bg="#fff" k={k}>
-      <div className="pd-side" style={{ background: color }}>
-        <div className="pd-side-k"><T v={c.tx('post.side', 'PUBLICACIÓN')} save={c.st('post.side')} /></div>
-        <Title size={250} color="#fff" style={{ position: 'absolute', left: 0, right: 0, top: 150, textAlign: 'center' }}><span className="pd-bold">{two(n)}</span></Title>
-        <div className="pd-side-f"><Pick v={it.format} opts={FORMATS} save={save('format')} upper /></div>
-        {(it.pillar || up) && <div className="pd-side-p"><T v={it.pillar} save={save('pillar')} ph="Pilar" /></div>}
-      </div>
+      <PostSide it={it} n={n} color={color} c={c} save={save} />
       <div className="pd-body">
         <Kicker c={c} k="post.line" d={`${c.tx('post.kick', 'FEED DE REDES')} · {n} DE {total} · [{marca}]`} n={n} total={total} name={name} color={txt} />
         <Title size={it.concept.length > 26 ? 64 : 80} color="#111" style={{ position: 'relative', marginTop: 18, maxWidth: 820 }}>
@@ -188,10 +266,11 @@ function PostPage({ it, i, total, color, name, k, c }: { it: PlanItem; i: number
         </Title>
         <div className="pd-h" style={{ color: txt, marginTop: 40 }}><T v={c.tx('post.idea', 'LA IDEA')} save={c.st('post.idea')} /></div>
         <p className="pd-p" style={{ fontSize: ideaFs }}><T v={it.description} save={save('description')} multi ph="La idea" /></p>
-        {(st.length > 0 || up) && (
+        {(st.length > 0 || up) && (firstEnd > 0 || up || parts.length === 1) && (
           <>
             <div className="pd-h" style={{ color: txt, marginTop: 40 }}><T v={c.tx('post.how', 'CÓMO LO HAREMOS')} save={c.st('post.how')} /></div>
-            <Steps how={it.how} save={(v) => up?.(itemUp(i, { how: v }))} fs={stepFs} color={color} />
+            <Steps how={it.how} save={(v) => up?.(itemUp(i, { how: v }))} fs={stepFs} color={color} from={0} to={firstEnd} last={parts.length === 1} />
+            {parts.length > 1 && <p className="pd-more" style={{ color: txt }}>Sigue en la hoja siguiente →</p>}
           </>
         )}
       </div>
@@ -199,9 +278,51 @@ function PostPage({ it, i, total, color, name, k, c }: { it: PlanItem; i: number
   );
 }
 
-/** Página de un pack de historias: las historias que lleva y cómo lo haremos. */
+function PostSide({ it, n, color, c, save, cont }: { it: PlanItem; n: number; color: string; c: PostCtx; save: <K extends keyof PlanItem>(f: K) => ((v: PlanItem[K]) => void) | undefined; cont?: boolean }) {
+  return (
+    <div className="pd-side" style={{ background: color }}>
+      <div className="pd-side-k"><T v={c.tx('post.side', 'PUBLICACIÓN')} save={c.st('post.side')} /></div>
+      <Title size={250} color="#fff" style={{ position: 'absolute', left: 0, right: 0, top: 150, textAlign: 'center' }}><span className="pd-bold">{two(n)}</span></Title>
+      <div className="pd-side-f">{cont ? it.format.toUpperCase() : <Pick v={it.format} opts={FORMATS} save={save('format')} upper />}</div>
+      {cont ? <div className="pd-side-p">continuación</div> : (it.pillar || c.up) && <div className="pd-side-p"><T v={it.pillar} save={save('pillar')} ph="Pilar" /></div>}
+    </div>
+  );
+}
+
+/** Hoja de continuación: solo «cómo lo haremos», con la numeración seguida. */
+function StepsPage({ how, from, to, last, n, total, color, name, k, c, save, side, kick, fs }: {
+  how?: string; from: number; to: number; last: boolean; n: number; total: number; color: string; name: string; k?: number; c: PostCtx;
+  save: (v: string) => void; side: ReactNode; kick: string; fs: number;
+}) {
+  const txt = readable(color);
+  return (
+    <Page bg="#fff" k={k}>
+      {side}
+      <div className="pd-body">
+        <Kicker c={c} k={kick} d={`${c.tx(kick === 'post.line' ? 'post.kick' : 'pack.kick', kick === 'post.line' ? 'FEED DE REDES' : 'FEED DE HISTORIAS')} · ${kick === 'post.line' ? '' : 'PACK '}{n} DE {total} · [{marca}]`} n={n} total={total} name={name} color={txt} />
+        <div className="pd-h" style={{ color: txt, marginTop: 34 }}>{c.tx('post.how', 'CÓMO LO HAREMOS')} <span style={{ opacity: 0.6 }}>(sigue)</span></div>
+        <Steps how={how} save={save} fs={fs} color={color} from={from} to={to} last={last} />
+      </div>
+    </Page>
+  );
+}
+
+function PackSide({ p, n, color, c, cont }: { p: StoryPack; n: number; color: string; c: PostCtx; cont?: boolean }) {
+  return (
+    <div className="pd-side" style={{ background: color }}>
+      <div className="pd-side-k"><T v={c.tx('pack.side', 'PACK DE HISTORIAS')} save={c.st('pack.side')} /></div>
+      <Title size={250} color="#fff" style={{ position: 'absolute', left: 0, right: 0, top: 150, textAlign: 'center' }}><span className="pd-bold">{two(n)}</span></Title>
+      <div className="pd-side-f">{(p.day ?? '').toUpperCase()}</div>
+      <div className="pd-side-p">{cont ? 'continuación' : packSummary(p.pieces)}</div>
+    </div>
+  );
+}
+
 function PackPage({ p, i, total, color, name, k, c }: { p: StoryPack; i: number; total: number; color: string; name: string; k?: number; c: PostCtx }) {
   const st = steps(p.how);
+  const parts = packPages(p);
+  const firstEnd = parts[0][1];
+  const sc = clampFs(p.fs);
   const txt = readable(color);
   const n = i + 1;
   const up = c.up;
@@ -212,23 +333,18 @@ function PackPage({ p, i, total, color, name, k, c }: { p: StoryPack; i: number;
   const setPieces = (arr: StoryPiece[]) => up?.(packUp(i, { pieces: arr }));
   return (
     <Page bg="#fff" k={k}>
-      <div className="pd-side" style={{ background: color }}>
-        <div className="pd-side-k"><T v={c.tx('pack.side', 'PACK DE HISTORIAS')} save={c.st('pack.side')} /></div>
-        <Title size={250} color="#fff" style={{ position: 'absolute', left: 0, right: 0, top: 150, textAlign: 'center' }}><span className="pd-bold">{two(n)}</span></Title>
-        <div className="pd-side-f">{(p.day ?? '').toUpperCase()}</div>
-        <div className="pd-side-p">{packSummary(p.pieces)}</div>
-      </div>
+      <PackSide p={p} n={n} color={color} c={c} />
       <div className="pd-body">
         <Kicker c={c} k="pack.line" d={`${c.tx('pack.kick', 'FEED DE HISTORIAS')} · PACK {n} DE {total} · [{marca}]`} n={n} total={total} name={name} color={txt} />
         <Title size={p.concept.length > 26 ? 60 : 74} color="#111" style={{ position: 'relative', marginTop: 16, maxWidth: 820 }}>
           <T v={p.concept} save={save('concept')} className="pd-bold pd-up" ph="TÍTULO DEL PACK" />
         </Title>
-        <p className="pd-p" style={{ fontSize: fit(p.description, 800, 70, 24, 15) }}><T v={p.description} save={save('description')} ph="Resumen del pack" /></p>
+        <p className="pd-p" style={{ fontSize: fit(p.description, 800, 70, 24 * sc, 13) }}><T v={p.description} save={save('description')} ph="Resumen del pack" /></p>
         <div className="pd-stories">
           {pieces.map((x, j) => (
             <div key={j} className="pd-story" style={{ width: cw, ['--c' as string]: color }}>
               <b>{j + 1} · <Pick v={x.kind} opts={KINDS} save={up ? (v) => setPieces(pieces.map((y, q) => (q === j ? { ...y, kind: v } : y))) : undefined} upper /></b>
-              <span style={{ fontSize: fit(x.desc, cw - 30, 190, 20, 12, 1.35) }}>
+              <span style={{ fontSize: fit(x.desc, cw - 30, 190, 20 * sc, 11, 1.35) }}>
                 <T v={x.desc} save={up ? (v) => setPieces(pieces.map((y, q) => (q === j ? { ...y, desc: v } : y))) : undefined} ph="Qué se ve" />
               </span>
               <Add className="pd-x" onClick={() => setPieces(pieces.filter((_, q) => q !== j))}>×</Add>
@@ -241,7 +357,8 @@ function PackPage({ p, i, total, color, name, k, c }: { p: StoryPack; i: number;
         {(st.length > 0 || up) && (
           <>
             <div className="pd-h" style={{ color: txt, marginTop: 26 }}><T v={c.tx('post.how', 'CÓMO LO HAREMOS')} save={c.st('post.how')} /></div>
-            <Steps how={p.how} save={(v) => up?.(packUp(i, { how: v }))} fs={fit(st.join('\n'), 760, 130, 20, 12, 1.45)} color={color} />
+            <Steps how={p.how} save={(v) => up?.(packUp(i, { how: v }))} fs={17 * sc} color={color} from={0} to={firstEnd} last={parts.length === 1} />
+            {parts.length > 1 && <p className="pd-more" style={{ color: txt }}>Sigue en la hoja siguiente →</p>}
           </>
         )}
       </div>
@@ -250,16 +367,17 @@ function PackPage({ p, i, total, color, name, k, c }: { p: StoryPack; i: number;
 }
 
 /** Qué es cada página (para el editor: barra de acciones de cada una). */
-export type PageKind = 'cover' | 'feed' | 'post' | 'grid' | 'sfeed' | 'pack' | 'sgrid' | 'ads' | 'shoot';
-export interface PageDesc { kind: PageKind; i?: number }
+export type PageKind = 'cover' | 'feed' | 'post' | 'postx' | 'grid' | 'sfeed' | 'pack' | 'packx' | 'sgrid' | 'ads' | 'shoot';
+/** part: hoja de continuación de «cómo lo haremos» (1, 2…) */
+export interface PageDesc { kind: PageKind; i?: number; part?: number }
 export function planPageList(p: ContentPlan): PageDesc[] {
   const sn = p.stories?.length ?? 0;
   return [
     { kind: 'cover' },
     { kind: 'feed' },
-    ...p.items.map((_, i) => ({ kind: 'post' as const, i })),
+    ...p.items.flatMap((it, i) => postPages(it).map((_, part): PageDesc => (part ? { kind: 'postx', i, part } : { kind: 'post', i }))),
     { kind: 'grid' },
-    ...(sn ? [{ kind: 'sfeed' as const }, ...p.stories!.map((_, i) => ({ kind: 'pack' as const, i })), { kind: 'sgrid' as const }] : []),
+    ...(sn ? [{ kind: 'sfeed' as const }, ...p.stories!.flatMap((x, i) => packPages(x).map((_, part): PageDesc => (part ? { kind: 'packx', i, part } : { kind: 'pack', i }))), { kind: 'sgrid' as const }] : []),
     ...(p.ads ? [{ kind: 'ads' as const }] : []),
     { kind: 'shoot' },
   ];
@@ -357,9 +475,19 @@ export function PlanPages({ plan, client, imgs, k, only, edit }: { plan: Content
         </ol>
       </Page>,
       /* Una página por publicación */
-      ...plan.items.map((it, i) => (
-        <PostPage key={`p${i}`} it={it} i={i} total={n} color={itemColor(client, it, i + 1, n)} name={name} k={k} c={c} />
-      )),
+      ...plan.items.flatMap((it, i) => {
+        const color = itemColor(client, it, i + 1, n);
+        const parts = postPages(it);
+        const save = (v: string) => up?.(itemUp(i, { how: v }));
+        const fs = 21 * clampFs(it.fs);
+        return [
+          <PostPage key={`p${i}`} it={it} i={i} total={n} color={color} name={name} k={k} c={c} />,
+          ...parts.slice(1).map(([a, b], q) => (
+            <StepsPage key={`p${i}x${q}`} how={it.how} from={a} to={b} last={q === parts.length - 2} n={i + 1} total={n} color={color} name={name} k={k} c={c} save={save} fs={fs}
+              kick="post.line" side={<PostSide it={it} n={i + 1} color={color} c={c} save={() => undefined} cont />} />
+          )),
+        ];
+      }),
       /* Parrilla de contenido */
       <Page bg="#000" k={k}>
         <div className="pd-half pd-photo" style={{ left: 0, background: imgs.parrilla ? `url(${imgs.parrilla}) center/cover` : main }}>
@@ -405,7 +533,18 @@ export function PlanPages({ plan, client, imgs, k, only, edit }: { plan: Content
                 ))}
               </ol>
             </Page>,
-            ...stories.map((p, i) => <PackPage key={`s${i}`} p={p} i={i} total={sn} color={packColor(client, p, i + 1)} name={name} k={k} c={c} />),
+            ...stories.flatMap((p, i) => {
+              const color = packColor(client, p, i + 1);
+              const parts = packPages(p);
+              const save = (v: string) => up?.(packUp(i, { how: v }));
+              return [
+                <PackPage key={`s${i}`} p={p} i={i} total={sn} color={color} name={name} k={k} c={c} />,
+                ...parts.slice(1).map(([a, b], q) => (
+                  <StepsPage key={`s${i}x${q}`} how={p.how} from={a} to={b} last={q === parts.length - 2} n={i + 1} total={sn} color={color} name={name} k={k} c={c} save={save} fs={17 * clampFs(p.fs)}
+                    kick="pack.line" side={<PackSide p={p} n={i + 1} color={color} c={c} cont />} />
+                )),
+              ];
+            }),
             <Page bg="#000" k={k}>
               <div className="pd-half pd-photo" style={{ left: 0, background: imgs.parrilla ? `url(${imgs.parrilla}) center/cover` : main }}>
                 <div className="pd-shade" />
@@ -481,10 +620,11 @@ export function PlanPages({ plan, client, imgs, k, only, edit }: { plan: Content
   return <>{wrap(pages.map((p, i) => <div key={i} style={{ display: 'contents' }}>{p}</div>))}</>;
 }
 
-export const planPageCount = (p: ContentPlan) => 4 + p.items.length + ((p.stories?.length ?? 0) ? (p.stories!.length + 2) : 0) + (p.ads ? 1 : 0);
+export const planPageCount = (p: ContentPlan) => planPageList(p).length;
 
 /** Página del PDF que corresponde a una publicación (o a un pack de historias). */
-export const planPageIndex = (p: ContentPlan, idx: number, story?: boolean) => (story ? 4 + p.items.length + idx : 2 + idx);
+export const planPageIndex = (p: ContentPlan, idx: number, story?: boolean) =>
+  Math.max(0, planPageList(p).findIndex((d) => d.kind === (story ? 'pack' : 'post') && d.i === idx));
 
 /** Una sola hoja del plan, a lo ancho disponible (para verla desde la tarea). */
 export function PlanSheetPage({ plan, client, page }: { plan: ContentPlan; client: Client; page: number }) {
@@ -500,7 +640,7 @@ export function PlanSheetPage({ plan, client, page }: { plan: ContentPlan; clien
   }, []);
   return (
     <div className="pd-preview" ref={ref}>
-      <div className="pd-frame" style={{ height: H * k }}>
+      <div className="pd-frame" style={{ height: Math.floor(H * k) }}>
         <PlanPages plan={plan} client={client} imgs={imgs} k={k} only={page} />
       </div>
     </div>
@@ -531,7 +671,7 @@ export function PlanPreview({ plan, client }: { plan: ContentPlan; client: Clien
   return (
     <div className="pd-preview" ref={ref}>
       {Array.from({ length: shown }, (_, i) => i).map((i) => (
-        <div key={i} className="pd-frame" style={{ height: H * k }}>
+        <div key={i} className="pd-frame" style={{ height: Math.floor(H * k) }}>
           <PlanPages plan={plan} client={client} imgs={imgs} k={k} only={i} />
         </div>
       ))}
@@ -544,8 +684,8 @@ export function PlanPreview({ plan, client }: { plan: ContentPlan; client: Clien
 
 /* ---------- Editor: el documento entero, editable, con una barra por página ---------- */
 const PAGE_NAME: Record<PageKind, string> = {
-  cover: 'Portada', feed: 'Feed de redes', post: 'Publicación', grid: 'Parrilla de contenido',
-  sfeed: 'Feed de historias', pack: 'Pack de historias', sgrid: 'Parrilla de historias', ads: 'Meta Ads', shoot: 'Necesidades de rodaje',
+  cover: 'Portada', feed: 'Feed de redes', post: 'Publicación', postx: 'Publicación', grid: 'Parrilla de contenido',
+  sfeed: 'Feed de historias', pack: 'Pack de historias', packx: 'Pack de historias', sgrid: 'Parrilla de historias', ads: 'Meta Ads', shoot: 'Necesidades de rodaje',
 };
 
 /** Muestras de color de la marca + uno a mano + automático. */
@@ -579,6 +719,10 @@ export function PlanDocEditor({ plan, client, up, onUndo, canUndo, onDone }: { p
   const frames = useRef<(HTMLDivElement | null)[]>([]);
   const list = planPageList(plan);
   const goTo = (i: number) => frames.current[i]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const planRef = useRef(plan);
+  planRef.current = plan;
+  /** Tras un cambio, ir a la hoja de esa publicación (o pack) ya con el plan nuevo. */
+  const goPiece = (idx: number, story?: boolean) => setTimeout(() => goTo(planPageIndex(planRef.current, idx, story)), 80);
   const edit: DocEdit = { up, goTo };
   const pal = planPalette(client);
   const n = plan.items.length;
@@ -623,16 +767,45 @@ export function PlanDocEditor({ plan, client, up, onUndo, canUndo, onDone }: { p
   const packs = (fn: (a: StoryPack[]) => StoryPack[]) => up((p) => ({ ...p, stories: fn(p.stories ?? []) }));
   const insertPost = (at: number) => {
     items((a) => [...a.slice(0, at), newPost(), ...a.slice(at)]);
-    setTimeout(() => goTo(2 + at), 80);
+    goPiece(at);
   };
   const insertPack = (at: number) => {
     packs((a) => [...a.slice(0, at), newPack(), ...a.slice(at)]);
-    setTimeout(() => goTo(4 + n + at), 80);
+    goPiece(at, true);
   };
 
   const bar = (d: PageDesc, page: number) => {
     const i = d.i ?? 0;
-    const label = `${page + 1} · ${PAGE_NAME[d.kind]}${d.kind === 'post' || d.kind === 'pack' ? ` ${i + 1}` : ''}`;
+    const cont = d.kind === 'postx' || d.kind === 'packx';
+    const label = `${page + 1} · ${PAGE_NAME[d.kind]}${d.kind === 'post' || d.kind === 'pack' || cont ? ` ${i + 1}` : ''}${cont ? ' · cómo lo haremos (sigue)' : ''}`;
+    /** Letra más pequeña / más grande y cuántos pasos van en la hoja principal. */
+    const sizeCtl = (story: boolean) => {
+      const x = story ? plan.stories![i] : plan.items[i];
+      const sc = clampFs(x.fs);
+      const parts = story ? packPages(x as StoryPack) : postPages(x as PlanItem);
+      const total = steps(x.how).length;
+      const set = (pt: Partial<PlanItem & StoryPack>) => (story ? packs((a) => setAt(a, i, pt)) : items((a) => setAt(a, i, pt)));
+      const first = parts[0][1];
+      return (
+        <>
+          <span className="pd-size" title="Tamaño del texto de esta hoja">
+            Letra
+            <button type="button" className="icon-btn ghost sm" aria-label="Letra más pequeña" disabled={sc <= 0.7} onClick={() => set({ fs: Math.round((sc - 0.1) * 10) / 10 })}>−</button>
+            <b>{Math.round(sc * 100)}%</b>
+            <button type="button" className="icon-btn ghost sm" aria-label="Letra más grande" disabled={sc >= 1.4} onClick={() => set({ fs: Math.round((sc + 0.1) * 10) / 10 })}>+</button>
+          </span>
+          {(parts.length > 1 || x.howFirst !== undefined) && (
+            <span className="pd-size" title="Pasos que van en esta hoja; el resto pasa a la siguiente">
+              Pasos aquí
+              <button type="button" className="icon-btn ghost sm" aria-label="Pasar un paso a la hoja siguiente" disabled={first <= 0} onClick={() => set({ howFirst: first - 1 })}>−</button>
+              <b>{first}</b>
+              <button type="button" className="icon-btn ghost sm" aria-label="Traer un paso a esta hoja" disabled={first >= total} onClick={() => set({ howFirst: first + 1 })}>+</button>
+              {x.howFirst !== undefined && <button type="button" className="btn sm ghost" onClick={() => set({ howFirst: undefined })}>Auto</button>}
+            </span>
+          )}
+        </>
+      );
+    };
     let acts: ReactNode = null;
     if (d.kind === 'cover') {
       const cs = plan.look?.coverSize ?? 86;
@@ -655,12 +828,26 @@ export function PlanDocEditor({ plan, client, up, onUndo, canUndo, onDone }: { p
       acts = (
         <>
           {askBox(page)}
+          {sizeCtl(false)}
           <Colors value={itemColor(client, it, i + 1, n)} palette={pal} onPick={(c) => recolor(page, 'post', i, c)} />
-          <button type="button" className="icon-btn ghost sm" aria-label="Antes" disabled={!i} onClick={() => { items((a) => move(a, i, -1)); setTimeout(() => goTo(page - 1), 80); }}><ArrowUp /></button>
-          <button type="button" className="icon-btn ghost sm" aria-label="Después" disabled={i >= n - 1} onClick={() => { items((a) => move(a, i, 1)); setTimeout(() => goTo(page + 1), 80); }}><ArrowDown /></button>
+          <button type="button" className="icon-btn ghost sm" aria-label="Antes" disabled={!i} onClick={() => { items((a) => move(a, i, -1)); goPiece(i - 1); }}><ArrowUp /></button>
+          <button type="button" className="icon-btn ghost sm" aria-label="Después" disabled={i >= n - 1} onClick={() => { items((a) => move(a, i, 1)); goPiece(i + 1); }}><ArrowDown /></button>
           <button type="button" className="icon-btn ghost sm" aria-label="Duplicar" title="Duplicar" disabled={n >= MAX_POSTS} onClick={() => items((a) => [...a.slice(0, i + 1), { ...a[i], slot: undefined }, ...a.slice(i + 1)])}><Copy /></button>
           <button type="button" className="btn sm ghost" onClick={() => items((a) => setAt(a, i, { how: [a[i].how ?? '', 'Nuevo paso'].filter((x) => x.trim()).join('\n') }))}><Plus />Paso</button>
           <button type="button" className="icon-btn ghost sm danger" aria-label="Borrar esta publicación" title="Borrar" onClick={() => items((a) => a.filter((_, q) => q !== i))}><Trash2 /></button>
+        </>
+      );
+    } else if (cont) {
+      const story = d.kind === 'packx';
+      acts = (
+        <>
+          {sizeCtl(story)}
+          <button type="button" className="btn sm ghost" onClick={() => {
+            const add = (h?: string) => [h ?? '', 'Nuevo paso'].filter((x) => x.trim()).join('\n');
+            if (story) packs((a) => setAt(a, i, { how: add(a[i].how) }));
+            else items((a) => setAt(a, i, { how: add(a[i].how) }));
+          }}><Plus />Paso</button>
+          <button type="button" className="btn sm ghost" onClick={() => goPiece(i, story)}><ArrowUp />Ir a la hoja principal</button>
         </>
       );
     } else if (d.kind === 'grid') {
@@ -677,9 +864,10 @@ export function PlanDocEditor({ plan, client, up, onUndo, canUndo, onDone }: { p
       acts = (
         <>
           {askBox(page)}
+          {sizeCtl(true)}
           <Colors value={packColor(client, pk, i + 1)} palette={pal} onPick={(c) => recolor(page, 'pack', i, c)} />
-          <button type="button" className="icon-btn ghost sm" aria-label="Antes" disabled={!i} onClick={() => { packs((a) => move(a, i, -1)); setTimeout(() => goTo(page - 1), 80); }}><ArrowUp /></button>
-          <button type="button" className="icon-btn ghost sm" aria-label="Después" disabled={i >= sn - 1} onClick={() => { packs((a) => move(a, i, 1)); setTimeout(() => goTo(page + 1), 80); }}><ArrowDown /></button>
+          <button type="button" className="icon-btn ghost sm" aria-label="Antes" disabled={!i} onClick={() => { packs((a) => move(a, i, -1)); goPiece(i - 1, true); }}><ArrowUp /></button>
+          <button type="button" className="icon-btn ghost sm" aria-label="Después" disabled={i >= sn - 1} onClick={() => { packs((a) => move(a, i, 1)); goPiece(i + 1, true); }}><ArrowDown /></button>
           <button type="button" className="icon-btn ghost sm" aria-label="Duplicar" title="Duplicar" disabled={sn >= MAX_PACKS} onClick={() => packs((a) => [...a.slice(0, i + 1), { ...a[i], slot: undefined }, ...a.slice(i + 1)])}><Copy /></button>
           <button type="button" className="btn sm ghost" onClick={() => packs((a) => setAt(a, i, { how: [a[i].how ?? '', 'Nuevo paso'].filter((x) => x.trim()).join('\n') }))}><Plus />Paso</button>
           <button type="button" className="icon-btn ghost sm danger" aria-label="Borrar este pack" title="Borrar" onClick={() => packs((a) => a.filter((_, q) => q !== i))}><Trash2 /></button>
@@ -696,9 +884,11 @@ export function PlanDocEditor({ plan, client, up, onUndo, canUndo, onDone }: { p
   };
   /** Entre páginas: añadir una publicación o un pack justo ahí. */
   const between = (d: PageDesc) => {
-    if (d.kind === 'post' && n < MAX_POSTS) return <button type="button" className="pd-insert" onClick={() => insertPost((d.i ?? 0) + 1)}><Plus />Añadir publicación aquí</button>;
+    const lastOf = (d.kind === 'post' || d.kind === 'postx') ? postPages(plan.items[d.i ?? 0]).length - 1 : (d.kind === 'pack' || d.kind === 'packx') ? packPages(plan.stories![d.i ?? 0]).length - 1 : 0;
+    if ((d.part ?? 0) !== lastOf) return null;
+    if ((d.kind === 'post' || d.kind === 'postx') && n < MAX_POSTS) return <button type="button" className="pd-insert" onClick={() => insertPost((d.i ?? 0) + 1)}><Plus />Añadir publicación aquí</button>;
     if (d.kind === 'feed' && n < MAX_POSTS) return <button type="button" className="pd-insert" onClick={() => insertPost(0)}><Plus />Añadir publicación aquí</button>;
-    if (d.kind === 'pack' && sn < MAX_PACKS) return <button type="button" className="pd-insert" onClick={() => insertPack((d.i ?? 0) + 1)}><Plus />Añadir pack aquí</button>;
+    if ((d.kind === 'pack' || d.kind === 'packx') && sn < MAX_PACKS) return <button type="button" className="pd-insert" onClick={() => insertPack((d.i ?? 0) + 1)}><Plus />Añadir pack aquí</button>;
     if (d.kind === 'sfeed' && sn < MAX_PACKS) return <button type="button" className="pd-insert" onClick={() => insertPack(0)}><Plus />Añadir pack aquí</button>;
     return null;
   };
@@ -721,7 +911,7 @@ export function PlanDocEditor({ plan, client, up, onUndo, canUndo, onDone }: { p
             {list.map((d, i) => (
               <div key={`${d.kind}${d.i ?? ''}-${i}`} className="pd-epage" style={{ width: W * k }}>
                 {bar(d, i)}
-                <div className="pd-frame editing" style={{ height: H * k, width: W * k }} ref={(el) => { frames.current[i] = el; }}>
+                <div className="pd-frame editing" style={{ height: Math.floor(H * k), width: Math.floor(W * k) }} ref={(el) => { frames.current[i] = el; }}>
                   <PlanPages plan={plan} client={client} imgs={imgs} k={k} only={i} edit={edit} />
                 </div>
                 {between(d)}
@@ -749,29 +939,111 @@ async function toDataUrl(url?: string): Promise<string | undefined> {
   }
 }
 
+/** Nombre de archivo sin caracteres que algunos móviles no aceptan. */
+const safeName = (f: string) => f.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+function downloadBlob(blob: Blob, file: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = file;
+  a.rel = 'noopener';
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+}
+
+type ShareResult = 'ok' | 'abort' | 'denied';
+async function tryShare(f: File): Promise<ShareResult> {
+  try {
+    await navigator.share({ files: [f], title: f.name });
+    return 'ok';
+  } catch (e) {
+    return (e as Error)?.name === 'AbortError' ? 'abort' : 'denied';
+  }
+}
+
+/** El PDF ya está hecho pero el móvil pide un toque para compartir: aviso con botones (el toque abre WhatsApp, Archivos…). */
+function askShare(blob: Blob, f: File, canFile: boolean) {
+  document.querySelector('.pdf-ready')?.remove();
+  const box = document.createElement('div');
+  box.className = 'pdf-ready';
+  box.setAttribute('role', 'dialog');
+  const url = URL.createObjectURL(blob);
+  const close = () => { box.remove(); setTimeout(() => URL.revokeObjectURL(url), 60_000); };
+  const btn = (label: string, cls: string, on: () => void) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `btn ${cls}`;
+    b.textContent = label;
+    b.onclick = on;
+    return b;
+  };
+  const t = document.createElement('div');
+  t.className = 'pdf-ready-t';
+  t.innerHTML = '<b>El PDF está listo</b><small></small>';
+  t.querySelector('small')!.textContent = f.name;
+  const row = document.createElement('div');
+  row.className = 'pdf-ready-b';
+  if (canFile) row.appendChild(btn('Compartir', 'primary', () => { void tryShare(f).then((r) => { if (r !== 'denied') close(); }); }));
+  row.appendChild(btn('Abrir', canFile ? '' : 'primary', () => { window.open(url, '_blank'); }));
+  row.appendChild(btn('Guardar', 'ghost', () => { downloadBlob(blob, f.name); close(); }));
+  const x = btn('×', 'ghost pdf-ready-x', close);
+  x.setAttribute('aria-label', 'Cerrar');
+  box.append(t, row, x);
+  document.body.appendChild(box);
+}
+
 /** En el móvil, compartir (WhatsApp, Archivos…); en el ordenador, descargar. */
 export async function saveOrShare(blob: Blob, file: string) {
+  file = safeName(file);
   const f = new File([blob], file, { type: 'application/pdf' });
-  const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
-  let shared = false;
-  if (nav.canShare?.({ files: [f] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)) {
-    shared = await navigator.share({ files: [f], title: file }).then(
-      () => true,
-      (e) => (e as Error)?.name === 'AbortError',
-    );
+  const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean; userActivation?: { isActive: boolean } };
+  const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (!mobile) return downloadBlob(blob, file);
+  let canFile = false;
+  try { canFile = !!nav.share && !!nav.canShare?.({ files: [f] }); } catch { canFile = false; }
+  // Hacer el PDF tarda: si el toque del botón ya «caducó», el móvil no deja compartir sin otro toque.
+  if (canFile && (!nav.userActivation || nav.userActivation.isActive)) {
+    const r = await tryShare(f);
+    if (r !== 'denied') return;
   }
-  if (!shared) {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = file;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  askShare(blob, f, canFile);
+}
+
+/** Pasa a imágenes las hojas ya pintadas en `host` y hace el PDF. Espera a letras e imágenes (la 1.ª vez salían sin logo). */
+export async function pagesToPdf(host: HTMLElement, sel: string, w: number, h: number, o: { ratio: number; quality: number; orientation: 'landscape' | 'portrait' }) {
+  const [{ toJpeg, getFontEmbedCSS }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')]);
+  await document.fonts.ready;
+  // Imágenes: las <img> y los fondos, ya cargados y decodificados
+  const srcs = new Set<string>();
+  host.querySelectorAll<HTMLImageElement>('img').forEach((im) => im.src && srcs.add(im.src));
+  host.querySelectorAll<HTMLElement>('*').forEach((el) => {
+    const m = /url\(["']?(.*?)["']?\)/.exec(el.style.backgroundImage || el.style.background || '');
+    if (m?.[1]) srcs.add(m[1]);
+  });
+  await Promise.all([...srcs].map((src) => { const im = new Image(); im.src = src; return im.decode().catch(() => undefined); }));
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const pages = Array.from(host.querySelectorAll<HTMLElement>(sel));
+  if (!pages.length) throw new Error('no hay páginas');
+  const fontEmbedCSS = await getFontEmbedCSS(pages[0]).catch(() => undefined);
+  const opts = { width: w, height: h, pixelRatio: o.ratio, quality: o.quality, cacheBust: true, fontEmbedCSS };
+  await toJpeg(pages[0], { ...opts, pixelRatio: 0.2 }).catch(() => undefined); // calentar: la primera captura a veces sale sin letra
+  // En puntos (no px): así la imagen cubre la hoja entera y no queda una raya blanca abajo
+  const pw = w * 0.75;
+  const ph = h * 0.75;
+  const pdf = new jsPDF({ orientation: o.orientation, unit: 'pt', format: [pw, ph] });
+  for (let i = 0; i < pages.length; i++) {
+    const img = await toJpeg(pages[i], opts);
+    if (i) pdf.addPage([pw, ph], o.orientation);
+    pdf.addImage(img, 'JPEG', 0, 0, pw, ph + 0.6);
   }
+  return pdf.output('blob');
 }
 
 /** Genera el PDF y lo descarga. */
 export async function exportPlanPdf(plan: ContentPlan, client: Client): Promise<void> {
-  const [{ toJpeg }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')]);
   const [logo, parrilla, rodaje1, rodaje2] = await Promise.all(
     (['logo', 'parrilla', 'rodaje1', 'rodaje2'] as const).map(async (k) => toDataUrl(await resolveMedia(planImgRefs(client)[k]))),
   );
@@ -782,16 +1054,9 @@ export async function exportPlanPdf(plan: ContentPlan, client: Client): Promise<
   const root = createRoot(host);
   root.render(<PlanPages plan={plan} client={client} imgs={{ logo, parrilla, rodaje1, rodaje2 }} />);
   await new Promise((r) => setTimeout(r, 300));
-  await document.fonts.ready;
   try {
-    const pdf = new jsPDF({ orientation: 'landscape', unit: 'px', format: [W, H], hotfixes: ['px_scaling'] });
-    const pages = Array.from(host.querySelectorAll<HTMLElement>('.pd-page'));
-    for (let i = 0; i < pages.length; i++) {
-      const img = await toJpeg(pages[i], { width: W, height: H, pixelRatio: 1.6, quality: 0.92, cacheBust: true });
-      if (i) pdf.addPage([W, H], 'landscape');
-      pdf.addImage(img, 'JPEG', 0, 0, W, H);
-    }
-    await saveOrShare(pdf.output('blob'), `PLAN DE CONTENIDO ${client.name.toUpperCase()} ${monthUpper(plan.month)}.pdf`);
+    const blob = await pagesToPdf(host, '.pd-page', W, H, { ratio: 1.6, quality: 0.92, orientation: 'landscape' });
+    await saveOrShare(blob, `PLAN DE CONTENIDO ${client.name.toUpperCase()} ${monthUpper(plan.month)}.pdf`);
   } finally {
     root.unmount();
     host.remove();

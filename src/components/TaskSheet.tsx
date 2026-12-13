@@ -3,7 +3,8 @@ import { TaskDetailView } from './TaskDetail';
 import type { Assignee, Rule, TaskKind } from '../domain/types';
 import { uid, useStore } from '../store/store';
 import { todayISO, weekday, type ISODate } from '../domain/dates';
-import { AssigneeSeg, DaysPicker, Field, Modal, Seg, toast } from './ui';
+import { DaysPicker, Modal, toast } from './ui';
+import { Box, BrandPick, DayPick, KindPick, Pills, TimePick, WhoPick } from './Picks';
 import { registerTaskOpener } from './tasks';
 import { notifyPartner } from '../lib/notify';
 
@@ -31,7 +32,7 @@ export function TaskSheetHost() {
 
 /** Formulario de nueva tarea (con opción de repetir cada semana). */
 export function NewTaskSheet({ onClose, date, clientId }: { onClose: () => void; date?: ISODate; clientId?: string }) {
-  const { state, api } = useStore();
+  const { state, api, today } = useStore();
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState<TaskKind>('otra');
   const [action, setAction] = useState<'crear' | 'subir'>('subir');
@@ -87,6 +88,8 @@ export function NewTaskSheet({ onClose, date, clientId }: { onClose: () => void;
     onClose();
   };
 
+  const [more, setMore] = useState(false);
+  const clients = state.clients.filter((c) => !c.archived);
   return (
     <Modal
       title="Nueva tarea"
@@ -94,63 +97,37 @@ export function NewTaskSheet({ onClose, date, clientId }: { onClose: () => void;
       footer={
         <>
           <button className="btn" onClick={onClose}>Cancelar</button>
-          <button className="btn primary" disabled={!valid} onClick={save}>Crear</button>
+          <button className="btn primary" disabled={!valid} onClick={save}>Crear tarea</button>
         </>
       }
     >
-      <div className="form">
-        <Field label="Tipo">
-          <select className="select" value={kind} onChange={(e) => setKind(e.target.value as TaskKind)}>
-            {KIND_OPTIONS.map((o) => (
-              <option key={o.v} value={o.v}>{o.l}</option>
-            ))}
-          </select>
-        </Field>
-        {piece && (
-          <Field label="Acción">
-            <Seg value={action} onChange={setAction} options={[{ v: 'crear', l: 'Crear' }, { v: 'subir', l: 'Subir' }]} />
-          </Field>
-        )}
-        <Field label={piece ? 'Título (opcional)' : 'Título'}>
-          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={piece ? (kind === 'story' ? 'Story' : 'Post') : '¿Qué hay que hacer?'} autoFocus />
-        </Field>
-        <Field label="Cliente">
-          <select className="select" value={client} onChange={(e) => setClient(e.target.value)}>
-            <option value="">Sin cliente (interno)</option>
-            {state.clients.filter((c) => !c.archived).map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Responsable">
-          <AssigneeSeg value={assignee} onChange={setAssignee} />
-        </Field>
-        <Field label="Repetir">
-          <Seg value={repeat} onChange={setRepeat} options={[{ v: 'no', l: 'Una vez' }, { v: 'semanal', l: 'Cada semana' }]} />
-        </Field>
-        {repeat === 'no' ? (
-          <div className="row2">
-            <Field label="Fecha">
-              <input className="input" type="date" value={d} onChange={(e) => e.target.value && setD(e.target.value)} />
-            </Field>
-            <Field label="Hora (opcional)">
-              <input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-            </Field>
-          </div>
+      <div className="pk-form">
+        <Box title="Qué hay que hacer">
+          <input className="pk-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={piece ? `${kind === 'story' ? 'Story' : 'Post'} (título opcional)` : 'Llamar a Sultán por el menú…'} autoFocus />
+        </Box>
+        <Box title="Tipo">
+          <KindPick value={kind} onChange={setKind} options={KIND_OPTIONS} />
+          {piece && <Pills label="Acción" value={action} onChange={setAction} options={[{ v: 'crear', l: 'Crear' }, { v: 'subir', l: 'Subir' }]} />}
+        </Box>
+        <Box title="Marca">
+          <BrandPick value={client} onChange={setClient} clients={clients} none="Sin cliente (interna)" />
+        </Box>
+        <Box title="Quién" sub={assignee === 'ambos' ? 'Una sola tarea para los dos: la hace quien la coja.' : undefined}>
+          <WhoPick value={assignee} onChange={setAssignee} />
+        </Box>
+        <Box title="Cuándo">
+          <Pills label="Repetir" value={repeat} onChange={setRepeat} options={[{ v: 'no', l: 'Una vez' }, { v: 'semanal', l: 'Cada semana' }]} />
+          {repeat === 'no' ? <DayPick value={d} onChange={setD} today={today} /> : <DaysPicker value={days} onChange={setDays} />}
+          <TimePick value={time} onChange={setTime} />
+          {repeat === 'semanal' && <p className="muted" style={{ margin: 0, fontSize: 12 }}>Se crea una automatización en Ajustes. Podréis cambiar un día suelto sin tocar el resto.</p>}
+        </Box>
+        {more || note ? (
+          <Box title="Descripción">
+            <textarea className="textarea pk-note" value={note} autoFocus={more && !note} onChange={(e) => setNote(e.target.value)} />
+          </Box>
         ) : (
-          <>
-            <Field label="Días">
-              <DaysPicker value={days} onChange={setDays} />
-            </Field>
-            <Field label="Hora (opcional)">
-              <input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-            </Field>
-            <p className="note">Se crea una automatización en Ajustes. Podrás cambiar un día suelto sin alterar el resto.</p>
-          </>
+          <button type="button" className="pk-add" onClick={() => setMore(true)}>+ Añadir descripción</button>
         )}
-        <Field label="Descripción (opcional)">
-          <textarea className="textarea" value={note} onChange={(e) => setNote(e.target.value)} />
-        </Field>
       </div>
     </Modal>
   );

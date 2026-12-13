@@ -1,8 +1,10 @@
 // Proxy del ayudante: la app manda la conversación y el contexto; aquí se añade el
 // prompt de sistema, las herramientas y la clave (secreto ANTHROPIC_API_KEY).
 import { CREATOR_TOOLS, TOOLS, systemPrompt, type AssistantContext } from '../src/domain/assistant';
+import { modelFor } from '../src/domain/aiModels';
 
-export const ASSISTANT_MODEL = 'claude-haiku-5-5';
+/** Por si algo antiguo lo importa: el modelo por defecto del chat. */
+export const ASSISTANT_MODEL = modelFor(undefined);
 
 /** Quita trozos sueltos de emojis (medio emoji al recortar un texto): Anthropic rechaza esa petición
  * con «The request body is not valid JSON: unexpected end of hex escape». */
@@ -27,23 +29,60 @@ export async function assistant(key: string | undefined, body: any): Promise<{ s
   // Herramientas del creador: solo se ofrecen cuando se piden (con fotos)
   const creator = CREATOR_TOOLS.find((t) => t.name === body.force);
   const tools = creator ? [creator] : TOOLS;
+  const model = modelFor(typeof body.force === 'string' ? body.force : undefined, body?.models);
+  // Caché de prompts: lo que se repite en cada petición (herramientas, instrucciones y la ficha de la marca)
+  // se guarda 5 minutos en Anthropic y las siguientes lo leen a una fracción del precio.
+  const cachedTools = tools.map((t, i) => (i === tools.length - 1 ? { ...t, cache_control: { type: 'ephemeral' } } : t));
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: ASSISTANT_MODEL,
+      model,
       // Que no se corte a medias (un copy por pieza de un plan entero necesita espacio)
       max_tokens: body.force === 'propose_plan' ? 12000 : creator || body.force ? 8000 : 4000,
-      system: systemPrompt(ctx),
-      tools,
+      system: splitSystem(systemPrompt(ctx)),
+      tools: cachedTools,
       ...(typeof body.force === 'string' && tools.some((t) => t.name === body.force) ? { tool_choice: { type: 'tool', name: body.force } } : {}),
-      messages,
+      messages: cacheFirstBlock(messages),
     }),
   });
   const data = (await r.json().catch(() => ({}))) as any;
   if (!r.ok) {
-    const msg = data?.error?.message ?? `Error ${r.status}`;
-    return { status: 502, data: { error: r.status === 401 ? 'La clave ANTHROPIC_API_KEY no es válida.' : r.status === 429 ? 'Demasiadas peticiones; prueba en un momento.' : msg } };
+    const msg: string = data?.error?.message ?? `Error ${r.status}`;
+    if (/credit balance|billing|purchase credits|too low/i.test(msg))
+      return { status: 402, data: { error: 'Se han acabado los créditos de Banano. Recargad en la consola de Anthropic (platform.claude.com → Billing) y vuelve a funcionar al momento.', credits: true } };
+    return { status: 502, data: { error: r.status === 401 ? 'La clave ANTHROPIC_API_KEY no es válida.' : r.status === 429 ? 'Demasiadas peticiones; prueba en un momento.' : r.status === 529 || r.status === 503 ? 'Claude está saturado ahora mismo; prueba en un minuto.' : msg } };
   }
   return { status: 200, data: { content: data.content, stop_reason: data.stop_reason } };
+}
+
+/** Marca para caché el primer bloque largo de la primera petición (suele ser la ficha de la marca). */
+function cacheFirstBlock(messages: any[]): any[] {
+  const i = messages.findIndex((m) => m.role === 'user');
+  if (i < 0) return messages;
+  const m = messages[i];
+  if (typeof m.content === 'string') {
+    if (m.content.length < 4000) return messages;
+    const out = [...messages];
+    out[i] = { ...m, content: [{ type: 'text', text: m.content, cache_control: { type: 'ephemeral' } }] };
+    return out;
+  }
+  const k = m.content.findIndex((b: any) => b?.type === 'text' && typeof b.text === 'string' && b.text.length >= 4000);
+  if (k < 0) return messages;
+  const out = [...messages];
+  out[i] = { ...m, content: m.content.map((b: any, j: number) => (j === k ? { ...b, cache_control: { type: 'ephemeral' } } : b)) };
+  return out;
+}
+
+/** Instrucciones en dos trozos: lo fijo (se guarda en caché) y lo que cambia a cada rato (pantalla y tareas de hoy). */
+function splitSystem(full: string): any[] {
+  const screen = full.match(/ Pantalla actual: [^\n]*/)?.[0] ?? '';
+  const base = full.replace(screen, '');
+  const i = base.indexOf('\nTareas de hoy (id');
+  const fixed = i >= 0 ? base.slice(0, i) : base;
+  const live = `${screen.trim()}${i >= 0 ? base.slice(i) : ''}`.trim();
+  return [
+    { type: 'text', text: fixed, cache_control: { type: 'ephemeral' } },
+    ...(live ? [{ type: 'text', text: live }] : []),
+  ];
 }

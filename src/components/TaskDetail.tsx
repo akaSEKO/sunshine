@@ -20,7 +20,7 @@ import { useMedia } from '../lib/media';
 import { useStore } from '../store/store';
 import type { PostCard, Task } from '../domain/types';
 import { claimOf, customTitle, isBatch, isPiece, itemsOf, kindLabel, notesOf, pieceState, taskLabel } from '../domain/selectors';
-import { capitalize, fmtLong, monthName } from '../domain/dates';
+import { addDays, capitalize, fmtLong, monthName } from '../domain/dates';
 import { withDays } from '../domain/plans';
 import { marksOf, toggleMark, type Mark } from '../lib/marks';
 import { openCopys } from './CopySheet';
@@ -29,6 +29,7 @@ import { openPublisher } from './Publisher';
 import { NotesPanel } from './Notes';
 import { AssigneeSeg, Field, Modal, toast } from './ui';
 import { ActTag, BatchRow, timeLabel } from './tasks';
+import { Box, DayPick, TimePick, WhoPick } from './Picks';
 import { go } from '../router';
 import { openShootList } from './ShootDay';
 import { StoryBankPicker, isEmptyStory } from './StoryBank';
@@ -302,17 +303,32 @@ function ActionTiles({ d, onClose }: { d: D; onClose: () => void }) {
 /** Editar los datos de la tarea. */
 function EditFields({ d }: { d: D }) {
   const { draft, setDraft, t } = d;
+  const { today } = useStore();
+  const [desc, setDesc] = useState(false);
   if (!draft || !t) return null;
   const set = (p: Partial<Task>) => setDraft({ ...draft, ...p });
   return (
-    <div className="form">
-      <Field label="Título"><input className="input" value={draft.title} onChange={(e) => set({ title: e.target.value })} /></Field>
-      <div className="row2">
-        <Field label="Fecha"><input className="input" type="date" value={draft.date} onChange={(e) => e.target.value && set({ date: e.target.value })} /></Field>
-        <Field label="Hora (opcional)"><input className="input" type="time" value={draft.time ?? ''} onChange={(e) => set({ time: e.target.value })} /></Field>
-      </div>
-      <Field label="Responsable"><AssigneeSeg value={draft.assignee} onChange={(a) => set({ assignee: a })} /></Field>
-      <Field label="Descripción"><textarea className="textarea" value={draft.note ?? ''} onChange={(e) => set({ note: e.target.value })} /></Field>
+    <div className="pk-form">
+      <Box title="Título">
+        <input className="pk-title" value={draft.title} onChange={(e) => set({ title: e.target.value })} />
+      </Box>
+      <Box title="Cuándo">
+        <DayPick value={draft.date} onChange={(v) => set({ date: v })} today={today} />
+        <div className="pk-chips">
+          <button type="button" onClick={() => set({ date: addDays(draft.date, 7) })}>+1 semana</button>
+        </div>
+        <TimePick value={draft.time ?? ''} onChange={(v) => set({ time: v || undefined })} />
+      </Box>
+      <Box title="Quién" sub={draft.assignee === 'ambos' ? 'Una sola tarea para los dos: la hace quien la coja.' : undefined}>
+        <WhoPick value={draft.assignee} onChange={(a) => set({ assignee: a })} />
+      </Box>
+      {desc || draft.note ? (
+        <Box title="Descripción">
+          <textarea className="textarea pk-note" value={draft.note ?? ''} autoFocus={desc && !draft.note} onChange={(e) => set({ note: e.target.value })} />
+        </Box>
+      ) : (
+        <button type="button" className="pk-add" onClick={() => setDesc(true)}>+ Añadir descripción</button>
+      )}
       <button type="button" className={`td-prio${draft.priority ? ' on' : ''}`} onClick={() => set({ priority: !draft.priority })}>
         <Star />{draft.priority ? 'Es prioridad' : 'Marcar como prioridad'}
       </button>
