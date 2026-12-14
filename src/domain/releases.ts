@@ -5,12 +5,12 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
-    v: '1.21.2',
+    v: '1.21.3',
     date: '2026-12-14',
     title: 'Banano vuelve a escribir y Profesional cuenta mejor',
     items: [
       { e: '🛠️', t: 'Arreglado el error de Banano', d: 'Ya no sale «tool_choice… not supported» al generar textos, copys o planes.' },
-      { e: '🦶', t: 'Profesional, como lo contaríais vosotros', d: 'Portada con gancho; en cada foto, un problema con el que la gente se identifica, por qué pasa y qué hacéis en la marca para solucionarlo; y un cierre con invitación a pedir cita. Con base científica, pero sin copiar los PDFs ni llenar de cifras.' },
+      { e: '🦶', t: 'Profesional, como lo contaríais vosotros', d: 'Banano entiende qué queréis con cada pieza (el tema y la idea que le dais) y lo escribe así: si le decís el enfoque, lo sigue; si no, elige el que más sentido tenga. Con base en los PDFs, pero sin copiarlos ni llenar de cifras.' },
     ],
   },
   {

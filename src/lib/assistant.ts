@@ -516,13 +516,11 @@ Pieza: ${what}. Tema: ${o.topic || '(sin tema: elige uno útil para la marca y d
 
 Escribe el texto que va escrito dentro de cada ${o.format === 'story' ? 'historia' : 'foto del carrusel'} (lo ponemos encima en Canva). No es el copy (va aparte).
 
-LO QUE BUSCAMOS: que quien lo lea se sienta identificado y piense «¡anda, es verdad, esto me pasa a mí y no sabía que venía de aquí!». Curioso, cercano y útil, con base científica pero contado como lo contaría un buen profesional a su paciente en la consulta. NO es un resumen de los documentos.
-
-Cómo se construye:
-- ${o.format === 'story' ? 'Historias: cortas (1 a 3 frases cada una), que se lean en 3 segundos, y que sigan el mismo hilo: problema que te pasa → por qué → qué hacemos en la marca.' : o.count === 1 ? 'Una sola foto: un titular que enganche + 2-3 líneas: un problema con el que la gente se identifique, por qué pasa y qué hace la marca para solucionarlo.' : o.count === 2 ? `Carrusel de 2: foto 1, el tema con gancho; foto 2, el problema con el que se identifican, por qué pasa y qué hacemos en ${c.name}, con una invitación natural a pedir cita.` : `Carrusel:
-  · Foto 1 (portada): el tema dicho con gancho (pregunta o frase que despierte curiosidad), corto.
-  · Fotos 2 a ${o.count - 1}: cada una, UN problema cotidiano con el que la gente se identifica (un dolor, una molestia, el cansancio, la postura…). Formato: título corto en segunda persona («¿Te duele la espalda al final del día?») + 2-3 líneas que expliquen de forma sencilla qué tiene que ver con el tema (la causa, el porqué) + qué hacemos en ${c.name} para solucionarlo («En ${c.name} …», con un servicio o prueba concreta de la marca).
-  · Foto ${o.count} (cierre): qué consigue la persona si lo trata a tiempo y qué hacemos en ${c.name} (valoración, tratamiento…), con una invitación natural a pedir cita.`}
+Antes de escribir, entiende qué queremos conseguir con ESTA pieza (el tema y la idea que te damos) y escribe lo que mejor sirva para eso, como lo haría un buen profesional de redes que conoce la marca y su sector. No es un resumen de los documentos.
+- Si el tema o la idea ya dicen cómo enfocarlo o qué va en cada foto, síguelo tal cual.
+- Si no, elige tú el enfoque que más sentido tenga para ese tema (explicar algo, desmontar un mito, consejos, un paso a paso, qué se siente o qué se nota, problemas con los que la gente se identifica y cómo se solucionan, un antes y un después…). Que lo lea alguien de la calle y le aporte algo o le dé curiosidad.
+- ${o.format === 'story' ? 'Historias: cortas (1 a 3 frases cada una), que se lean en 3 segundos y sigan un mismo hilo.' : o.count === 1 ? 'Una sola foto: un titular que enganche + 2-3 líneas con lo esencial.' : 'Carrusel: la 1 es la portada (el tema con gancho, corto); en medio, una idea por foto (título corto + 1-3 líneas) que vaya contando algo con hilo; la última cierra (una conclusión útil o una invitación natural, si encaja).'}
+- Cuando encaje, di qué hace ${c.name} en eso (un servicio o prueba concreta), sin convertirlo en un anuncio.
 - Los documentos y los datos técnicos son la base para no decir nada falso y para saber qué hace la marca: explícalo con tus palabras. No copies sus frases, no hagas listas de términos ni de síntomas y no llenes de cifras (como mucho un dato si sorprende de verdad, dicho fácil).
 - Relaciones causa-efecto solo si tienen base (los documentos o lo que está bien establecido); dilo con prudencia («puede venir de», «muchas veces»). Nada inventado.
 - Segunda persona, frases cortas, lenguaje de la calle con los términos justos. Sin emojis ni hashtags.

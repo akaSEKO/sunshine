@@ -336,7 +336,7 @@ export const CREATOR_TOOLS = [
   },
   {
     name: 'pro_texts',
-    description: 'Escribe el texto que va DENTRO de cada foto (historia o diapositiva de carrusel), uno por foto, en orden: cercano, con base científica y que la gente se sienta identificada (problema → por qué → qué hace la marca). No es un resumen de los documentos.',
+    description: 'Escribe el texto que va DENTRO de cada foto (historia o diapositiva de carrusel), uno por foto, en orden: lo que mejor sirva al tema y la idea de esa pieza, cercano y con base en los documentos (sin copiarlos ni resumirlos).',
     input_schema: {
       type: 'object',
       properties: {
