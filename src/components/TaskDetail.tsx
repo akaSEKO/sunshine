@@ -36,6 +36,7 @@ import { StoryBankPicker, isEmptyStory } from './StoryBank';
 import { defaultFormat, detectTopic, MAX_COUNT } from '../domain/proTexts';
 import { proTexts } from '../lib/assistant';
 import { PieceChat } from './PieceChat';
+import { PieceStudio } from './PieceStudio';
 import { cloudEnabled } from '../lib/supabase';
 import { thumbB64 } from '../lib/storyRender';
 import { resolveMedia } from '../lib/media';
@@ -283,7 +284,7 @@ function ActionTiles({ d, onClose }: { d: D; onClose: () => void }) {
   if (piece?.kind === 'post' && client) tiles.push({ l: 'Ficha del feed', s: client.name, icon: <LayoutGrid />, on: () => { onClose(); go({ name: 'cliente', id: client.id }); } });
   if (piece?.kind === 'post' && client) {
     const c = d.state.posts[piece.id];
-    tiles.push({ l: 'Copys', s: c?.copy?.trim() ? (c.copyBy === 'banano' ? 'de Banano, sin revisar' : '✓ hecho') : 'escribirlo con Banano', icon: <Type />, on: () => openCopys(piece.id), tone: c?.copy?.trim() ? undefined : 'mc' });
+    tiles.push({ l: 'Copys y textos', s: c?.copy?.trim() ? (c.copyBy === 'banano' ? 'de Banano, sin revisar' : '✓ hecho') : 'escribirlo con Banano', icon: <Type />, on: () => openCopys(piece.id), tone: c?.copy?.trim() ? undefined : 'mc' });
   }
   if (t.id.startsWith('lista:') && t.shootId) tiles.push({ l: 'Preparar el mensaje', s: 'lo que tiene que tener listo', icon: <MessageCircle />, on: () => { onClose(); openShootList(t.shootId!); }, tone: 'mc' });
   if (t.shootId) tiles.push({ l: 'Rodaje', s: 'ver la ficha', icon: <Clapperboard />, on: () => { onClose(); go({ name: 'rodajes' }); } });
@@ -397,7 +398,7 @@ function notesCount(d: D) {
 function Tabs({ d, onClose }: { d: D; onClose: () => void }) {
   const [tab, setTab] = useState<'dentro' | 'notas' | 'datos' | 'pro'>('dentro');
   const n = notesCount(d);
-  const pro = !!d.client?.pro?.on && !!d.piece;
+  const pro = !!d.client && !!d.piece;
   return (
     <div className="td td-b">
       <Hero d={d} compact />
@@ -405,7 +406,7 @@ function Tabs({ d, onClose }: { d: D; onClose: () => void }) {
       <div className="td-tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'dentro'} onClick={() => setTab('dentro')}><Sparkles />Contenido</button>
         <button role="tab" aria-selected={tab === 'notas'} onClick={() => setTab('notas')}><MessageCircle />Notas{n ? <span className="td-n">{n}</span> : null}</button>
-        {pro && <button role="tab" aria-selected={tab === 'pro'} onClick={() => setTab('pro')}><GraduationCap />Profesional{d.card?.pro?.request ? <span className="td-n">!</span> : null}</button>}
+        {pro && <button role="tab" aria-selected={tab === 'pro'} onClick={() => setTab('pro')}><Type />Copys y textos{d.card?.pro?.request ? <span className="td-n">!</span> : null}</button>}
         <button role="tab" aria-selected={tab === 'datos'} onClick={() => setTab('datos')}><Pencil />Detalles</button>
       </div>
       {tab === 'dentro' && (
@@ -420,7 +421,26 @@ function Tabs({ d, onClose }: { d: D; onClose: () => void }) {
       )}
       {tab === 'notas' && <div className="td-block"><NotesPanel task={d.t!} /></div>}
       {tab === 'datos' && <div className="td-block"><EditFields d={d} /></div>}
-      {tab === 'pro' && pro && <div className="td-block"><ProPanel d={d} /></div>}
+      {tab === 'pro' && pro && (
+        <div className="td-block">
+          {d.card?.pro?.request && <ProRequest d={d} />}
+          <PieceStudio pieceId={d.piece!.id} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Cambio pedido por el otro en los textos (de antes): se ve hasta marcarlo como hecho. */
+function ProRequest({ d }: { d: D }) {
+  const { api, state } = useStore();
+  const pro = d.card?.pro;
+  const req = pro?.request;
+  if (!req || !d.piece) return null;
+  return (
+    <div className="note warn pro-req" style={{ marginBottom: 10 }}>
+      <span><b>Cambio pedido{req.by !== state.currentUser ? ` por ${req.by === 'jenni' ? 'Jenni' : 'Sergio'}` : ''}:</b> {req.text}</span>
+      <button className="btn sm" onClick={() => api.patchPost(d.piece!.id, { pro: { ...pro, request: undefined } })}><Check />Hecho</button>
     </div>
   );
 }

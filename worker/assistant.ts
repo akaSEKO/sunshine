@@ -2,7 +2,7 @@
 // prompt de sistema, las herramientas y la clave (secreto ANTHROPIC_API_KEY).
 import { CREATOR_TOOLS, TOOLS, systemPrompt, type AssistantContext } from '../src/domain/assistant';
 import { modelFor } from '../src/domain/aiModels';
-import { CHAT_TOOLS, chatSystem, type ChatMode } from '../src/domain/pieceChat';
+import { chatSystem, toolsFor, type ChatMode } from '../src/domain/pieceChat';
 
 /** Por si algo antiguo lo importa: el modelo por defecto del chat. */
 export const ASSISTANT_MODEL = modelFor(undefined);
@@ -28,7 +28,7 @@ export async function assistant(key: string | undefined, body: any): Promise<{ s
   const messages = all.slice(start);
   if (!ctx || !messages.length) return { status: 400, data: { error: 'Petición incompleta' } };
   // «Hablar con Banano de esta pieza»: conversación libre con el modelo potente (como ChatGPT)
-  if (body?.mode === 'pro_chat' || body?.mode === 'copy_chat') return pieceChat(key, body.mode, ctx, messages, body?.models);
+  if (body?.mode === 'pro_chat' || body?.mode === 'copy_chat' || body?.mode === 'piece_chat') return pieceChat(key, body.mode, ctx, messages, body?.models);
   // Herramientas del creador: solo se ofrecen cuando se piden (con fotos)
   const creator = CREATOR_TOOLS.find((t) => t.name === body.force);
   const forced = typeof body.force === 'string' ? (creator ?? TOOLS.find((t) => t.name === body.force)) : undefined;
@@ -107,7 +107,7 @@ function splitSystem(full: string): { type: 'text'; text: string; cache_control?
 }
 
 async function pieceChat(key: string, mode: ChatMode, ctx: AssistantContext, messages: any[], prefs: unknown): Promise<{ status: number; data: unknown }> {
-  const model = modelFor(mode === 'pro_chat' ? 'pro_texts' : 'write_copies', prefs as any);
+  const model = modelFor(mode === 'copy_chat' ? 'write_copies' : 'pro_texts', prefs as any);
   const who = ctx.me === 'sergio' ? 'Sergio' : 'Jenni';
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -117,7 +117,7 @@ async function pieceChat(key: string, mode: ChatMode, ctx: AssistantContext, mes
       max_tokens: 12000,
       ...(/haiku/.test(model) ? {} : { output_config: { effort: 'medium' } }),
       system: [{ type: 'text', text: chatSystem(mode, who), cache_control: { type: 'ephemeral' } }],
-      tools: [{ ...CHAT_TOOLS[mode], cache_control: { type: 'ephemeral' } }],
+      tools: toolsFor(mode).map((t, i, a) => (i === a.length - 1 ? { ...t, cache_control: { type: 'ephemeral' } } : t)),
       messages: cacheFirstBlock(messages),
     }),
   });

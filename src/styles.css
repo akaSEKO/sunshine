@@ -3294,3 +3294,13 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .mic-wrap .mic-rec .mic-btn { position: relative; right: auto; bottom: auto; }
 .mic-time { font-size: 12px; font-variant-numeric: tabular-nums; color: #e5484d; font-weight: 700; background: var(--surface); padding: 2px 6px; border-radius: 8px; }
 .mic-btn.busy .spin { width: 18px; height: 18px; }
+
+/* Copys y textos (conversación + lo guardado) */
+.pst { display: grid; gap: 14px; }
+.pst .pch-list { max-height: min(60vh, 560px); }
+.pst-saved { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.pst-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+.pst-empty { margin: 0; font-size: 12.5px; }
+.pst-row { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: start; }
+.pst-row > i { font-style: normal; font-weight: 700; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--bg); display: grid; place-items: center; font-size: 11px; margin-top: 8px; }
+.pst-row .textarea { min-height: 64px; }

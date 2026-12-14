@@ -5,6 +5,16 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.23',
+    date: '2026-12-14',
+    title: 'Copys y textos: una conversación con Claude',
+    items: [
+      { e: '💬', t: 'Todo en un sitio', d: 'Copys y Profesional ahora son uno: «Copys y textos», en todas las marcas. Es una conversación con Claude: le pedís el copy o los textos del carrusel (escribiendo o con el micro), le corregís y se acuerda de todo.' },
+      { e: '📌', t: 'Se guarda donde toca', d: '«Usar este copy» lo deja como copy de la publicación y «Poner en las fotos» guarda los textos del carrusel. Debajo los tenéis para retocar o copiar.' },
+      { e: '🧠', t: 'Sabe de cada marca', d: 'Usa la ficha, vuestros copys y, si la marca tiene documentos (como Equilibri), también esos. Si no, tira de lo que sabe del sector (por ejemplo, de cocina árabe para Sultán).' },
+    ],
+  },
+  {
     v: '1.22.1',
     date: '2026-12-14',
     title: 'Un micro como el de ChatGPT',

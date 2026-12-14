@@ -566,27 +566,33 @@ export const emptyChat = (): PieceChatState => ({ msgs: [], turns: [] });
 
 /** Manda un mensaje y devuelve la conversación con la respuesta de Banano (texto y, si la hay, la propuesta). */
 export async function pieceChatSend(
-  state: AppState, today: ISODate, clientId: string, mode: 'pro_chat' | 'copy_chat', chat: PieceChatState, text: string,
-  piece: { kind: string; title?: string; topic?: string; idea?: string; format?: 'story' | 'carrusel'; count?: number; current?: string[] | string; thumbs?: string[] },
+  state: AppState, today: ISODate, clientId: string, mode: 'pro_chat' | 'copy_chat' | 'piece_chat', chat: PieceChatState, text: string,
+  piece: { kind: string; title?: string; topic?: string; idea?: string; format?: 'story' | 'carrusel'; count?: number; current?: string[] | string; currentCopy?: string; thumbs?: string[] },
 ): Promise<PieceChatState> {
   if (!cloudEnabled) throw new Error('Banano solo funciona en la app real (con sesión iniciada).');
   const c = state.clients.find((x) => x.id === clientId);
   if (!c) throw new Error('Falta la marca');
-  const now = Array.isArray(piece.current)
-    ? (piece.current.some((x) => x.trim()) ? `Textos que hay ahora en las fotos:\n${piece.current.map((x, i) => `${i + 1}. ${x || '(vacío)'}`).join('\n')}` : '')
-    : piece.current?.trim() ? `Copy que hay ahora:\n«${piece.current.trim()}»` : '';
+  const now = [
+    Array.isArray(piece.current) && piece.current.some((x) => x.trim()) ? `Textos que hay ahora en las fotos:\n${piece.current.map((x, i) => `${i + 1}. ${x || '(vacío)'}`).join('\n')}` : '',
+    typeof piece.current === 'string' && piece.current.trim() ? `Copy que hay ahora:\n«${piece.current.trim()}»` : '',
+    piece.currentCopy?.trim() ? `Copy que hay ahora:\n«${piece.currentCopy.trim()}»` : '',
+  ].filter(Boolean).join('\n\n');
   const content: Block[] = [];
   const last = chat.msgs[chat.msgs.length - 1];
   // La propuesta anterior se da por vista (la API pide responder a cada herramienta)
   if (last?.role === 'assistant' && Array.isArray(last.content))
     for (const b of last.content) if (b.type === 'tool_use') content.push({ type: 'tool_result', tool_use_id: b.id, content: 'Propuesta mostrada en la app.' });
   if (!chat.msgs.length) {
-    const docs = mode === 'pro_chat' ? await proDocsText(c) : '';
-    const brand = mode === 'pro_chat'
+    const docs = mode === 'pro_chat' || (mode === 'piece_chat' && c.pro?.on) ? await proDocsText(c) : '';
+    const brand = mode === 'piece_chat'
+      ? [`Marca: ${c.name}${c.kind ? ` (${c.kind})` : ''}.`, brandDossier(c, state.posts), c.pro?.on && c.pro.notes ? `Datos técnicos de la marca:\n${c.pro.notes.slice(0, 5000)}` : '', docs ? `Documentos de la marca (referencia para no decir nada falso):\n${docs.slice(0, 40000)}` : ''].filter(Boolean).join('\n\n')
+      : mode === 'pro_chat'
       ? [`Marca: ${c.name}.`, c.brief ? `Ficha de la marca:\n${c.brief.slice(0, 5000)}` : '', c.pro?.notes ? `Datos técnicos de la marca:\n${c.pro.notes.slice(0, 5000)}` : '', docs ? `Documentos de la marca (referencia para no decir nada falso):\n${docs.slice(0, 40000)}` : ''].filter(Boolean).join('\n\n')
       : `Marca: ${c.name}.\n\n${brandDossier(c, state.posts)}`;
     content.push({ type: 'text', text: brand });
-    const what = mode === 'pro_chat'
+    const what = mode === 'piece_chat'
+      ? `Publicación: ${piece.kind}${piece.format === 'carrusel' && (piece.count ?? 0) > 1 ? ` (carrusel de ${piece.count} fotos)` : piece.format === 'story' ? ` (${piece.count ?? 1} historia${(piece.count ?? 1) === 1 ? '' : 's'})` : ''}${piece.title ? ` · «${piece.title}»` : ''}${piece.topic && piece.topic !== piece.title ? ` · tema: ${piece.topic}` : ''}${piece.idea ? `\nIdea apuntada: ${piece.idea.slice(0, 1200)}` : ''}`
+      : mode === 'pro_chat'
       ? `Pieza: ${piece.format === 'story' ? `${piece.count ?? 1} historias seguidas` : `carrusel de ${piece.count ?? 1} fotos`}${piece.topic ? ` · tema: ${piece.topic}` : ''}${piece.idea ? `\nIdea que tenemos apuntada: ${piece.idea.slice(0, 1200)}` : ''}`
       : `Publicación: ${piece.kind}${piece.title ? ` · «${piece.title}»` : ''}${piece.idea ? `\nIdea: ${piece.idea.slice(0, 1200)}` : ''}`;
     content.push({ type: 'text', text: what });
@@ -600,8 +606,9 @@ export async function pieceChatSend(
   if (!r.ok) throw new Error(j.error ?? `Error ${r.status}`);
   const blocks: Block[] = Array.isArray(j.content) ? j.content : [];
   const reply = blocks.filter((b): b is Extract<Block, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n').trim();
-  const tu = blocks.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
-  const input = (tu ? unleak(tu.input) : {}) as { texts?: string[]; copy?: string };
+  const input = blocks
+    .filter((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use')
+    .reduce((acc, b) => ({ ...acc, ...(unleak(b.input) as object) }), {} as { texts?: string[]; copy?: string });
   const texts = input.texts?.map((t) => String(t).replace(/^\s*\d+[.)-]\s*/, '').trim());
   const turn: PieceChatTurn = { who: 'banano', text: reply || (texts || input.copy ? 'Aquí lo tienes.' : 'No he podido responder; prueba otra vez.'), texts, copy: input.copy?.trim() };
   return { msgs: [...msgs, { role: 'assistant', content: blocks }], turns: [...chat.turns, { who: 'me', text }, turn] };

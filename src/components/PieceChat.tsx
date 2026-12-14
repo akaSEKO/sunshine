@@ -16,7 +16,7 @@ const memo = new Map<string, PieceChatState>();
 export function PieceChat({ id, clientId, mode, piece, getPiece, onTexts, onCopy }: {
   id: string;
   clientId: string;
-  mode: 'pro_chat' | 'copy_chat';
+  mode: 'pro_chat' | 'copy_chat' | 'piece_chat';
   piece: Piece;
   /** Lo que hace falta en el momento de enviar (fotos en pequeño, textos actuales…) */
   getPiece?: () => Promise<Partial<Piece>>;
@@ -52,8 +52,8 @@ export function PieceChat({ id, clientId, mode, piece, getPiece, onTexts, onCopy
     <div className="pch">
       <div className="pch-h">
         <MessageCircle />
-        <b>Habla con Banano</b>
-        <span className="muted">como en ChatGPT: cuéntale qué quieres, corrígele, y se acuerda de todo</span>
+        <b>{mode === 'piece_chat' ? 'Habla con Claude' : 'Habla con Banano'}</b>
+        <span className="muted">{mode === 'piece_chat' ? 'Pídele el copy o los textos del carrusel (escribiendo o con el micro), corrígele y se acuerda de todo' : 'como en ChatGPT: cuéntale qué quieres, corrígele, y se acuerda de todo'}</span>
         {chat.turns.length > 0 && <button type="button" className="linklike pch-new" onClick={() => { setChat(emptyChat()); memo.delete(key); }}><RotateCcw />Empezar de nuevo</button>}
       </div>
       {chat.turns.length > 0 && (
@@ -75,13 +75,15 @@ export function PieceChat({ id, clientId, mode, piece, getPiece, onTexts, onCopy
               )}
             </div>
           ))}
-          {busy && <div className="pch-m banano"><p className="muted"><Loader2 className="spin" /> Banano está pensando…</p></div>}
+          {busy && <div className="pch-m banano"><p className="muted"><Loader2 className="spin" /> {mode === 'piece_chat' ? 'Claude' : 'Banano'} está pensando…</p></div>}
           <div ref={end} />
         </div>
       )}
       <div className="pch-in">
         <DictTextarea value={text} onChange={setText} minHeight={64} disabled={busy}
-          placeholder={chat.turns.length ? 'Respóndele o pídele un cambio…' : mode === 'pro_chat'
+          placeholder={chat.turns.length ? 'Respóndele o pídele un cambio…' : mode === 'piece_chat'
+            ? 'p. ej. «Hazme el copy de este post» o «Carrusel de 5 fotos sobre…: la 1 el título, en la 2…»'
+            : mode === 'pro_chat'
             ? 'p. ej. «La 1 es el título. En la 2: trabajas 8 horas de pie y te duele la espalda; puede venir de un pie plano. Dime si tiene base y qué hacemos en la marca…»'
             : 'p. ej. «Copy para este carrusel: que hable de…, más largo, como los nuestros»'} />
         <button type="button" className="btn primary" disabled={!text.trim() || busy || !cloudEnabled} onClick={() => void send()}>
