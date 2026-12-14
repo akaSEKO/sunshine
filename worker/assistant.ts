@@ -28,25 +28,41 @@ export async function assistant(key: string | undefined, body: any): Promise<{ s
   if (!ctx || !messages.length) return { status: 400, data: { error: 'Petición incompleta' } };
   // Herramientas del creador: solo se ofrecen cuando se piden (con fotos)
   const creator = CREATOR_TOOLS.find((t) => t.name === body.force);
-  const tools = creator ? [creator] : TOOLS;
+  const forced = typeof body.force === 'string' ? (creator ?? TOOLS.find((t) => t.name === body.force)) : undefined;
+  // Sonnet 5.5 y Opus 5.5 ya no aceptan «forzar» una herramienta (tool_choice tool/any → error 400).
+  // En su lugar: solo se manda esa herramienta y se pide en las instrucciones que responda con ella.
+  const tools = forced ? [forced] : TOOLS;
   const model = modelFor(typeof body.force === 'string' ? body.force : undefined, body?.models);
+  const big = !/haiku/.test(model);
   // Caché de prompts: lo que se repite en cada petición (herramientas, instrucciones y la ficha de la marca)
   // se guarda 5 minutos en Anthropic y las siguientes lo leen a una fracción del precio.
   const cachedTools = tools.map((t, i) => (i === tools.length - 1 ? { ...t, cache_control: { type: 'ephemeral' } } : t));
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({
-      model,
-      // Que no se corte a medias (un copy por pieza de un plan entero necesita espacio)
-      max_tokens: body.force === 'propose_plan' ? 12000 : creator || body.force ? 8000 : 4000,
-      system: splitSystem(systemPrompt(ctx)),
-      tools: cachedTools,
-      ...(typeof body.force === 'string' && tools.some((t) => t.name === body.force) ? { tool_choice: { type: 'tool', name: body.force } } : {}),
-      messages: cacheFirstBlock(messages),
-    }),
-  });
-  const data = (await r.json().catch(() => ({}))) as any;
+  const system = splitSystem(systemPrompt(ctx));
+  if (forced) system.push({ type: 'text', text: `Ahora responde SOLO llamando a la herramienta ${forced.name}, con todo lo que se te pide dentro de ella. No escribas texto aparte.` });
+  const call = (msgs: any[]) =>
+    fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        // Que no se corte a medias (Sonnet/Opus piensan antes de escribir y eso también cuenta)
+        max_tokens: body.force === 'propose_plan' ? 24000 : forced ? (big ? 16000 : 8000) : big ? 8000 : 4000,
+        // Sonnet/Opus: pensar lo justo (por defecto piensan muchísimo: más lento y más caro)
+        ...(big ? { output_config: { effort: forced ? 'medium' : 'low' } } : {}),
+        system,
+        tools: cachedTools,
+        messages: cacheFirstBlock(msgs),
+      }),
+    });
+  let r = await call(messages);
+  let data = (await r.json().catch(() => ({}))) as any;
+  // Si ha contestado con texto en vez de con la herramienta, se le pide otra vez (una sola)
+  if (r.ok && forced && !data?.content?.some((b: any) => b?.type === 'tool_use' && b.name === forced.name)) {
+    const again = [...messages, { role: 'assistant', content: data.content }, { role: 'user', content: `Usa ahora la herramienta ${forced.name} con todo lo que te he pedido.` }];
+    const r2 = await call(again);
+    const d2 = (await r2.json().catch(() => ({}))) as any;
+    if (r2.ok) { r = r2; data = d2; }
+  }
   if (!r.ok) {
     const msg: string = data?.error?.message ?? `Error ${r.status}`;
     if (/credit balance|billing|purchase credits|too low/i.test(msg))
@@ -75,14 +91,14 @@ function cacheFirstBlock(messages: any[]): any[] {
 }
 
 /** Instrucciones en dos trozos: lo fijo (se guarda en caché) y lo que cambia a cada rato (pantalla y tareas de hoy). */
-function splitSystem(full: string): any[] {
+function splitSystem(full: string): { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } }[] {
   const screen = full.match(/ Pantalla actual: [^\n]*/)?.[0] ?? '';
   const base = full.replace(screen, '');
   const i = base.indexOf('\nTareas de hoy (id');
   const fixed = i >= 0 ? base.slice(0, i) : base;
   const live = `${screen.trim()}${i >= 0 ? base.slice(i) : ''}`.trim();
   return [
-    { type: 'text', text: fixed, cache_control: { type: 'ephemeral' } },
-    ...(live ? [{ type: 'text', text: live }] : []),
+    { type: 'text' as const, text: fixed, cache_control: { type: 'ephemeral' as const } },
+    ...(live ? [{ type: 'text' as const, text: live }] : []),
   ];
 }
