@@ -3219,6 +3219,8 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .adv-brands button[aria-pressed='true'] { opacity: 1; border-color: var(--ink); }
 .adv-brands .sw-mint { background: var(--sw-mint); } .adv-brands .sw-pink { background: var(--sw-pink); } .adv-brands .sw-butter { background: var(--sw-butter); }
 .adv-brands .sw-lilac { background: var(--sw-lilac); } .adv-brands .sw-peach { background: var(--sw-peach); } .adv-brands .sw-sky { background: var(--sw-sky); }
+.home-brands { margin-bottom: 8px; }
+.home-brands button { padding: 7px 14px; }
 .adv-brands .sw-pistachio { background: var(--sw-pistachio); } .adv-brands .sw-sand { background: var(--sw-sand); }
 .adv-sum { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 18px; background: color-mix(in srgb, var(--ink) 5%, transparent); margin-bottom: 12px; }
 .adv-big { font-size: 36px; font-weight: 800; line-height: 1; }

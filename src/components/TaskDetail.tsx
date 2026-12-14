@@ -284,7 +284,7 @@ function ActionTiles({ d, onClose }: { d: D; onClose: () => void }) {
   if (piece?.kind === 'post' && client) tiles.push({ l: 'Ficha del feed', s: client.name, icon: <LayoutGrid />, on: () => { onClose(); go({ name: 'cliente', id: client.id }); } });
   if (piece?.kind === 'post' && client) {
     const c = d.state.posts[piece.id];
-    tiles.push({ l: 'Copys y textos', s: c?.copy?.trim() ? (c.copyBy === 'banano' ? 'de Banano, sin revisar' : '✓ hecho') : 'escribirlo con Banano', icon: <Type />, on: () => openCopys(piece.id), tone: c?.copy?.trim() ? undefined : 'mc' });
+    tiles.push({ l: 'Copys y textos', s: c?.copy?.trim() ? (c.copyBy === 'banano' ? 'de Claude, sin revisar' : '✓ hecho') : 'escribirlo con Claude', icon: <Type />, on: () => openCopys(piece.id), tone: c?.copy?.trim() ? undefined : 'mc' });
   }
   if (t.id.startsWith('lista:') && t.shootId) tiles.push({ l: 'Preparar el mensaje', s: 'lo que tiene que tener listo', icon: <MessageCircle />, on: () => { onClose(); openShootList(t.shootId!); }, tone: 'mc' });
   if (t.shootId) tiles.push({ l: 'Rodaje', s: 'ver la ficha', icon: <Clapperboard />, on: () => { onClose(); go({ name: 'rodajes' }); } });

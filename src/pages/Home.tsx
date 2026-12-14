@@ -44,9 +44,13 @@ export default function Home() {
   const [spread, setSpread] = useState(false);
   const [bankFor, setBankFor] = useState<Task | null>(null);
   const [advFor, setAdvFor] = useState<string | null>(null);
+  // Filtro por marca: al entrar en Inicio siempre empieza en «Todas»
+  const [brand, setBrand] = useState<string>('all');
   const me = state.currentUser;
-  const clients = state.clients.filter((c) => !c.archived);
-  const all = Object.values(state.tasks);
+  const allClients = state.clients.filter((c) => !c.archived);
+  const clients = brand === 'all' ? allClients : allClients.filter((c) => c.id === brand);
+  const inBrand = (t: Task) => brand === 'all' || t.clientId === brand;
+  const all = Object.values(state.tasks).filter(inBrand);
 
   const todayPieces = all.filter((t) => isPiece(t) && t.date === today);
   const stat = (kind: 'story' | 'post') => {
@@ -57,9 +61,9 @@ export default function Home() {
   };
   const st = stat('story');
   const po = stat('post');
-  const unscheduled = madeNotScheduled(state, today);
-  const late = overdue(state, today);
-  const missed = missedStories(state, today);
+  const unscheduled = madeNotScheduled(state, today).filter(inBrand);
+  const late = overdue(state, today).filter(inBrand);
+  const missed = missedStories(state, today).filter(inBrand);
 
   const scrollTo = (id: string) => openFold(id);
 
@@ -113,6 +117,13 @@ export default function Home() {
           { key: 'subir', label: 'Metricool', sub: 'Subir y programar', icon: ImageUp, c: '#f2a516', onClick: () => go({ name: 'metricool' }) },
         ]}
       />
+
+      <div className="adv-brands home-brands" role="group" aria-label="Ver por marca">
+        <button type="button" aria-pressed={brand === 'all'} onClick={() => setBrand('all')}>Todas</button>
+        {allClients.map((c) => (
+          <button key={c.id} type="button" className={`sw-${c.swatch}`} aria-pressed={brand === c.id} onClick={() => setBrand(c.id)}>{c.name}</button>
+        ))}
+      </div>
 
       <div className="grid g4" style={{ marginBottom: 16 }}>
         <Stat swatch="mint" title="Stories de hoy" n={st.open} sub={st.total ? `por subir · ${st.prog} de ${st.total} programadas` : 'Hoy no hay stories'} onClick={() => scrollTo('hoy')} />

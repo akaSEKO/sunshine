@@ -11,6 +11,7 @@ export const RELEASES: Release[] = [
     items: [
       { e: '🎯', t: 'Textos para que vengan', d: 'En «Copys y textos», Claude escribe los carruseles para que la gente venga a la marca, no consejos: portada con el título, en cada foto una situación del día a día con su frase pequeña que explica, y al final la llamada a reservar.' },
       { e: '🗓️', t: 'Sabe lo que pone el plan', d: 'Lee la idea y el «cómo lo haremos» del plan de esa publicación. Si sale del plan, con «Hazlo según el plan» os propone el copy y los textos de cada foto sin tener que explicarle nada.' },
+      { e: '🏷️', t: 'Inicio por marca', d: 'Arriba en Inicio tenéis un botón por marca: tocad una y todo (Hoy se sube, Tareas de hoy, Hechas sin programar, Días de ventaja…) sale solo de esa marca. Al volver a Inicio siempre empieza en «Todas».' },
       { e: '✅', t: 'Tareas juntas y por fecha', d: 'En Inicio y en Tareas ya no se separan por Jenni y Sergio: salen todas juntas y ordenadas por el día en que se sube cada cosa, de lo más cercano a lo más lejano.' },
     ],
   },
