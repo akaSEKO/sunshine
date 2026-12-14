@@ -1,18 +1,16 @@
 import { useState } from 'react';
-import { ArrowUpRight, Camera, ImageUp, Plus, Shuffle } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Plus, Shuffle } from 'lucide-react';
 import { go } from '../router';
 import { useStore } from '../store/store';
-import { TileRow } from '../components/ui';
 import {
   advantage, isDone, isPiece, madeNotScheduled, missedStories, overdue, pieceState, byPublish,
 } from '../domain/selectors';
-import { addDays, capitalize, diffDays, fmtDayMonth, fmtLong, fmtRelative, fmtShort, weekday } from '../domain/dates';
+import { type ISODate, addDays, capitalize, diffDays, fmtDayMonth, fmtLong, fmtRelative, fmtShort, weekday } from '../domain/dates';
 import type { Task } from '../domain/types';
 import { PieceRow, TaskRow, openTask } from '../components/tasks';
-import { NewTaskSheet } from '../components/TaskSheet';
+import { CardRow } from '../components/CardRow';
 import { unreadNotes, taskLabel, advantageTodo } from '../domain/selectors';
 import { Modal } from '../components/ui';
-import { Fold, openFold } from '../components/Fold';
 import { Linkified } from '../components/Notes';
 import { Avatar } from '../components/ui';
 import { isHoliday } from '../domain/engine';
@@ -25,22 +23,21 @@ function greeting() {
   return h < 13 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
 }
 
-function Stat({ swatch, title, n, sub, onClick }: { swatch: string; title: string; n: number; sub: string; onClick?: () => void }) {
+/** Círculo de lo hecho hoy (6/14). */
+function Ring({ done, total }: { done: number; total: number }) {
+  const c = 2 * Math.PI * 26;
+  const p = total ? done / total : 1;
   return (
-    <button className={`stat sw-${swatch}${n === 0 ? ' done' : ''}`} onClick={onClick}>
-      <span className="t">
-        {title}
-        <span className="go"><ArrowUpRight /></span>
-      </span>
-      <span className="n">{n}</span>
-      <span className="s">{sub}</span>
-    </button>
+    <svg className="hm-ring" viewBox="0 0 64 64" aria-label={`${done} de ${total} hechas`}>
+      <circle cx="32" cy="32" r="26" fill="none" stroke="var(--line-2)" strokeWidth="7" />
+      <circle cx="32" cy="32" r="26" fill="none" stroke="#f5b300" strokeWidth="7" strokeLinecap="round" strokeDasharray={`${c * p} ${c}`} transform="rotate(-90 32 32)" />
+      <text x="32" y="37" textAnchor="middle">{done}/{total}</text>
+    </svg>
   );
 }
 
 export default function Home() {
   const { state, today } = useStore();
-  const [newTask, setNewTask] = useState(false);
   const [spread, setSpread] = useState(false);
   const [bankFor, setBankFor] = useState<Task | null>(null);
   const [advFor, setAdvFor] = useState<string | null>(null);
@@ -53,26 +50,37 @@ export default function Home() {
   const all = Object.values(state.tasks).filter(inBrand);
 
   const todayPieces = all.filter((t) => isPiece(t) && t.date === today);
-  const stat = (kind: 'story' | 'post') => {
-    const list = todayPieces.filter((t) => t.kind === kind && t.status !== 'omitida');
-    const open = list.filter((t) => ['sin-crear', 'sin-programar'].includes(pieceState(t))).length;
-    const prog = list.filter((t) => pieceState(t) === 'programada').length;
-    return { total: list.length, open, prog };
-  };
-  const st = stat('story');
-  const po = stat('post');
+  const nPosts = todayPieces.filter((t) => t.kind === 'post' && t.status !== 'omitida').length;
+  const nStories = todayPieces.filter((t) => t.kind === 'story' && t.status !== 'omitida').length;
   const unscheduled = madeNotScheduled(state, today).filter(inBrand);
   const late = overdue(state, today).filter(inBrand);
   const missed = missedStories(state, today).filter(inBrand);
+  const [warnList, setWarnList] = useState<'sin-programar' | 'no-subidas' | null>(null);
+  const scrollTo = (id: string) => setWarnList(id === 'no-subidas' ? 'no-subidas' : 'sin-programar');
 
-  const scrollTo = (id: string) => openFold(id);
-
-  // Bloques de trabajo de hoy
+  // Una sola lista: lo que hay que hacer y lo que se sube, ordenado por el día en que se sube.
+  // Si una pieza aún tiene su tarea de «crear» pendiente, sale solo la de crear (para no repetirla).
   const lateWork = late.filter((t) => !isPiece(t));
   const movableLate = lateWork.filter((t) => isMovable(state, t));
-  // Tareas de hoy: todas juntas (de los dos), ordenadas por el día en que se sube lo que crean
-  const todayWork: Task[] = [...lateWork, ...all.filter((t) => !isPiece(t) && t.date === today)].sort(byPublish(state));
-  const todayWorkOpen = todayWork.filter((t) => !isDone(state, t)).length;
+  const covered = new Set(Object.values(state.tasks).filter((t) => t.action === 'crear' && t.status === 'pendiente' && !isPiece(t)).flatMap((t) => t.items ?? []));
+  const tomorrow = addDays(today, 1);
+  const weekEnd = addDays(today, 6);
+  const listFor = (from: ISODate, to: ISODate, withLate: boolean): Task[] => {
+    const work = all.filter((t) => !isPiece(t) && t.date >= from && t.date <= to);
+    const pcs = all.filter((t) => isPiece(t) && t.date >= from && t.date <= to && t.status !== 'omitida' && !covered.has(t.id));
+    return [...(withLate ? lateWork : []), ...work, ...pcs].sort(byPublish(state));
+  };
+  const [tab, setTab] = useState<'hoy' | 'manana' | 'semana'>('hoy');
+  const todayList = listFor(today, today, true);
+  const list = tab === 'hoy' ? todayList : tab === 'manana' ? listFor(tomorrow, tomorrow, false) : listFor(today, weekEnd, true);
+  const doneOf = (t: Task) => isDone(state, t) || (isPiece(t) && ['subida', 'programada'].includes(pieceState(t)));
+  const todayDone = todayList.filter(doneOf).length;
+  const todayOpen = todayList.length - todayDone;
+  const advs = clients.map((c) => ({ c, days: advantage(state, today, c.id).days }));
+  const minA = advs.length ? Math.min(...advs.map((x) => x.days)) : 0;
+  const maxA = advs.length ? Math.max(...advs.map((x) => x.days)) : 0;
+  const tightest = [...advs].sort((x, y) => x.days - y.days)[0]?.c.id;
+  const emptyStory = todayPieces.find((t) => clients.find((c) => c.id === t.clientId)?.storyBank?.length && isEmptyStory(state, t));
 
   // Avisos
   const notices: { text: string; tone: 'warn' | 'bad' | 'ok' | 'mute'; act?: () => void }[] = [];
@@ -87,7 +95,6 @@ export default function Home() {
       tone: ready === pieces.length ? 'ok' : 'mute',
     });
   }
-  const tomorrow = addDays(today, 1);
   const prio = all.filter((t) => isPiece(t) && t.date === tomorrow && t.priority && t.status !== 'omitida');
   for (const c of clients) {
     if (prio.some((t) => t.clientId === c.id)) notices.push({ text: `Mañana es día prioritario para ${c.name}.`, tone: 'mute' });
@@ -109,15 +116,6 @@ export default function Home() {
           <h1>{greeting()}, {me === 'jenni' ? 'Jenni' : 'Sergio'}</h1>
         </div>
       </div>
-      <TileRow
-        label="Accesos rápidos"
-        tiles={[
-          { key: 'tarea', label: 'Nueva tarea', sub: 'Para hoy u otro día', icon: Plus, c: '#ff7a45', onClick: () => setNewTask(true) },
-          { key: 'grabar', label: 'Hoy toca grabación', sub: 'Os dejo el día libre', icon: Camera, c: '#5b7cff', onClick: () => openShootDay({}) },
-          { key: 'subir', label: 'Metricool', sub: 'Subir y programar', icon: ImageUp, c: '#f2a516', onClick: () => go({ name: 'metricool' }) },
-        ]}
-      />
-
       <div className="adv-brands home-brands" role="group" aria-label="Ver por marca">
         <button type="button" aria-pressed={brand === 'all'} onClick={() => setBrand('all')}>Todas</button>
         {allClients.map((c) => (
@@ -125,82 +123,45 @@ export default function Home() {
         ))}
       </div>
 
-      <div className="grid g4" style={{ marginBottom: 16 }}>
-        <Stat swatch="mint" title="Stories de hoy" n={st.open} sub={st.total ? `por subir · ${st.prog} de ${st.total} programadas` : 'Hoy no hay stories'} onClick={() => scrollTo('hoy')} />
-        <Stat swatch="pink" title="Posts de hoy" n={po.open} sub={po.total ? `por subir · ${po.prog} de ${po.total} programados` : 'Hoy no se sube ningún post'} onClick={() => scrollTo('hoy')} />
-        <Stat swatch="butter" title="Sin programar" n={unscheduled.length} sub="hechas, falta Metricool" onClick={() => scrollTo('sin-programar')} />
-        <Stat swatch="lilac" title="Atrasadas" n={late.length} sub={late.length ? 'de días anteriores' : 'Nada pendiente de atrás'} onClick={() => scrollTo('trabajo')} />
-      </div>
-
-      <Fold id="ventaja" className="adv" title="Días de ventaja" sub="Cuántos días tenéis ya hechos por delante · tocad una marca para adelantar">
-        <div className="adv-list">
-          {clients.map((c) => {
-            const a = advantage(state, today, c.id);
-            const p = Math.min(100, Math.round((a.days / 30) * 100));
-            return (
-              <button key={c.id} type="button" className={`adv-row sw-${c.swatch}`} onClick={() => setAdvFor(c.id)}>
-                <b>{c.name}</b>
-                <span className="adv-bar"><i style={{ width: `${Math.max(3, p)}%` }} /></span>
-                <span className="adv-n">{a.days === 0 ? 'Al día' : `${a.days} ${a.days === 1 ? 'día' : 'días'}`}</span>
-                {a.nextGap && <small>Lo siguiente por hacer: {fmtShort(a.nextGap)}</small>}
-              </button>
-            );
-          })}
-        </div>
-      </Fold>
-
       {advFor && <AdvantageSheet clientId={advFor} onClose={() => setAdvFor(null)} />}
 
       <div className="home">
         <div>
-          <Fold id="hoy" title="Hoy se sube" count={todayPieces.filter((t) => ['sin-crear', 'sin-programar'].includes(pieceState(t))).length} hot sub="✓ subida · programada · ✕ hoy no">
-            {todayPieces.length === 0 && <div className="empty">Hoy no hay nada que subir.</div>}
-            {clients.map((c) => {
-              const list = todayPieces.filter((t) => t.clientId === c.id).sort((a, b) => (a.kind === b.kind ? (a.time ?? '99').localeCompare(b.time ?? '99') : a.kind === 'post' ? -1 : 1));
-              if (!list.length) return null;
-              const left = list.filter((t) => ['sin-crear', 'sin-programar'].includes(pieceState(t))).length;
-              const empty = c.storyBank?.length ? list.find((t) => isEmptyStory(state, t)) : undefined;
-              return (
-                <div className={`group sw-${c.swatch}`} key={c.id}>
-                  <div className="group-h">
-                    <a href={`#cliente-${c.id}`} style={{ textDecoration: 'none' }}><b>{c.name}</b></a>
-                    <span style={{ fontSize: 12.5, display: 'flex', gap: 8, alignItems: 'center' }}>
-                      {empty && <button className="btn sm" onClick={() => setBankFor(empty)}>💡 Story de reserva</button>}
-                      {left ? `${left} por cubrir` : 'Todo listo'}
-                    </span>
-                  </div>
-                  {list.map((t) => (
-                    <PieceRow key={t.id} t={t} showClient={false} />
-                  ))}
-                </div>
-              );
-            })}
-          </Fold>
+          <section className="hm-hero">
+            <Ring done={todayDone} total={todayList.length} />
+            <div className="hm-hero-t">
+              <b>{todayOpen === 0 ? (todayList.length ? 'Todo hecho por hoy' : 'Hoy no hay nada') : `${todayOpen} ${todayOpen === 1 ? 'cosa' : 'cosas'} por hacer hoy`}</b>
+              <span className="muted">{nStories || nPosts ? `${[nStories ? `${nStories} ${nStories === 1 ? 'story' : 'stories'}` : '', nPosts ? `${nPosts} ${nPosts === 1 ? 'post' : 'posts'}` : ''].filter(Boolean).join(' y ')} ${nStories + nPosts === 1 ? 'se sube' : 'se suben'} hoy` : 'Hoy no se sube nada'}</span>
+              {unscheduled.length > 0 && <button type="button" className="hm-warn" onClick={() => setWarnList('sin-programar')}><AlertTriangle />{unscheduled.length} {unscheduled.length === 1 ? 'hecha' : 'hechas'} sin programar ›</button>}
+              {missed.length > 0 && <button type="button" className="hm-warn" onClick={() => setWarnList('no-subidas')}><AlertTriangle />{missed.length} {missed.length === 1 ? 'story' : 'stories'} sin marcar esta semana ›</button>}
+            </div>
+          </section>
 
-          <Fold id="trabajo" title="Tareas de hoy" count={todayWorkOpen} defaultOpen={todayWorkOpen > 0} sub={<a href={`#tareas-${me}`}>Ver todas</a>}>
-            {movableLate.length >= 2 && (
-              <div className="gd-late">
-                <span>{movableLate.length} tareas atrasadas. Mejor repartirlas que hacerlas todas hoy.</span>
-                <button className="btn sm" onClick={() => setSpread(true)}><Shuffle />Repartir lo atrasado</button>
-              </div>
-            )}
-            {todayWork.length === 0 ? (
-              <div className="empty" style={{ padding: '6px 2px' }}>Nada para hoy.</div>
-            ) : (
-              <div className="list">{todayWork.map((t) => <TaskRow key={t.id} t={t} />)}</div>
-            )}
-          </Fold>
+          <button type="button" className="hm-adv" onClick={() => tightest && setAdvFor(tightest)}>
+            <span className="hm-bars" aria-hidden="true">{advs.map(({ c, days }) => <i key={c.id} className={`sw-${c.swatch}`} style={{ height: 6 + Math.min(days, 7) * 3.4 }} />)}</span>
+            <span className="hm-adv-t"><b>Días de ventaja</b><span className="muted">{advs.length === 1 ? (minA === 0 ? 'Al día' : `${minA} ${minA === 1 ? 'día' : 'días'} hechos por delante`) : minA === maxA ? `${minA} ${minA === 1 ? 'día' : 'días'} en todas` : `De ${minA} a ${maxA} días por marca`}</span></span>
+            <span className="hm-go">Adelantar<ArrowRight /></span>
+          </button>
 
-          {unscheduled.length > 0 && (
-            <Fold id="sin-programar" title="Hechas sin programar" count={unscheduled.length} hot sub="Programadlas en Metricool y marcad el calendario">
-              <div className="list">{unscheduled.map((t) => <PieceRow key={t.id} t={t} showDate />)}</div>
-            </Fold>
+          <div className="seg hm-seg" role="tablist">
+            {([['hoy', 'Hoy'], ['manana', 'Mañana'], ['semana', 'Semana']] as const).map(([k, l]) => (
+              <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
+            ))}
+          </div>
+
+          {tab === 'hoy' && movableLate.length >= 2 && (
+            <div className="gd-late">
+              <span>{movableLate.length} tareas atrasadas. Mejor repartirlas que hacerlas todas hoy.</span>
+              <button className="btn sm" onClick={() => setSpread(true)}><Shuffle />Repartir lo atrasado</button>
+            </div>
           )}
-
-          {missed.length > 0 && (
-            <Fold id="no-subidas" title="No subidas" count={missed.length} hot sub="Ni ✓ ni ✕: posible olvido">
-              <div className="list">{missed.map((t) => <PieceRow key={t.id} t={t} showDate />)}</div>
-            </Fold>
+          {tab === 'hoy' && emptyStory && (
+            <button type="button" className="hm-bank" onClick={() => setBankFor(emptyStory)}>💡 Hay una story vacía hoy: usar una story de reserva</button>
+          )}
+          {list.length === 0 ? (
+            <div className="empty">{tab === 'hoy' ? 'Nada para hoy.' : tab === 'manana' ? 'Nada para mañana.' : 'Nada esta semana.'}</div>
+          ) : (
+            <div className="list tc-list">{list.map((t) => <CardRow key={t.id} t={t} />)}</div>
           )}
         </div>
 
@@ -269,9 +230,14 @@ export default function Home() {
 
         </div>
       </div>
-      {newTask && <NewTaskSheet onClose={() => setNewTask(false)} />}
       {spread && <SpreadLateSheet late={movableLate} onClose={() => setSpread(false)} />}
       {bankFor && <StoryBankPicker task={bankFor} onClose={() => setBankFor(null)} />}
+      {warnList && (
+        <Modal title={warnList === 'sin-programar' ? 'Hechas sin programar' : 'Stories sin marcar'} onClose={() => setWarnList(null)}>
+          <p className="muted" style={{ marginTop: 0 }}>{warnList === 'sin-programar' ? 'Están terminadas pero falta programarlas en Metricool y marcarlas.' : 'Ni ✓ ni ✕: puede que se os olvidara subirlas o marcarlas.'}</p>
+          <div className="list">{(warnList === 'sin-programar' ? unscheduled : missed).map((t) => <PieceRow key={t.id} t={t} showDate />)}</div>
+        </Modal>
+      )}
     </>
   );
 }

@@ -155,7 +155,7 @@ export function useTint(t: Task, on = true): string {
   return c ? ` tinted sw-${c.swatch}` : '';
 }
 
-function usePieceSwipe(t: Task) {
+export function usePieceSwipe(t: Task) {
   const { api, state, today } = useStore();
   const nm = nextMark(t, today);
   return {

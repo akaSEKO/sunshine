@@ -5,6 +5,17 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.25',
+    date: '2026-12-14',
+    title: 'Inicio nuevo, más limpio',
+    items: [
+      { e: '🏠', t: 'Todo en una lista', d: 'Inicio ahora es una sola lista con lo que toca hacer y lo que se sube, con pestañas Hoy · Mañana · Semana. Cada tarea lleva el día delante, la marca con su color, qué es (post, story, reel…) y una píldora con qué hay que hacer.' },
+      { e: '⭕', t: 'Cómo vais hoy', d: 'Arriba, un círculo con lo hecho hoy. Si hay piezas hechas sin programar o stories sin marcar, sale un aviso pequeño en ámbar: tocadlo para verlas.' },
+      { e: '⏩', t: 'Días de ventaja', d: 'Una tarjeta con los días de ventaja de cada marca y el botón «Adelantar», para los días que queráis ir por delante.' },
+      { e: '➕', t: 'Botones siempre a mano', d: 'Arriba, junto a vuestra foto: Nueva tarea, Hoy toca grabación y Metricool, en cualquier página.' },
+    ],
+  },
+  {
     v: '1.24',
     date: '2026-12-14',
     title: 'Textos que traen gente y tareas juntas',

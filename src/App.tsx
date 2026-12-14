@@ -7,7 +7,9 @@ import { WhatsNewHost } from './components/WhatsNew';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from './store/store';
 import { go, useRoute, type Route } from './router';
-import { CalendarCheck2 } from 'lucide-react';
+import { CalendarCheck2, Camera, Plus } from 'lucide-react';
+import { NewTaskSheet } from './components/TaskSheet';
+import { openShootDay } from './components/ShootDay';
 import { SKINS } from './domain/types';
 import { ToastHost } from './components/ui';
 import { TaskSheetHost } from './components/TaskSheet';
@@ -78,6 +80,7 @@ export default function App() {
   const route = useRoute();
   const [flash, setFlash] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [newTask, setNewTask] = useState(false);
   // Arranque en frío: carga (siempre) → botones de acceso → app. Si se vuelve con la app abierta, sigue donde estaba.
   const [boot, setBoot] = useState<'splash' | 'hub' | 'app'>('splash');
   const [splashOn, setSplashOn] = useState(true);
@@ -205,6 +208,8 @@ export default function App() {
         </button>
         <div className="tb-r">
           <SyncDot />
+          <button className="tb-btn" onClick={() => { ui('tap'); setNewTask(true); }} aria-label="Nueva tarea" title="Nueva tarea"><Plus /></button>
+          <button className="tb-btn" onClick={() => { ui('tap'); openShootDay({}); }} aria-label="Hoy toca grabación" title="Hoy toca grabación"><Camera /></button>
           <button className={`tb-mc${route.name === 'metricool' ? ' on' : ''}`} onClick={() => { ui('tap'); go({ name: 'metricool' }); }} aria-label="Ir a Metricool" title="Metricool">
             <CalendarCheck2 />
           </button>
@@ -220,6 +225,7 @@ export default function App() {
       <Assistant onFlash={() => setFlash(true)} />
 
       {menu && <AppMenu onClose={() => setMenu(false)} />}
+      {newTask && <NewTaskSheet onClose={() => setNewTask(false)} />}
       {flash && <FlashSheet onClose={() => setFlash(false)} />}
       <TaskSheetHost />
       <ComposerHost />
