@@ -247,7 +247,20 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     // Qué modelo usa cada grupo (Ajustes → Conexiones → Banano); se guarda en el servidor para los dos móviles
     const models = (await sb.from('app_secrets').select('value').eq('key', 'ai_models').maybeSingle()).data?.value ?? undefined;
     const r = await assistant(env.ANTHROPIC_API_KEY, { ...body, models });
+    if (r.spent?.length) await recordSpend(env, sb, r.spent).catch((e) => console.error('gasto', e));
     return json(r.data, r.status);
+  }
+  if (path === '/api/ai/spend') {
+    // Saldo de Banano: lo recargado (en $, como en la consola de Anthropic) y lo gastado desde entonces
+    if (body?.set) {
+      const budget = Number(body.set.budget);
+      if (!(budget > 0 && budget < 100000)) return json({ error: 'Cantidad no válida' }, 400);
+      const v: SpendState = { spent: 0, budget, since: new Date().toISOString(), warned: false };
+      await sb.from('app_secrets').upsert({ key: 'ai_spend', value: v }, { onConflict: 'key' });
+      return json(v);
+    }
+    const v = (await sb.from('app_secrets').select('value').eq('key', 'ai_spend').maybeSingle()).data?.value as SpendState | undefined;
+    return json(v ?? { spent: 0 });
   }
   if (path === '/api/ai/models') {
     const ok = (v: unknown) => v === 'haiku' || v === 'sonnet' || v === 'opus';
@@ -544,6 +557,30 @@ async function linkInfo(raw: string): Promise<{ platform: string; title?: string
     return { platform, title: d.title?.slice(0, 500), author: d.author_name, thumb };
   } catch (e) {
     return { platform, error: String((e as Error).message ?? e) };
+  }
+}
+
+/* ---------- Gasto de Banano (aviso del 95 %) ---------- */
+// No se puede leer el saldo de Anthropic con la clave de la API: Sunshine suma lo que cuesta cada respuesta.
+interface SpendState { spent: number; budget?: number; since?: string; warned?: boolean }
+// $ por millón de tokens (entrada, salida). Escribir en la caché cuesta 1,25× la entrada; leerla, 0,1×.
+const PRICES: [RegExp, number, number][] = [[/haiku/, 0.1, 0.5], [/opus/, 4, 20], [/sonnet/, 2, 10]];
+function costOf(model: string, u: any): number {
+  const [, i, o] = PRICES.find(([re]) => re.test(model)) ?? PRICES[2];
+  const inTok = (u?.input_tokens ?? 0) + 1.25 * (u?.cache_creation_input_tokens ?? 0) + 0.1 * (u?.cache_read_input_tokens ?? 0);
+  return (inTok * i + (u?.output_tokens ?? 0) * o) / 1e6;
+}
+async function recordSpend(env: Env, sb: SupabaseClient, spent: { model: string; usage: any }[]) {
+  const add = spent.reduce((n, x) => n + costOf(x.model, x.usage), 0);
+  if (!add) return;
+  const cur = ((await sb.from('app_secrets').select('value').eq('key', 'ai_spend').maybeSingle()).data?.value as SpendState | undefined) ?? { spent: 0 };
+  const next: SpendState = { ...cur, spent: Math.round(((cur.spent ?? 0) + add) * 1e6) / 1e6 };
+  const over = !!next.budget && next.spent >= next.budget * 0.95;
+  if (over && !cur.warned) next.warned = true;
+  await sb.from('app_secrets').upsert({ key: 'ai_spend', value: next }, { onConflict: 'key' });
+  if (over && !cur.warned) {
+    const members = ((await sb.from('members').select('name')).data ?? []).map((m) => m.name as UserId);
+    await sendTo(env, sb, members, { title: '⚠️ Saldo de Banano', body: 'Habéis gastado el 95 % de Banano. Acordaos de recargarlo.', url: '/#inicio', tag: 'ai-spend' });
   }
 }
 

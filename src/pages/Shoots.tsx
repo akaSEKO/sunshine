@@ -173,7 +173,6 @@ export default function Shoots({ embedded }: { embedded?: boolean } = {}) {
       ) : (
         <div className="page-head">
           <div>
-            <p className="kicker">Semanas 3 y 4: rodajes, fotografía y reuniones</p>
             <h1>Rodajes y reuniones</h1>
           </div>
           <div className="actions">

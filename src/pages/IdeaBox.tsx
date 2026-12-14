@@ -2,7 +2,9 @@
 // Banano las analiza (qué son, cómo se harían, en qué época encajan) y las usa al generar los planes de contenido.
 import Flash from './Flash';
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react';
-import { Brain, Compass, ExternalLink, Instagram, Search, ImagePlus, Lightbulb, Link2, Loader2, PenLine, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { Brain, Compass, ExternalLink, Instagram, Search, ImagePlus, Lightbulb, Link2, Loader2, PenLine, Plus, Sparkles, Trash2, X, SlidersHorizontal } from 'lucide-react';
+import { BrandChips, BrandLogo } from '../components/BrandChips';
+import { useBrandPick } from '../lib/brandPick';
 import { uid, useStore } from '../store/store';
 import type { Client, ContentIdea, IdeaKind } from '../domain/types';
 import { IDEA_KINDS, MONTHS, ideaTitle, kindOfLink, linksIn, platformOf } from '../domain/ideas';
@@ -41,12 +43,17 @@ const seasonLabel = (i: ContentIdea) => {
 export default function IdeaBox({ clientId, embedded }: { clientId?: string; embedded?: boolean }) {
   const { state, api, today } = useStore();
   const clients = state.clients.filter((c) => !c.archived);
-  const [brand, setBrand] = useState<string>(clientId ?? 'todas');
+  const [localBrand, setLocalBrand] = useState<string>(clientId ?? 'todas');
+  const [gBrand, setGBrand] = useBrandPick();
+  // Fuera de la ficha de una marca, la marca es la elegida en toda la app («all» = todas)
+  const brand = embedded ? localBrand : gBrand === 'all' ? 'todas' : gBrand;
+  const setBrand = (b: string) => (embedded ? setLocalBrand(b) : setGBrand(b === 'todas' ? 'all' : b));
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [kind, setKind] = useState<'todos' | IdeaKind>('todos');
   const [show, setShow] = useState<'todas' | 'libres' | 'usadas'>('todas');
   const [editing, setEditing] = useState<ContentIdea | 'new' | null>(null);
   const [busy, setBusy] = useState('');
-  useEffect(() => { if (clientId) setBrand(clientId); }, [clientId]);
+  useEffect(() => { if (clientId) setLocalBrand(clientId); }, [clientId]);
 
   const inbox = state.ideas.filter((i) => i.inbox).length;
   const [viewing, setViewing] = useState<ContentIdea | null>(null);
@@ -96,33 +103,27 @@ export default function IdeaBox({ clientId, embedded }: { clientId?: string; emb
       {!embedded && (
         <div className="page-head">
           <div>
-            <p className="kicker">Notas rápidas y referencias que os gustan, por marca · Banano las usa en los planes</p>
             <h1>Biblioteca</h1>
           </div>
           <button className="btn primary" onClick={() => { ui('open'); setEditing('new'); }}><Plus />Añadir</button>
         </div>
       )}
       {!embedded && <Flash embedded />}
-      {!embedded && (
-        <div className="chips-row" style={{ marginBottom: 12 }}>
-          <button className="chip-btn" aria-pressed={brand === 'todas'} onClick={() => setBrand('todas')}>Todas</button>
-          {clients.map((c) => {
-            const n = state.ideas.filter((i) => i.clientId === c.id).length;
-            return <button key={c.id} className="chip-btn ib-chip" style={{ ['--c' as string]: planMain(c) }} aria-pressed={brand === c.id} onClick={() => setBrand(c.id)}>{c.name}{n ? <small className="ib-count">{n}</small> : null}</button>;
-          })}
-        </div>
-      )}
+      {!embedded && <BrandChips />}
       {inbox > 0 && (
         <button className="note lb-inbox" onClick={reopenInbox}>
           📲 {inbox === 1 ? 'Hay 1 post' : `Hay ${inbox} posts`} de Instagram por clasificar · <b>Elegir marca</b>
         </button>
       )}
       <section className="card ib-bar">
-        <div className="ib-filters">
-          <Seg value={kind} onChange={setKind} options={[{ v: 'todos', l: 'Todo' }, ...IDEA_KINDS.map((k) => ({ v: k, l: k }))]} />
-          <Seg value={show} onChange={setShow} options={[{ v: 'todas', l: 'Todas' }, { v: 'libres', l: 'Sin usar' }, { v: 'usadas', l: 'Usadas' }]} />
-        </div>
+        {filtersOpen && (
+          <div className="ib-filters">
+            <Seg value={kind} onChange={setKind} options={[{ v: 'todos', l: 'Todo' }, ...IDEA_KINDS.map((k) => ({ v: k, l: k }))]} />
+            <Seg value={show} onChange={setShow} options={[{ v: 'todas', l: 'Todas' }, { v: 'libres', l: 'Sin usar' }, { v: 'usadas', l: 'Usadas' }]} />
+          </div>
+        )}
         <div className="ib-ai">
+          <button type="button" className={`btn sm fbtn2${kind !== 'todos' || show !== 'todas' ? ' on' : ''}`} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)}><SlidersHorizontal />Filtros{(kind !== 'todos' ? 1 : 0) + (show !== 'todas' ? 1 : 0) ? <em>{(kind !== 'todos' ? 1 : 0) + (show !== 'todas' ? 1 : 0)}</em> : null}</button>
           {embedded && <button className="btn sm" onClick={() => setEditing('new')}><Plus />Nueva idea</button>}
           <button className="btn sm primary" disabled={!pending.length || !!busy || !cloudEnabled} onClick={analyze}>
             {busy ? <Loader2 className="spin" /> : <Brain />}Analizar con Banano{pending.length ? ` (${pending.length} ${pending.length === 1 ? 'nueva' : 'nuevas'})` : ''}
@@ -133,7 +134,7 @@ export default function IdeaBox({ clientId, embedded }: { clientId?: string; emb
         {busy && <p className="note" style={{ margin: '10px 0 0' }}><Loader2 className="spin" /> {busy}</p>}
       </section>
 
-      {list.length === 0 ? (
+      {list.length === 0 && !(brand === 'todas' && !embedded) ? (
         <section className="card ib-empty">
           <Lightbulb />
           <p><b>{all.length ? 'Nada con estos filtros.' : `Todavía no hay nada${cur ? ` de ${cur.name}` : ''}.`}</b><br />Desde Instagram, «Compartir» → «Enviar a Sunshine» (el atajo del iPhone) y aquí se guarda con su texto y sus hashtags. También podéis añadir ideas propias. Banano las tiene en cuenta al hacer los planes, cada una en su época.</p>
@@ -141,18 +142,20 @@ export default function IdeaBox({ clientId, embedded }: { clientId?: string; emb
         </section>
       ) : (
         brand === 'todas' && !embedded ? (
-          // En «Todas», agrupadas por marca y con su color
-          clients.filter((c) => list.some((i) => i.clientId === c.id)).map((c) => {
-            const mine = list.filter((i) => i.clientId === c.id);
-            return (
-              <section key={c.id} className="ib-group" style={{ ['--c' as string]: planMain(c) }}>
-                <button className="ib-group-h" onClick={() => setBrand(c.id)}>{c.name}<small>{mine.length}</small></button>
-                <div className="ib-grid">
-                  {mine.map((i) => <IdeaCard key={i.id} idea={i} client={c} showBrand={false} onEdit={() => setEditing(i)} onOpen={() => setViewing(i)} />)}
-                </div>
-              </section>
-            );
-          }).concat(
+          // En «Todas», una carpeta por marca (1.26): tocadla para ver lo suyo
+          [<div key="folders" className="ib-folders">
+            {clients.map((c) => {
+              const n = list.filter((i) => i.clientId === c.id).length;
+              const free = list.filter((i) => i.clientId === c.id && !i.usedInPlan && !i.usedIn).length;
+              return (
+                <button key={c.id} type="button" className={`ib-folder sw-${c.swatch}`} onClick={() => { ui('tap'); setBrand(c.id); }}>
+                  <BrandLogo c={c} />
+                  <b>{c.name}</b>
+                  <small>{n} {n === 1 ? 'idea' : 'ideas'}{n ? ` · ${free} sin usar` : ''}</small>
+                </button>
+              );
+            })}
+          </div>].concat(
             // Las de marcas archivadas o borradas no se pierden: van al final
             list.some((i) => !clients.some((c) => c.id === i.clientId))
               ? [

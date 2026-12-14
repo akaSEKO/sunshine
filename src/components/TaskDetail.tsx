@@ -17,9 +17,10 @@ import {
   Type, GraduationCap, Copy, Plus, WandSparkles, Hand, Loader2, RotateCcw, Undo2, Eraser,
 } from 'lucide-react';
 import { useMedia } from '../lib/media';
+import { DayBox } from './CardRow';
 import { useStore } from '../store/store';
 import type { PostCard, Task } from '../domain/types';
-import { claimOf, customTitle, isBatch, isPiece, itemsOf, kindLabel, notesOf, pieceState, taskLabel } from '../domain/selectors';
+import { claimOf, customTitle, isBatch, isPiece, itemsOf, kindLabel, notesOf, pieceState, taskLabel, actionOf, publishDate, ACT_LABEL, pieceType } from '../domain/selectors';
 import { addDays, capitalize, fmtLong, monthName } from '../domain/dates';
 import { withDays } from '../domain/plans';
 import { marksOf, toggleMark, type Mark } from '../lib/marks';
@@ -371,16 +372,13 @@ function Hero({ d, compact }: { d: D; compact?: boolean }) {
   const Icon = formatIcon(t, card);
   const title = customTitle(t) || card?.title || (isPiece(t) ? '' : t.title);
   const kind = isPiece(t) ? (t.kind === 'story' ? 'Story' : card?.format || 'Post') : kindLabel(t);
+  const act = actionOf(t);
   return (
-    <div className={`td-hero${compact ? ' compact' : ''}`} style={{ ['--hc' as any]: color }}>
-      <div className="td-hero-ic"><Icon /></div>
+    <div className={`td-hero td-card${compact ? ' compact' : ''}${client ? ` sw-${client.swatch}` : ''}`} style={{ ['--hc' as any]: color }}>
+      <DayBox d={publishDate(d.state, t)} today={d.today} />
       <div className="td-hero-t">
-        <div className="td-hero-k">
-          <span>{kind}</span>
-          <ActTag t={t} />
-          {client && <span className={`chip sw-${client.swatch}`}>{client.name}</span>}
-          {t.priority && <span className="td-star"><Star />Prioridad</span>}
-        </div>
+        <b className="td-brand">{client?.name ?? kind}</b>
+        <span className="td-line"><Icon />{pieceType(d.state, d.piece ?? t) ?? kind}{act ? <em className={`a-${act}`}> · {ACT_LABEL[act]}</em> : null}{t.priority && <span className="td-star"><Star />Prioridad</span>}</span>
         <h3>{title || <em>{isPiece(t) ? `${kind} sin título todavía` : 'Sin título'}</em>}</h3>
         <p>{capitalize(fmtLong(t.date))}{timeLabel(t) ? ` · ${timeLabel(t)}` : ''} · {WHO[t.assignee]}</p>
       </div>

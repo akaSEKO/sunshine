@@ -9,6 +9,9 @@ import { type ISODate, addDays, capitalize, diffDays, fmtDayMonth, fmtLong, fmtR
 import type { Task } from '../domain/types';
 import { PieceRow, TaskRow, openTask } from '../components/tasks';
 import { CardRow } from '../components/CardRow';
+import { BrandChips } from '../components/BrandChips';
+import { useBrandPick } from '../lib/brandPick';
+import { spendRatio, useAiSpend } from '../lib/aiSpend';
 import { unreadNotes, taskLabel, advantageTodo } from '../domain/selectors';
 import { Modal } from '../components/ui';
 import { Linkified } from '../components/Notes';
@@ -42,7 +45,8 @@ export default function Home() {
   const [bankFor, setBankFor] = useState<Task | null>(null);
   const [advFor, setAdvFor] = useState<string | null>(null);
   // Filtro por marca: al entrar en Inicio siempre empieza en «Todas»
-  const [brand, setBrand] = useState<string>('all');
+  const [brand] = useBrandPick();
+  const [spend] = useAiSpend();
   const me = state.currentUser;
   const allClients = state.clients.filter((c) => !c.archived);
   const clients = brand === 'all' ? allClients : allClients.filter((c) => c.id === brand);
@@ -116,12 +120,7 @@ export default function Home() {
           <h1>{greeting()}, {me === 'jenni' ? 'Jenni' : 'Sergio'}</h1>
         </div>
       </div>
-      <div className="adv-brands home-brands" role="group" aria-label="Ver por marca">
-        <button type="button" aria-pressed={brand === 'all'} onClick={() => setBrand('all')}>Todas</button>
-        {allClients.map((c) => (
-          <button key={c.id} type="button" className={`sw-${c.swatch}`} aria-pressed={brand === c.id} onClick={() => setBrand(c.id)}>{c.name}</button>
-        ))}
-      </div>
+      <BrandChips />
 
       {advFor && <AdvantageSheet clientId={advFor} onClose={() => setAdvFor(null)} />}
 
@@ -132,6 +131,7 @@ export default function Home() {
             <div className="hm-hero-t">
               <b>{todayOpen === 0 ? (todayList.length ? 'Todo hecho por hoy' : 'Hoy no hay nada') : `${todayOpen} ${todayOpen === 1 ? 'cosa' : 'cosas'} por hacer hoy`}</b>
               <span className="muted">{nStories || nPosts ? `${[nStories ? `${nStories} ${nStories === 1 ? 'story' : 'stories'}` : '', nPosts ? `${nPosts} ${nPosts === 1 ? 'post' : 'posts'}` : ''].filter(Boolean).join(' y ')} ${nStories + nPosts === 1 ? 'se sube' : 'se suben'} hoy` : 'Hoy no se sube nada'}</span>
+              {(spendRatio(spend) ?? 0) >= 0.95 && <button type="button" className="hm-warn" onClick={() => go({ name: 'ajustes' })}><AlertTriangle />Habéis gastado el {Math.min(100, Math.round((spendRatio(spend) ?? 0) * 100))} % de Banano. Acordaos de recargarlo</button>}
               {unscheduled.length > 0 && <button type="button" className="hm-warn" onClick={() => setWarnList('sin-programar')}><AlertTriangle />{unscheduled.length} {unscheduled.length === 1 ? 'hecha' : 'hechas'} sin programar ›</button>}
               {missed.length > 0 && <button type="button" className="hm-warn" onClick={() => setWarnList('no-subidas')}><AlertTriangle />{missed.length} {missed.length === 1 ? 'story' : 'stories'} sin marcar esta semana ›</button>}
             </div>
@@ -187,21 +187,6 @@ export default function Home() {
               </div>
             </section>
           )}
-          <section className="card">
-            <div className="card-h"><h3>Avisos</h3></div>
-            {notices.length === 0 ? (
-              <div className="empty">Todo en orden.</div>
-            ) : (
-              <div className="list">
-                {notices.map((n, i) => (
-                  <div className="trow" key={i} style={{ cursor: n.act ? 'pointer' : undefined }} onClick={n.act}>
-                    <span className={`dot`} style={{ background: n.tone === 'bad' ? 'var(--bad)' : n.tone === 'warn' ? 'var(--warn)' : n.tone === 'ok' ? 'var(--ok)' : 'var(--line-2)' }} />
-                    <div className="body"><div className="title" style={{ fontWeight: 500 }}>{n.text}</div></div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
 
           <section className="card">
             <div className="card-h">

@@ -1,7 +1,7 @@
 // Ajustes divididos en apartados: un botón grande por apartado; cada uno abre su página.
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  Bell, BrainCircuit, CalendarOff, ChevronLeft, Database, Feather, Palette, Plug, Repeat, Share, Smartphone, Store,
+  Bell, BrainCircuit, CalendarOff, ChevronLeft, ChevronRight, Database, Feather, Palette, Plug, Repeat, Share, Smartphone, Store,
 } from 'lucide-react';
 import { useStore } from '../store/store';
 import { SKINS } from '../domain/types';
@@ -23,6 +23,8 @@ export const SECTIONS: Meta[] = [
   { key: 'conexiones', title: 'Conexiones', sub: 'Ayudante (Claude) y Metricool', icon: Plug, c: '#8cc8ff', c2: '#3f8cff', group: 'app' },
   { key: 'datos', title: 'Datos y copias', sub: 'Exportar y copia de seguridad', icon: Database, c: '#b9a3ff', c2: '#7c5cff', group: 'app' },
 ];
+
+const GROUP_LABEL = { tu: 'Para ti', equipo: 'Marcas y Banano', app: 'La app' } as const;
 
 function Ic({ m, size = 44 }: { m: Meta; size?: number }) {
   const I = m.icon;
@@ -88,20 +90,24 @@ export function SettingsLayout({ content, kicker }: { content: Record<SectionKey
     <>
       <div className="page-head">
         <div>
-          <p className="kicker">Todo en su sitio</p>
           <h1>Ajustes</h1>
         </div>
       </div>
       <Profile kicker={kicker} onTheme={() => pick('apariencia')} />
-      <div className="st-grid">
-        {SECTIONS.map((m) => (
-          <button key={m.key} className="st-tile" style={{ ['--c' as any]: m.c, ['--c2' as any]: m.c2 }} onClick={() => pick(m.key)}>
-            <Ic m={m} size={48} />
-            <b>{m.title}</b>
-            <small>{m.sub}</small>
-          </button>
-        ))}
-      </div>
+      {(['tu', 'equipo', 'app'] as const).map((g) => (
+        <div key={g} className="st-group">
+          <h4>{GROUP_LABEL[g]}</h4>
+          <div className="st-list">
+            {SECTIONS.filter((m) => m.group === g).map((m) => (
+              <button key={m.key} className="st-row" onClick={() => pick(m.key)}>
+                <Ic m={m} size={34} />
+                <span><b>{m.title}</b><small>{m.sub}</small></span>
+                <ChevronRight className="st-chev" />
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
     </>
   );
 }

@@ -6,6 +6,7 @@ import type { Expense, Fee, FinanceDoc, Payment } from '../domain/types';
 import { eur, feeStatus, monthTotals, monthlyOfExpense, paymentsOf } from '../domain/finance';
 import { capitalize, fmtDayMonth, fmtMonthYear, fmtShort, monthName } from '../domain/dates';
 import { ClientChip, Field, Modal, Seg, toast } from '../components/ui';
+import { BrandLogo } from '../components/BrandChips';
 
 const FREQ: Fee['frequency'][] = ['mensual', 'trimestral', 'anual', 'puntual'];
 
@@ -31,44 +32,39 @@ export default function Finance() {
         </div>
       </div>
 
-      <div className="grid g4 stats">
-        <div className="card stat"><span className="muted">Cobrado este mes</span><b>{eur(tot.received)}</b></div>
-        <div className="card stat"><span className="muted">Previsto al mes</span><b>{eur(tot.expected)}</b></div>
-        <div className="card stat"><span className="muted">Gastos al mes</span><b>{eur(tot.spend)}</b></div>
-        <div className="card stat"><span className="muted">Queda (previsto)</span><b>{eur(tot.expectedProfit)}</b></div>
+      <div className="fin-sum">
+        <div><small>Cobrado</small><b>{eur(tot.received)}</b></div>
+        <div><small>Previsto</small><b>{eur(tot.expected)}</b></div>
+        <div><small>Gastos</small><b>{eur(tot.spend)}</b></div>
+        <div><small>Queda</small><b className={tot.expectedProfit >= 0 ? 'ok' : 'bad'}>{eur(tot.expectedProfit)}</b></div>
+      </div>
+
+      <div className="list cl-list">
+        {clients.map((c) => {
+          const f = fees.find((x) => x.clientId === c.id);
+          const st = f ? feeStatus(f, fin, today) : undefined;
+          const last = paymentsOf(fin, c.id)[0];
+          return (
+            <div className={`crow cl-row fin-row sw-${c.swatch}`} key={c.id}>
+              <BrandLogo c={c} />
+              <button type="button" className="tc-body fin-b" onClick={() => setHist(c.id)}>
+                <b className="tc-brand">{c.name}</b>
+                <span className="cl-sub">{f ? `${eur(f.amount)} · ${f.frequency}${f.frequency !== 'puntual' ? ` · día ${f.day}` : ''}` : 'Sin cuota apuntada'}{last ? ` · último ${fmtShort(last.date)}` : ''}</span>
+              </button>
+              {st?.pending ? (
+                <button type="button" className="tc-act fin-pend" onClick={() => setPay(newPay(c.id, f?.amount ?? 0))}>Pendiente{st.daysLate ? ` · ${st.daysLate} d` : ''}</button>
+              ) : f ? (
+                <button type="button" className="tc-act fin-ok" onClick={() => setPay(newPay(c.id, f.amount))} title="Apuntar otro cobro">✓ Al día</button>
+              ) : null}
+              <button className="icon-btn ghost" aria-label="Cuota" onClick={() => setFee(f ?? { id: uid(), kind: 'tarifa', clientId: c.id, amount: 0, frequency: 'mensual', day: 1, active: true })}><Pencil /></button>
+            </div>
+          );
+        })}
       </div>
 
       <div style={{ marginTop: 16 }}><ProfitCard /></div>
 
-      <div className="home" style={{ marginTop: 16 }}>
-        <section className="card">
-          <div className="card-h"><h2>Clientes</h2><span className="sub">Lo que paga cada uno</span></div>
-          <div className="list">
-            {clients.map((c) => {
-              const f = fees.find((x) => x.clientId === c.id);
-              const st = f ? feeStatus(f, fin, today) : undefined;
-              const last = paymentsOf(fin, c.id)[0];
-              return (
-                <div className="trow" key={c.id} style={{ flexWrap: 'wrap' }}>
-                  <div className="body" onClick={() => setHist(c.id)} style={{ minWidth: 180 }}>
-                    <div className="title" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><ClientChip client={c} /></div>
-                    <div className="meta">
-                      {f ? <span className="tag">{eur(f.amount)} · {f.frequency}{f.frequency !== 'puntual' ? ` · día ${f.day}` : ''}</span> : <span className="tag">Sin tarifa</span>}
-                      {st?.pending && <span className="pill bad">Pendiente{st.daysLate ? ` · ${st.daysLate} d` : ''}</span>}
-                      {st && !st.pending && st.nextDue && <span className="tag">Próximo: {fmtDayMonth(st.nextDue)}</span>}
-                      {last && <span className="tag">Último pago: {fmtShort(last.date)} · {eur(last.amount)}</span>}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <button className="btn sm" onClick={() => setPay(newPay(c.id, f?.amount ?? 0))}><Plus />Cobro</button>
-                    <button className="icon-btn ghost" aria-label="Tarifa" onClick={() => setFee(f ?? { id: uid(), kind: 'tarifa', clientId: c.id, amount: 0, frequency: 'mensual', day: 1, active: true })}><Pencil /></button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
+      <div style={{ marginTop: 16 }}>
         <section className="card">
           <div className="card-h">
             <h2>Gastos</h2>

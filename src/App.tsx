@@ -106,15 +106,7 @@ export default function App() {
     setBadge(n);
   }, [state, today, mode]);
 
-  // Al iniciar sesión, también se entra por los botones de acceso
-  const wasOut = useRef(false);
-  useEffect(() => {
-    if (auth === 'fuera' || auth === 'recuperar' || auth === 'sin-alta') wasOut.current = true;
-    if (auth === 'dentro' && wasOut.current && boot === 'app') {
-      wasOut.current = false;
-      setBoot('hub');
-    }
-  }, [auth, boot]);
+  // 1.26: al abrir (o al iniciar sesión) se entra directo a la app; los botones de acceso siguen tocando «sunshine»
 
   // Tocar «sunshine» (o «Ver los botones de acceso») vuelve a los botones de acceso
   useEffect(() => {
@@ -149,8 +141,8 @@ export default function App() {
     if (ready) try { localStorage.setItem('sunshine.boot', 'ok'); } catch { /* nada */ }
   }, [ready]);
   const splashLeave = useCallback(() => {
-    setBoot(skipHub.current || (mode === 'nube' && auth !== 'dentro') ? 'app' : 'hub');
-  }, [mode, auth]);
+    setBoot('app');
+  }, []);
   const splashGone = useCallback(() => setSplashOn(false), []);
 
   // Mientras están la carga, los botones de acceso o el menú, la página de debajo no se mueve

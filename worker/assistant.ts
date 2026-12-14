@@ -17,7 +17,10 @@ export function clean<T>(v: T): T {
   return v;
 }
 
-export async function assistant(key: string | undefined, body: any): Promise<{ status: number; data: unknown }> {
+/** Lo que ha gastado cada llamada (modelo y tokens), para el aviso del 95 % del saldo. */
+export type Spent = { model: string; usage: any }[];
+
+export async function assistant(key: string | undefined, body: any): Promise<{ status: number; data: unknown; spent?: Spent }> {
   if (!key) return { status: 503, data: { error: 'Falta el secreto ANTHROPIC_API_KEY en Cloudflare.' } };
   const ctx = clean(body?.context) as AssistantContext | undefined;
   const all: any[] = clean(Array.isArray(body?.messages) ? body.messages : []);
@@ -57,13 +60,16 @@ export async function assistant(key: string | undefined, body: any): Promise<{ s
         messages: cacheFirstBlock(msgs),
       }),
     });
+  const spent: Spent = [];
   let r = await call(messages);
   let data = (await r.json().catch(() => ({}))) as any;
+  if (data?.usage) spent.push({ model, usage: data.usage });
   // Si ha contestado con texto en vez de con la herramienta, se le pide otra vez (una sola)
   if (r.ok && forced && !data?.content?.some((b: any) => b?.type === 'tool_use' && b.name === forced.name)) {
     const again = [...messages, { role: 'assistant', content: data.content }, { role: 'user', content: `Usa ahora la herramienta ${forced.name} con todo lo que te he pedido.` }];
     const r2 = await call(again);
     const d2 = (await r2.json().catch(() => ({}))) as any;
+    if (d2?.usage) spent.push({ model, usage: d2.usage });
     if (r2.ok) { r = r2; data = d2; }
   }
   if (!r.ok) {
@@ -72,7 +78,7 @@ export async function assistant(key: string | undefined, body: any): Promise<{ s
       return { status: 402, data: { error: 'Se han acabado los créditos de Banano. Recargad en la consola de Anthropic (platform.claude.com → Billing) y vuelve a funcionar al momento.', credits: true } };
     return { status: 502, data: { error: r.status === 401 ? 'La clave ANTHROPIC_API_KEY no es válida.' : r.status === 429 ? 'Demasiadas peticiones; prueba en un momento.' : r.status === 529 || r.status === 503 ? 'Claude está saturado ahora mismo; prueba en un minuto.' : msg } };
   }
-  return { status: 200, data: { content: data.content, stop_reason: data.stop_reason } };
+  return { status: 200, data: { content: data.content, stop_reason: data.stop_reason }, spent };
 }
 
 /** Marca para caché el primer bloque largo de la primera petición (suele ser la ficha de la marca). */
@@ -106,7 +112,7 @@ function splitSystem(full: string): { type: 'text'; text: string; cache_control?
   ];
 }
 
-async function pieceChat(key: string, mode: ChatMode, ctx: AssistantContext, messages: any[], prefs: unknown): Promise<{ status: number; data: unknown }> {
+async function pieceChat(key: string, mode: ChatMode, ctx: AssistantContext, messages: any[], prefs: unknown): Promise<{ status: number; data: unknown; spent?: Spent }> {
   const model = modelFor(mode === 'copy_chat' ? 'write_copies' : 'pro_texts', prefs as any);
   const who = ctx.me === 'sergio' ? 'Sergio' : 'Jenni';
   const r = await fetch('https://api.anthropic.com/v1/messages', {
@@ -122,11 +128,12 @@ async function pieceChat(key: string, mode: ChatMode, ctx: AssistantContext, mes
     }),
   });
   const data = (await r.json().catch(() => ({}))) as any;
+  const spent: Spent = data?.usage ? [{ model, usage: data.usage }] : [];
   if (!r.ok) {
     const msg: string = data?.error?.message ?? `Error ${r.status}`;
     if (/credit balance|billing|purchase credits|too low/i.test(msg))
       return { status: 402, data: { error: 'Se han acabado los créditos de Banano. Recargad en la consola de Anthropic (platform.claude.com → Billing) y vuelve a funcionar al momento.', credits: true } };
     return { status: 502, data: { error: r.status === 429 ? 'Demasiadas peticiones; prueba en un momento.' : r.status === 529 || r.status === 503 ? 'Claude está saturado ahora mismo; prueba en un minuto.' : msg } };
   }
-  return { status: 200, data: { content: data.content, stop_reason: data.stop_reason } };
+  return { status: 200, data: { content: data.content, stop_reason: data.stop_reason }, spent };
 }

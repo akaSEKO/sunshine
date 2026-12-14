@@ -1,3 +1,4 @@
+import { BackLink } from '../components/ui';
 import { openComposer } from '../components/Composer';
 import { useRef, useState } from 'react';
 import { CalendarCheck, Check, Copy, ImagePlus, MessageCircle, Palette, X } from 'lucide-react';
@@ -88,9 +89,9 @@ export default function PhotoEdit() {
   const clients = state.clients.filter((c) => !c.archived);
   return (
     <>
+      <BackLink to={{ name: 'creador' }}>Creador</BackLink>
       <div className="page-head">
         <div>
-          <p className="kicker">Con vuestras conversaciones de ChatGPT Plus</p>
           <h1>Edición de foto</h1>
         </div>
       </div>

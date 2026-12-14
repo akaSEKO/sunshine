@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { ChevronLeft, Plus, Trash2 } from 'lucide-react';
 import { uid, useStore } from '../store/store';
 import type { Assignee, Project } from '../domain/types';
 import { byDate } from '../domain/selectors';
@@ -8,28 +8,53 @@ import { AssigneeSeg, Field, Modal, SwatchPicker, toast } from '../components/ui
 import { AttachButtons, AttachmentChips } from '../components/Flash';
 import { TaskRow } from '../components/tasks';
 
+function pctOf(state: ReturnType<typeof useStore>['state'], p: Project) {
+  const tasks = Object.values(state.tasks).filter((t) => t.projectId === p.id && !t.block);
+  const units = p.phases.length + tasks.length;
+  return units ? Math.round(((p.phases.filter((x) => x.done).length + tasks.filter((t) => t.status === 'hecha').length) / units) * 100) : 0;
+}
+
+/** Proyectos (1.26): lista sencilla con su progreso; tocáis uno y se abre. */
 export default function Projects() {
   const { state } = useStore();
-  const [openId, setOpenId] = useState<string | null>(state.projects[0]?.id ?? null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const p = state.projects.find((x) => x.id === openId);
+  if (p)
+    return (
+      <>
+        <button type="button" className="btn ghost sm back-link" style={{ marginBottom: 10 }} onClick={() => setOpenId(null)}><ChevronLeft />Proyectos</button>
+        <ProjectView key={p.id} p={p} />
+      </>
+    );
   return (
     <>
       <div className="page-head">
         <div>
-          <p className="kicker">Proyectos propios e internos</p>
           <h1>Proyectos</h1>
         </div>
         <div className="actions">
           <button className="btn primary" onClick={() => setAdding(true)}><Plus />Nuevo proyecto</button>
         </div>
       </div>
-      <div className="tabs" role="tablist">
-        {state.projects.map((x) => (
-          <button key={x.id} role="tab" aria-selected={x.id === openId} onClick={() => setOpenId(x.id)}>{x.name}</button>
-        ))}
+      {state.projects.length === 0 && <div className="empty">No hay proyectos.</div>}
+      <div className="list cl-list">
+        {state.projects.map((x) => {
+          const pct = pctOf(state, x);
+          const next = x.phases.find((f) => !f.done);
+          return (
+            <button key={x.id} type="button" className={`crow cl-row pj-row sw-${x.swatch}`} onClick={() => setOpenId(x.id)}>
+              <span className="blogo">{x.name.charAt(0)}</span>
+              <span className="tc-body">
+                <b className="tc-brand">{x.name}</b>
+                <span className="cl-sub">{next ? `Ahora: ${next.name}` : x.description || 'Sin fases'}</span>
+                <span className="clbar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
+              </span>
+              <span className="tc-act">{pct}%</span>
+            </button>
+          );
+        })}
       </div>
-      {p ? <ProjectView key={p.id} p={p} /> : <div className="empty">No hay proyectos.</div>}
       {adding && <NewProject onClose={(id) => { setAdding(false); if (id) setOpenId(id); }} />}
     </>
   );

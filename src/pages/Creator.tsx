@@ -1,6 +1,8 @@
 // Creador: herramientas por marca. De momento, «Historias»: fotos con texto arriba y abajo, como las nuestras.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Brain, CalendarCheck, Layers, Check, Download, ThumbsDown, ImagePlus, Images, Loader2, Palette, RefreshCw, Sparkles, Trash2, Undo2, Wand2, X } from 'lucide-react';
+import { ArrowLeft, Brain, CalendarCheck, Layers, Check, Download, ThumbsDown, ImagePlus, Images, Loader2, Palette, RefreshCw, Sparkles, Trash2, Undo2, Wand2, X, ChevronRight } from 'lucide-react';
+import { BrandChips } from '../components/BrandChips';
+import { useBrandPick } from '../lib/brandPick';
 import { useStore } from '../store/store';
 import type { Client, StoryBlock, StoryDesign, StoryFont, StoryKit, StoryTemplate } from '../domain/types';
 import { planImgRefs, planMain } from '../domain/plans';
@@ -8,7 +10,7 @@ import { assignTopics, breakfastHours, finishDesign, hasMeals, pickExamples, sto
 import { addDays, fmtShort, weekday } from '../domain/dates';
 import { usePlanImgs } from '../components/PlanDoc';
 import { DaysPicker, Field, Modal, Seg, toast, BackLink } from '../components/ui';
-import { href } from '../router';
+import { go as goTo, href } from '../router';
 import { uploadMedia, useMedia, resolveMedia } from '../lib/media';
 import { cloudEnabled } from '../lib/supabase';
 import { learnStoryStyle, storyTexts } from '../lib/assistant';
@@ -53,22 +55,43 @@ function BrandCard({ c, i }: { c: Client; i: number }) {
 
 function Brands() {
   const { state } = useStore();
+  const [brand] = useBrandPick();
   const clients = state.clients.filter((c) => !c.archived);
+  const one = brand !== 'all' ? clients.find((c) => c.id === brand) : undefined;
+  const pickRef = useRef<HTMLDivElement>(null);
+  const tools: { k: string; t: string; d: string; icon: typeof Layers; c: string; c2: string; go: () => void }[] = [
+    { k: 'lote', t: 'Historias en lote', d: 'Varias marcas a la vez: soltad las fotos y salen 2 semanas de historias', icon: Layers, c: '#ffd36b', c2: '#ff9f1c', go: () => goTo({ name: 'creador', id: 'lote' }) },
+    { k: 'historias', t: one ? `Historias de ${one.name}` : 'Historias de una marca', d: one ? 'Fotos con texto, con su estilo' : 'Elegid la marca abajo', icon: Images, c: '#ff9cc6', c2: '#ff5c9a', go: () => (one ? goTo({ name: 'creador', id: one.id, tool: 'historias' }) : pickRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })) },
+    { k: 'foto', t: 'Edición de foto', d: 'Retoques con vuestras conversaciones de ChatGPT', icon: Wand2, c: '#a9b8ff', c2: '#5468ff', go: () => goTo({ name: 'fotos' }) },
+  ];
   return (
     <>
       <div className="page-head">
         <div>
-          <p className="kicker">Elige la marca y lo que queréis crear</p>
           <h1>Creador</h1>
         </div>
       </div>
-      <a className="cr-lote" href={href({ name: 'creador', id: 'lote' })} onClick={() => ui('enter')}>
-        <span className="app-ic" style={{ ['--c' as string]: '#ffd36b', ['--c2' as string]: '#ff9f1c', width: 56, height: 56, borderRadius: 18 }}><Layers size={26} color="#fff" /></span>
-        <span><b>Historias en lote</b><small>Varias marcas a la vez: soltad las fotos y salen 2 semanas de historias, listas para programar</small></span>
-      </a>
-      <div className="cr-brands">
-        {[...clients].sort((a, b) => Number(isReady(b)) - Number(isReady(a))).map((c, i) => <BrandCard key={c.id} c={c} i={i} />)}
+      <BrandChips />
+      <div className="crt-list">
+        {tools.map((t) => {
+          const I = t.icon;
+          return (
+            <button key={t.k} type="button" className="crt-item" onClick={() => { ui('enter'); t.go(); }}>
+              <span className="app-ic" style={{ ['--c' as string]: t.c, ['--c2' as string]: t.c2, width: 48, height: 48, borderRadius: 15 }}><I size={22} color="#fff" /></span>
+              <span><b>{t.t}</b><small>{t.d}</small></span>
+              <ChevronRight className="crt-chev" />
+            </button>
+          );
+        })}
       </div>
+      {!one && (
+        <div ref={pickRef}>
+          <h3 className="crt-pick-h">Elige la marca</h3>
+          <div className="cr-brands">
+            {[...clients].sort((a, b) => Number(isReady(b)) - Number(isReady(a))).map((c, i) => <BrandCard key={c.id} c={c} i={i} />)}
+          </div>
+        </div>
+      )}
     </>
   );
 }

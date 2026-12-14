@@ -5,6 +5,23 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.26',
+    date: '2026-12-14',
+    title: 'Toda la app con el estilo nuevo',
+    items: [
+      { e: '🚪', t: 'Directos a Inicio', d: 'Al abrir ya no sale la pantalla de botones: entráis directos. Tocando «sunshine» arriba siguen estando.' },
+      { e: '🏷️', t: 'La marca os acompaña', d: 'Si elegís una marca (BIG, Equilibri…), se queda elegida al cambiar de página: Inicio, Tareas, Calendario, Plan, Creador y Biblioteca. Al abrir la app vuelve a «Todas».' },
+      { e: '✅', t: 'Tareas con buscador', d: 'Tareas enseña todo lo pendiente de los dos, por días y en las tarjetas nuevas, con un buscador (marca, título, reel, rodaje…).' },
+      { e: '📅', t: 'Calendario más limpio', d: 'Quién y qué tipo de tarea, dentro de un botón «Filtros». La lista del día, con las tarjetas nuevas.' },
+      { e: '🗓️', t: 'Planes por marca, año y mes', d: 'Elegís la marca, el año y veis los 12 meses: verde aprobado, naranja en marcha y «+» para pedir el que falta.' },
+      { e: '🎧', t: 'Foco', d: 'La tarea que toca, delante y con el color de su marca. Lo de después, plegado. El fondo, los sonidos y la poesía no cambian.' },
+      { e: '🧩', t: 'Clientes, ficha y tareas', d: 'Clientes en una lista con su logo y sus días de ventaja. En la ficha, los apartados en una fila pequeña para ver antes el feed. La hoja de cada tarea empieza como su tarjeta.' },
+      { e: '🎨', t: 'Creador, Biblioteca, Proyectos y Cobros', d: 'Creador: primero qué queréis crear (Edición de foto ahora está aquí). Biblioteca: una carpeta por marca. Proyectos: una lista sencilla. Cobros: el resumen en una tarjeta y cada marca con su cuota.' },
+      { e: '⚙️', t: 'Ajustes y menú ordenados', d: 'Ajustes en listas por grupos, como el iPhone. El menú de secciones, por grupos: Día a día, Marcas, Herramientas y Cuenta.' },
+      { e: '⚠️', t: 'Aviso del saldo de Banano', d: 'En Ajustes → Conexiones apuntad lo que recargáis. Cuando llevéis el 95 % gastado, os sale un aviso en Inicio y una notificación.' },
+    ],
+  },
+  {
     v: '1.25',
     date: '2026-12-14',
     title: 'Inicio nuevo, más limpio',

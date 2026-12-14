@@ -32,7 +32,6 @@ export function Wordmark({ size = 20 }: { size?: number }) {
 /* ---------- Accesos ---------- */
 export interface Access { key: string; label: string; icon: LucideIcon; c: string; c2: string; route?: Route; action?: () => void }
 export function accessCatalog(me: 'jenni' | 'sergio'): Access[] {
-  const other = me === 'jenni' ? 'sergio' : 'jenni';
   return [
     { key: 'inicio', label: 'Inicio', icon: House, c: '#ffd84d', c2: '#ffab2e', route: { name: 'inicio' } },
     { key: 'tareas', label: 'Tareas', icon: ListChecks, c: '#8fe3bd', c2: '#2fbf8a', route: { name: 'tareas', user: me } },
@@ -47,7 +46,6 @@ export function accessCatalog(me: 'jenni' | 'sergio'): Access[] {
     { key: 'calendario', label: 'Calendario', icon: CalendarDays, c: '#ffb1a8', c2: '#f2545b', route: { name: 'calendario' } },
     { key: 'clientes', label: 'Clientes', icon: Users, c: '#a9b8ff', c2: '#5468ff', route: { name: 'clientes' } },
     { key: 'proyectos', label: 'Proyectos', icon: FolderKanban, c: '#ffd0a1', c2: '#f08a24', route: { name: 'proyectos' } },
-    { key: 'otro', label: `Tareas de ${other === 'jenni' ? 'Jenni' : 'Sergio'}`, icon: ListChecks, c: '#b8e4f0', c2: '#2aa7c9', route: { name: 'tareas', user: other } },
     { key: 'ajustes', label: 'Ajustes', icon: SettingsIcon, c: '#d6d6d6', c2: '#8a8a8a', route: { name: 'ajustes' } },
   ];
 }
@@ -205,6 +203,13 @@ export function Hub({ onClose, first, onAll }: { onClose: (a?: Access) => void; 
 }
 
 /* ---------- Menú con todo (avatar de arriba) ---------- */
+/** Menú de secciones por grupos (1.26) */
+const MENU_GROUPS: [string, string[]][] = [
+  ['Día a día', ['inicio', 'tareas', 'foco', 'calendario']],
+  ['Marcas', ['clientes', 'planes', 'subir', 'caja']],
+  ['Herramientas', ['creador', 'grabar', 'ayudante', 'proyectos', 'cobros']],
+  ['Cuenta', ['ajustes']],
+];
 export function AppMenu({ onClose }: { onClose: () => void }) {
   const { state, api, mode } = useStore();
   const cat = accessCatalog(state.currentUser);
@@ -237,14 +242,22 @@ export function AppMenu({ onClose }: { onClose: () => void }) {
             </span>
           )}
         </div>
-        <div className="am-grid">
-          {cat.map((a) => (
-            <button key={a.key} className="am-item" onClick={async () => { await close(); runAccess(a); }}>
-              <AppIcon a={a} size={52} />
-              <small>{a.label}</small>
-            </button>
-          ))}
-        </div>
+        {MENU_GROUPS.map(([g, keys]) => {
+          const items = keys.map((k) => cat.find((a) => a.key === k)).filter(Boolean) as Access[];
+          return (
+            <div key={g} className="am-group">
+              <h4>{g}</h4>
+              <div className="am-grid">
+                {items.map((a) => (
+                  <button key={a.key} className="am-item" onClick={async () => { await close(); runAccess(a); }}>
+                    <AppIcon a={a} size={52} />
+                    <small>{a.label}</small>
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
         <button className="am-hub" onClick={async () => { await close(); window.dispatchEvent(new Event('sunshine:hub')); }}>Ver los botones de acceso</button>
       </div>
     </div>
@@ -259,7 +272,7 @@ export function GlassNav({ route }: { route: Route }) {
     { r: { name: 'inicio' }, label: 'Inicio', icon: House, match: (r) => r.name === 'inicio' },
     { r: { name: 'foco' }, label: 'Foco', icon: Headphones, match: (r) => r.name === 'foco' },
     { r: { name: 'planes' }, label: 'Plan', icon: LayoutTemplate, match: (r) => r.name === 'planes' || r.name === 'plan' },
-    { r: { name: 'tareas', user: me }, label: 'Tareas', icon: ListChecks, match: (r) => r.name === 'tareas' && r.user === me },
+    { r: { name: 'tareas', user: me }, label: 'Tareas', icon: ListChecks, match: (r) => r.name === 'tareas' },
   ];
   const idx = tabs.findIndex((t) => t.match(route));
   const nav = useRef<HTMLElement>(null);

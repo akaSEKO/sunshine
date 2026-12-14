@@ -24,6 +24,8 @@ import { ui } from '../lib/uisound';
 import { exportPlanPdf, PlanDocEditor, PlanPreview, type DocEdit } from '../components/PlanDoc';
 import { ClientChip, Field, Modal, Seg, toast, BackLink, TileRow } from '../components/ui';
 import { go, href, replaceRoute } from '../router';
+import { BrandChips } from '../components/BrandChips';
+import { useBrandPick } from '../lib/brandPick';
 import { LibraryPicker, fromLibrary, kindIcon, openIdea } from '../components/Library';
 import { DictTextarea, MicButton } from '../components/Mic';
 import { ScriptBoard } from '../components/ScriptBoard';
@@ -70,52 +72,93 @@ function SetupNotice() {
   );
 }
 
+const MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+/** Planes (1.26): marca → año → meses. Cada mes: ✓ aprobado, borrador o «+» para pedirlo. */
 export default function Plans() {
-  const { state } = useStore();
-  const [creating, setCreating] = useState(false);
-  const [brand, setBrand] = useState<string>('todas');
+  const { state, today } = useStore();
+  const [creating, setCreating] = useState<{ clientId?: string; month?: string } | null>(null);
+  const [brand] = useBrandPick();
   const clients = state.clients.filter((c) => !c.archived);
-  const plans = state.plans.filter((p) => brand === 'todas' || p.clientId === brand).sort((a, b) => b.month.localeCompare(a.month) || a.clientId.localeCompare(b.clientId));
+  const shown = brand === 'all' ? clients : clients.filter((c) => c.id === brand);
+  const thisYear = Number(today.slice(0, 4));
+  const years = [...new Set([...state.plans.map((p) => Number(p.month.slice(0, 4))), thisYear, thisYear + (Number(today.slice(5, 7)) >= 10 ? 1 : 0)])].sort();
+  const [year, setYear] = useState(thisYear);
+  const nowM = today.slice(0, 7);
+  const plansOf = (cid: string, m: string) => state.plans.filter((p) => p.clientId === cid && p.month === m);
+  const openMonth = (cid: string, m: string) => {
+    const ps = plansOf(cid, m);
+    if (ps.length) go({ name: 'plan', id: ps[0].id });
+    else setCreating({ clientId: cid, month: m });
+  };
+  const months = MES.map((_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
   return (
     <>
       <div className="page-head">
-        <div>
-          <p className="kicker">Banano genera el PDF, lo traspasáis al plan y lo exportáis al calendario</p>
-          <h1>Planes de contenido</h1>
-        </div>
-        <button className="btn primary" onClick={() => setCreating(true)}><Plus />Nuevo plan</button>
+        <div><h1>Planes de contenido</h1></div>
+        <button className="btn primary" onClick={() => setCreating({ clientId: brand === 'all' ? undefined : brand })}><Plus />Nuevo plan</button>
       </div>
       <SetupNotice />
-      <div className="chips-row" style={{ marginBottom: 14 }}>
-        <button className="chip-btn" aria-pressed={brand === 'todas'} onClick={() => setBrand('todas')}>Todas</button>
-        {clients.map((c) => <button key={c.id} className="chip-btn" aria-pressed={brand === c.id} onClick={() => setBrand(c.id)}>{c.name}</button>)}
+      <BrandChips />
+      <div className="pl-years" role="group" aria-label="Año">
+        {years.map((y) => <button key={y} type="button" className="chip-btn" aria-pressed={year === y} onClick={() => setYear(y)}>{y}</button>)}
       </div>
-      {plans.length === 0 && <section className="card"><p style={{ margin: 0 }}>Todavía no hay planes. Pulsa «Nuevo plan» o pídeselo a Banano: «plan de febrero de BIG».</p></section>}
-      <div className="plan-grid">
-        {plans.map((p) => {
-          const c = state.clients.find((x) => x.id === p.clientId);
-          if (!c) return null;
-          const items = p.items.length ? p.items : p.draft?.items ?? [];
-          return (
-            <a key={p.id} className="plan-card" href={href({ name: 'plan', id: p.id })} style={{ background: planMain(c) }}>
-              <small>{c.name.toUpperCase()}</small>
-              <b>PLAN {monthUpper(p.month)}</b>
-              <span className="plan-dots">{items.map((it, i) => <i key={i} style={{ background: itemColor(c, it, i + 1, items.length) }} />)}</span>
-              <em>{p.label ? `${p.label} · ` : ''}{stage(p).label}{items.length ? ` · ${items.length} ${p.kind === 'ads' ? 'anuncios' : 'posts'}` : p.kind === 'historias' ? ' · historias' : ''}</em>
-            </a>
-          );
-        })}
-      </div>
-      {creating && <NewPlan onClose={() => setCreating(false)} />}
+      {brand === 'all' ? (
+        <div className="pl-rows">
+          {shown.map((c) => (
+            <div key={c.id} className={`pl-row sw-${c.swatch}`}>
+              <b>{c.name}</b>
+              <div className="pl-ms">
+                {months.map((m, i) => {
+                  const ps = plansOf(c.id, m);
+                  const st = ps.some((p) => p.status === 'aprobado') ? 'ok' : ps.length ? 'draft' : m < nowM ? 'past' : 'new';
+                  return (
+                    <button key={m} type="button" className={`pl-m ${st}${m === nowM ? ' now' : ''}`} onClick={() => openMonth(c.id, m)} title={`${MES[i]} ${year}: ${ps.length ? stage(ps[0]).label : 'sin plan'}`}>
+                      {MES[i][0]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+          <p className="pl-key muted"><i className="pl-m ok" />aprobado <i className="pl-m draft" />en marcha <i className="pl-m new" />sin plan · tocad una marca arriba para verla en grande</p>
+        </div>
+      ) : (
+        shown.map((c) => (
+          <div key={c.id} className="pl-grid">
+            {months.map((m, i) => {
+              const ps = plansOf(c.id, m);
+              const p = ps[0];
+              const items = p ? (p.items.length ? p.items : p.draft?.items ?? []) : [];
+              const st = ps.some((x) => x.status === 'aprobado') ? 'ok' : ps.length ? 'draft' : m < nowM ? 'past' : 'new';
+              return (
+                <button key={m} type="button" className={`pl-card ${st}${m === nowM ? ' now' : ''} sw-${c.swatch}`} onClick={() => openMonth(c.id, m)}>
+                  <b>{MES[i]}</b>
+                  {p ? (
+                    <>
+                      <span className={`pl-st ${st}`}>{stage(p).label}</span>
+                      <span className="plan-dots">{items.slice(0, 14).map((it, k) => <i key={k} style={{ background: itemColor(c, it, k + 1, items.length) }} />)}</span>
+                      <small>{items.length ? `${items.length} ${p.kind === 'ads' ? 'anuncios' : 'posts'}` : p.kind === 'historias' ? 'historias' : ''}{ps.length > 1 ? ` · ${ps.length} planes` : ''}</small>
+                    </>
+                  ) : (
+                    <span className="pl-add">{m < nowM ? 'Sin plan' : <><Plus />Pedirlo</>}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ))
+      )}
+      {creating && <NewPlan onClose={() => setCreating(null)} clientId={creating.clientId} month={creating.month} />}
     </>
   );
 }
 
-function NewPlan({ onClose, clientId }: { onClose: () => void; clientId?: string }) {
+function NewPlan({ onClose, clientId, month: month0 }: { onClose: () => void; clientId?: string; month?: string }) {
   const { state, api, today } = useStore();
   const clients = state.clients.filter((c) => !c.archived);
   const [cid, setCid] = useState(clientId ?? '');
-  const [month, setMonth] = useState(addMonths(`${today.slice(0, 7)}-01`, 1).slice(0, 7));
+  const [month, setMonth] = useState(month0 ?? addMonths(`${today.slice(0, 7)}-01`, 1).slice(0, 7));
   const lastSetup = (id: string): SetupVal => {
     const last = [...state.plans].filter((p) => p.clientId === id).sort((a, b) => b.month.localeCompare(a.month))[0];
     return last ? { ...setupOf(last), ads: undefined, ...(last.kind === 'ads' ? { posts: true, count: 9 } : {}) } : setupOf({});

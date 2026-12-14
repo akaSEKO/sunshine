@@ -1,12 +1,15 @@
 import Shoots from './Shoots';
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, SlidersHorizontal } from 'lucide-react';
+import { CardRow } from '../components/CardRow';
+import { BrandChips } from '../components/BrandChips';
+import { useBrandPick } from '../lib/brandPick';
 import { useStore } from '../store/store';
 import type { AppState, Task } from '../domain/types';
 import {
   ISODate, addDays, addMonths, capitalize, endOfMonth, fmtLong, fmtMonthYear, fmtDayMonth, fmtShort, fromISO, rangeDays, startOfMonth, startOfWeek, weekday, WD_LETTER,
 } from '../domain/dates';
-import { batchProgress, byKind, forUser, isBatch, isDone, isPiece, kindLabel, notesOf, pieceState } from '../domain/selectors';
+import { batchProgress, byKind, byPublish, forUser, isBatch, isDone, isPiece, kindLabel, notesOf, pieceState } from '../domain/selectors';
 import { isHoliday } from '../domain/engine';
 import { Seg } from '../components/ui';
 import { ActTag, TaskRow, PieceRow, openTask } from '../components/tasks';
@@ -64,7 +67,9 @@ export default function Calendar() {
   const mobile = useIsMobile();
   const [view, setView] = useState<View>('mes');
   const [cursor, setCursor] = useState<ISODate>(today);
-  const [client, setClient] = useState('');
+  const [brand] = useBrandPick();
+  const client = brand === 'all' ? '' : brand;
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [person, setPerson] = useState<'todas' | 'jenni' | 'sergio'>('todas');
   const [type, setType] = useState<TypeF>('todos');
   const [newOn, setNewOn] = useState<ISODate | null>(null);
@@ -126,6 +131,7 @@ export default function Calendar() {
   });
 
   const clients = state.clients.filter((c) => !c.archived);
+  const nf = (person !== 'todas' ? 1 : 0) + (type !== 'todos' ? 1 : 0);
 
   // ---------- Vista mes ----------
   const Month = () => {
@@ -259,27 +265,7 @@ export default function Calendar() {
         </div>
         {hol && <p className="note" style={{ marginTop: 0 }}>{hol.label}: no se generan tareas de producción. Lo que se sube estos días debe quedar programado antes.</p>}
         {list.length === 0 && <div className="empty">Sin tareas.</div>}
-        {work.length > 0 && (
-          <>
-            {!compact && <div className="label">Producción y otras tareas</div>}
-            <div className="list">{work.map((t) => <TaskRow key={t.id} t={t} />)}</div>
-          </>
-        )}
-        {pieces.length > 0 && (
-          <>
-            <div className="label">Se sube</div>
-            {clients.map((c) => {
-              const l = pieces.filter((t) => t.clientId === c.id);
-              if (!l.length) return null;
-              return (
-                <div className={`group sw-${c.swatch}`} key={c.id}>
-                  <div className="group-h"><b>{c.name}</b></div>
-                  {l.map((t) => <PieceRow key={t.id} t={t} showClient={false} />)}
-                </div>
-              );
-            })}
-          </>
-        )}
+        {list.length > 0 && <div className="list tc-list">{[...list].sort(byPublish(state)).map((t) => <CardRow key={t.id} t={t} />)}</div>}
       </section>
     );
   };
@@ -288,7 +274,6 @@ export default function Calendar() {
     <>
       <div className="page-head">
         <div>
-          <p className="kicker">Rodajes, reuniones y trabajo · lo que se publica está en <a href="#metricool">Metricool</a></p>
           <h1>{title}</h1>
         </div>
         <div className="actions">
@@ -303,28 +288,23 @@ export default function Calendar() {
           <button className="btn sm" onClick={() => setCursor(today)}>Hoy</button>
           <button className="icon-btn" onClick={() => step(1)} aria-label="Siguiente"><ChevronRight /></button>
         </div>
-        <div className="filters">
-          <select className="select" value={client} onChange={(e) => setClient(e.target.value)} aria-label="Filtrar por cliente">
-            <option value="">Todos los clientes</option>
-            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <select className="select" value={person} onChange={(e) => setPerson(e.target.value as typeof person)} aria-label="Filtrar por persona">
-            <option value="todas">Jenni y Sergio</option>
-            <option value="jenni">Jenni</option>
-            <option value="sergio">Sergio</option>
-          </select>
-          <select className="select" value={type} onChange={(e) => setType(e.target.value as TypeF)} aria-label="Filtrar por tipo">
-            <option value="todos">Todos los tipos</option>
-            <option value="crear">Crear (producción)</option>
-            <option value="meta_ad">Meta Ads</option>
-            <option value="rodaje">Rodajes</option>
-            <option value="reunion">Reuniones</option>
-            <option value="planificar">Planificar contenido</option>
-            <option value="proyecto">Proyectos</option>
-            <option value="otra">Otras</option>
-          </select>
-        </div>
+        <button type="button" className={`btn sm fbtn2${person !== 'todas' || type !== 'todos' ? ' on' : ''}`} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)}>
+          <SlidersHorizontal />Filtros{nf ? <em>{nf}</em> : null}
+        </button>
       </div>
+      <BrandChips />
+      {filtersOpen && (
+        <div className="fpanel">
+          <div className="label">Quién</div>
+          <Seg value={person} onChange={setPerson} label="Persona" options={[{ v: 'todas', l: 'Los dos' }, { v: 'jenni', l: 'Jenni' }, { v: 'sergio', l: 'Sergio' }]} />
+          <div className="label">Qué</div>
+          <div className="fchips">
+            {([['todos', 'Todo'], ['crear', 'Crear'], ['meta_ad', 'Meta Ads'], ['rodaje', 'Rodajes'], ['reunion', 'Reuniones'], ['planificar', 'Planificar'], ['proyecto', 'Proyectos'], ['otra', 'Otras']] as const).map(([v, l]) => (
+              <button key={v} type="button" className="chip-btn" aria-pressed={type === v} onClick={() => setType(v)}>{l}</button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {view === 'mes' && Month()}
       {view === 'semana' && Week()}

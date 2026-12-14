@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { uid, useStore } from '../store/store';
 import type { Assignee, Client, Rule, Swatch } from '../domain/types';
-import { isDone, weekRange } from '../domain/selectors';
+import { advantage, isDone, weekRange } from '../domain/selectors';
+import { BrandLogo } from '../components/BrandChips';
 import { addDays, todayISO, weekdayName } from '../domain/dates';
 import { AssigneeSeg, DaysPicker, Field, Modal, SwatchPicker, SWATCHES, toast } from '../components/ui';
 import { go } from '../router';
@@ -20,7 +21,6 @@ export default function Clients() {
     <>
       <div className="page-head">
         <div>
-          <p className="kicker">{state.clients.filter((c) => !c.archived).length} clientes activos</p>
           <h1>Clientes</h1>
         </div>
         <div className="actions">
@@ -29,36 +29,25 @@ export default function Clients() {
         </div>
       </div>
 
-      <div className="grid g3">
+      <div className="list cl-list">
         {list.map((c) => {
           const mine = all.filter((t) => t.clientId === c.id);
           const toCreate = mine.filter((t) => t.action === 'crear' && t.date <= addDays(today, 6) && !isDone(state, t)).length;
           const weekPieces = mine.filter((t) => t.action === 'subir' && (t.kind === 'story' || t.kind === 'post') && t.date >= wk.from && t.date <= wk.to && t.status !== 'omitida');
           const ready = weekPieces.filter((t) => t.status === 'hecha' || t.prep === 'programada').length;
-          const posts = state.rules.filter((r) => r.clientId === c.id && r.type === 'post' && r.active).flatMap((r) => r.days);
+          const adv = advantage(state, today, c.id).days;
           return (
-            <a key={c.id} className={`client-card sw-${c.swatch}`} href={`#cliente-${c.id}`}>
-              <div className="top">
-                <div>
-                  <h3>{c.name}</h3>
-                  <div className="k">{c.kind}{c.owner !== 'ambos' ? ` · solo ${c.owner === 'jenni' ? 'Jenni' : 'Sergio'}` : ''}</div>
-                </div>
-                {c.logo ? <Media className="logo" src={c.logo} alt="" /> : <span className="logo">{c.name.charAt(0)}</span>}
+            <a key={c.id} className={`crow cl-row sw-${c.swatch}`} href={`#cliente-${c.id}`}>
+              <BrandLogo c={c} />
+              <div className="tc-body">
+                <b className="tc-brand">{c.name}</b>
+                <span className="cl-sub">{adv} {adv === 1 ? 'día' : 'días'} de ventaja · {ready}/{weekPieces.length} listo esta semana</span>
+                <span className="clbar" aria-hidden="true"><i style={{ width: `${Math.min(100, adv * 15)}%` }} /></span>
               </div>
-              <div className="k">Posts: {posts.length ? [1, 2, 3, 4, 5, 6, 0].filter((d) => posts.includes(d)).map(weekdayName).join(' y ') : 'sin días fijos'}</div>
-              <div className="nums">
-                <div><b>{toCreate}</b><span>por crear (7 días)</span></div>
-                <div><b>{ready}/{weekPieces.length}</b><span>listo esta semana</span></div>
-              </div>
+              <span className="tc-act">{toCreate ? `${toCreate} por crear` : 'Al día'}</span>
             </a>
           );
         })}
-        {!showArchived && (
-          <button className="client-card add" onClick={() => setAdding(true)}>
-            <Plus />
-            Añadir cliente
-          </button>
-        )}
         {showArchived && list.length === 0 && <div className="empty">No hay clientes archivados.</div>}
       </div>
       {adding && <NewClient onClose={() => setAdding(false)} />}

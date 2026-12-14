@@ -11,6 +11,7 @@ import { uid, useStore } from '../store/store';
 import type { Client } from '../domain/types';
 import { Field, toast } from './ui';
 import { apiFetch } from '../lib/notify';
+import { setBudget, spendRatio, useAiSpend } from '../lib/aiSpend';
 import { AI_DEFAULT, type AiGroup, type AiTier } from '../domain/aiModels';
 import { cloudEnabled } from '../lib/supabase';
 import { Diagnostics } from './NotificationsCard';
@@ -718,12 +719,45 @@ function BananoModels() {
   );
 }
 
+/** Saldo de Banano: cuánto habéis recargado y cuánto lleva gastado (aviso al 95 %). */
+export function BananoBudget() {
+  const [s, setS] = useAiSpend();
+  const [amount, setAmount] = useState('');
+  const [busy, setBusy] = useState(false);
+  const r = spendRatio(s);
+  const save = async () => {
+    const n = Number(amount.replace(',', '.'));
+    if (!(n > 0)) return toast('Escribid cuánto habéis recargado (por ejemplo 20).');
+    setBusy(true);
+    try { setS(await setBudget(n)); setAmount(''); toast('Apuntado. Os aviso cuando llevéis el 95 %.'); } catch { toast('No se ha podido guardar.'); } finally { setBusy(false); }
+  };
+  return (
+    <div className="ai-budget">
+      <b>Saldo de Banano</b>
+      {s?.budget ? (
+        <>
+          <div className="ai-bar" aria-hidden="true"><i className={r! >= 0.95 ? 'bad' : r! >= 0.8 ? 'warn' : ''} style={{ width: `${Math.min(100, r! * 100)}%` }} /></div>
+          <span className="muted">Gastado {s.spent.toFixed(2)} $ de {s.budget} $ ({Math.round(r! * 100)} %) desde la última recarga{s.since ? ` (${new Date(s.since).toLocaleDateString('es-ES')})` : ''}.</span>
+        </>
+      ) : (
+        <span className="muted">Apuntad cuánto recargáis y os aviso (en la app y con una notificación) cuando hayáis gastado el 95 %.</span>
+      )}
+      <div className="ai-budget-in">
+        <input className="input" inputMode="decimal" placeholder="Lo que habéis recargado, en $" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Cantidad recargada en dólares" />
+        <button className="btn primary" disabled={busy || !cloudEnabled} onClick={() => void save()}>He recargado</button>
+      </div>
+      <span className="muted" style={{ fontSize: 12 }}>Anthropic no deja leer el saldo con la clave, así que Sunshine suma lo que cuesta cada respuesta. Puede variar unos céntimos respecto a la consola.</span>
+    </div>
+  );
+}
+
 export function Connections() {
   return (
     <div>
       <Diagnostics />
       <BananoStatus />
       <BananoModels />
+      <BananoBudget />
       <MetricoolConnect />
       <VideoStorage />
       <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>Las claves nunca se escriben en la app ni en el chat: solo en Cloudflare.</p>

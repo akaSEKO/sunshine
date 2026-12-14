@@ -1,3 +1,4 @@
+import { BrandLogo } from '../components/BrandChips';
 import IdeaBox from './IdeaBox';
 import { useRef, useState } from 'react';
 import { Archive, ArrowLeft, CalendarCheck, Camera, ChevronLeft, ChevronRight, Copy, History as HistoryIcon, IdCard, ImagePlus, LayoutGrid, Library, Link2, MessageCircle, Plus, RefreshCw, Repeat, Trash2 } from 'lucide-react';
@@ -33,8 +34,8 @@ export default function ClientDetail({ id }: { id: string }) {
   return (
     <>
       <BackLink to={{ name: 'clientes' }}>Clientes</BackLink>
-      <div className={`client-head sw-${client.swatch}`}>
-        {client.logo ? <Media className="logo" src={client.logo} alt="" /> : <span className="logo">{client.name.charAt(0)}</span>}
+      <div className={`client-head cd-hero sw-${client.swatch}`}>
+        <BrandLogo c={client} big />
         <div style={{ flex: 1 }}>
           <h1>{client.name}</h1>
           <div style={{ fontSize: 14, color: 'var(--ink-2)' }}>
@@ -48,14 +49,16 @@ export default function ClientDetail({ id }: { id: string }) {
           <button className="btn sm" onClick={() => openPublisher({ clientId: client.id })}><CalendarCheck />Programar</button>
         </div>
       )}
+      <div className="cd-tiles">
       <TileRow
         compact
         label="Apartados de la marca"
         tiles={([
-          ['feed', 'Feed', LayoutGrid, '#e2559b'], ['resumen', 'Ficha', IdCard, '#5b7cff'], ['ideas', 'Biblioteca', Library, '#f0a52a'], ['reserva', 'Stories de reserva', Archive, '#9a6bff'],
-          ['rodajes', 'Rodajes', Camera, '#ff7a45'], ['reglas', 'Automatiza\u00ADciones', Repeat, '#2fae8f'], ['historico', 'Histórico', HistoryIcon, '#7d8597'],
+          ['feed', 'Feed', LayoutGrid, '#e2559b'], ['resumen', 'Ficha', IdCard, '#5b7cff'], ['ideas', 'Biblioteca', Library, '#f0a52a'], ['reserva', 'Reserva', Archive, '#9a6bff'],
+          ['rodajes', 'Rodajes', Camera, '#ff7a45'], ['reglas', 'Automát.', Repeat, '#2fae8f'], ['historico', 'Histórico', HistoryIcon, '#7d8597'],
         ] as [Tab, string, typeof Camera, string][]).map(([k, l, icon, c]) => ({ key: k, label: l, icon, c, on: tab === k, onClick: () => setTab(k) }))}
       />
+      </div>
       {tab === 'resumen' && <Info client={client} />}
       {tab === 'feed' && <Feed client={client} />}
       {tab === 'ideas' && <IdeaBox clientId={client.id} embedded />}

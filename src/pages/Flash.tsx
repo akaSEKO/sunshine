@@ -26,7 +26,6 @@ export default function Flash({ embedded }: { embedded?: boolean } = {}) {
       {!embedded && (
         <div className="page-head">
           <div>
-            <p className="kicker">Apuntar rápido, ordenar después</p>
             <h1>Notas rápidas</h1>
           </div>
         </div>

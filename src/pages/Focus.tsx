@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarCheck, Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Palette, Pause, Play, Plus, RotateCcw, Send, Settings2, SkipForward, Trash2, Upload, Volume2, VolumeX, X,
 } from 'lucide-react';
+import { DayBox } from '../components/CardRow';
 import { useStore } from '../store/store';
 import type { Task } from '../domain/types';
-import { byKind, customTitle, forUser, isBatch, isDone, isPiece, itemsOf, kindLabel, overdue, pieceType } from '../domain/selectors';
+import { byKind, customTitle, forUser, isBatch, isDone, isPiece, itemsOf, kindLabel, overdue, pieceType, publishDate } from '../domain/selectors';
 import { fmtRelative } from '../domain/dates';
 import { chime, startScene, startSound, THEMES, type Ambience, type Theme, type Variant } from '../lib/ambience';
 import { marksOf, toggleMark, type Mark } from '../lib/marks';
@@ -95,6 +96,7 @@ function buildQueue(state: ReturnType<typeof useStore>['state'], today: string, 
 export default function Focus() {
   const { state, api, today } = useStore();
   const [cfg, setCfg] = useState(loadCfg);
+  const [afterOpen, setAfterOpen] = useState(false);
   const [showCfg, setShowCfg] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const amb = useRef<Ambience | null>(null);
@@ -329,18 +331,20 @@ export default function Focus() {
       </section>
 
       <section className="fx-work" ref={workRef}>
-        <div className="fx-card" ref={cardRef}>
+        <div className={`fx-card${client ? ` has-sw sw-${client.swatch}` : ''}`} ref={cardRef}>
           {t ? (
             <>
               <div className="fx-top">
                 <span>{idx + 1} de {ids.length}</span>
                 <span>{doneCount} listas</span>
               </div>
-              <div className="fx-meta">
-                {client && <span className={`chip sw-${client.swatch}`}>{client.name}</span>}
-                <span>{pieceType(state, t) ?? kindLabel(t)}</span>
+              <div className="fx-tk">
+                <DayBox d={publishDate(state, t)} today={today} />
+                <div>
+                  <b>{client?.name ?? kindLabel(t)}</b>
+                  <span>{pieceType(state, t) ?? kindLabel(t)}{t.time ? ` · ${t.time}` : ''}</span>
+                </div>
                 <ActTag t={t} />
-                <span>{fmtRelative(t.date, today)}{t.time ? ` · ${t.time}` : ''}</span>
               </div>
               <h2 onClick={() => openTask(t.id)}>{state.posts[t.id]?.title || customTitle(t) ? pieceTitle(state, t) : isPiece(t) ? `${t.title} · ${client?.name ?? ''}` : t.title}</h2>
               {t.note && <p className="fx-note">{t.note}</p>}
@@ -390,8 +394,10 @@ export default function Focus() {
         </div>
         {upcoming.length > 0 && (
           <div className="fx-after">
-            <p>Después</p>
-            {upcoming.map((u, k) => {
+            <button type="button" className="fx-after-t" aria-expanded={afterOpen} onClick={() => { ui('tap'); setAfterOpen((o) => !o); }}>
+              Después: {ids.length - idx - 1} más <ChevronDown style={{ transform: afterOpen ? 'rotate(180deg)' : undefined }} />
+            </button>
+            {afterOpen && upcoming.map((u, k) => {
               const uc = state.clients.find((c) => c.id === u.clientId);
               return (
                 <button key={u.id} onClick={() => { ui('tap'); goto(idx + 1 + k); }}>
