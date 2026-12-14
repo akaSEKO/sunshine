@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Plus, Search, X } from 'lucide-react';
 import type { Task } from '../domain/types';
 import { useStore } from '../store/store';
-import { byPublish, isDone, isPiece, overdue, pieceState, pieceType } from '../domain/selectors';
+import { byPublish, isDone, isPiece, overdue, pieceState, pieceType, publishDate } from '../domain/selectors';
 import { addDays, capitalize, fmtLong, fmtRelative } from '../domain/dates';
 import { CardRow } from '../components/CardRow';
 import { BrandChips } from '../components/BrandChips';
@@ -37,7 +37,9 @@ export default function Tasks({ user }: { user: 'jenni' | 'sergio' }) {
     .filter((t) => t.date >= today && t.date <= end && match(t))
     .filter((t) => !isPiece(t) || (t.status !== 'omitida' && !covered.has(t.id) && pieceState(t) !== 'subida'))
     .sort(sort);
-  const days = [...new Set(list.map((t) => t.date))].sort();
+  // Agrupadas por el día en que se sube (lo de crear va con el día de su publicación)
+  const pub = (t: Task) => publishDate(state, t);
+  const days = [...new Set(list.map(pub))].sort();
   const open = list.filter((t) => !isDone(state, t)).length;
   const label = (d: string) => {
     const r = fmtRelative(d, today);
@@ -73,7 +75,7 @@ export default function Tasks({ user }: { user: 'jenni' | 'sergio' }) {
       )}
       {days.length === 0 && !late.length && <div className="empty">{q ? 'No hay nada con esa búsqueda.' : 'Nada pendiente.'}</div>}
       {days.map((d) => {
-        const ts = list.filter((t) => t.date === d);
+        const ts = list.filter((t) => pub(t) === d);
         return (
           <section className="tk-day" key={d}>
             <div className="dh"><b>{label(d)}</b><span>{ts.filter((t) => isDone(state, t)).length} de {ts.length}</span></div>
