@@ -5,6 +5,15 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.22',
+    date: '2026-12-14',
+    title: 'Habla con Banano como en ChatGPT',
+    items: [
+      { e: '💬', t: 'Un chat en cada pieza', d: 'En Profesional y en Copys: «Habla con Banano». Le contáis (o le dictáis con el micro) lo que queréis, os dice si tiene base, os propone los textos y le vais corrigiendo; se acuerda de toda la charla. Con «Poner en las fotos» o «Usar este copy» se pone en su sitio.' },
+      { e: '🧠', t: 'Con el modelo potente', d: 'El chat va con Sonnet (u Opus si lo elegís en Ajustes) y con la ficha, los PDFs y vuestros copys de la marca. Lo de siempre (Generar, Otra versión, ¿Qué quieres que cambie?) sigue igual.' },
+    ],
+  },
+  {
     v: '1.21.3',
     date: '2026-12-14',
     title: 'Banano vuelve a escribir y Profesional cuenta mejor',

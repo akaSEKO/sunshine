@@ -2,6 +2,7 @@
 // prompt de sistema, las herramientas y la clave (secreto ANTHROPIC_API_KEY).
 import { CREATOR_TOOLS, TOOLS, systemPrompt, type AssistantContext } from '../src/domain/assistant';
 import { modelFor } from '../src/domain/aiModels';
+import { CHAT_TOOLS, chatSystem, type ChatMode } from '../src/domain/pieceChat';
 
 /** Por si algo antiguo lo importa: el modelo por defecto del chat. */
 export const ASSISTANT_MODEL = modelFor(undefined);
@@ -26,6 +27,8 @@ export async function assistant(key: string | undefined, body: any): Promise<{ s
   while (start < all.length && !plainUser(all[start])) start++;
   const messages = all.slice(start);
   if (!ctx || !messages.length) return { status: 400, data: { error: 'Petición incompleta' } };
+  // «Hablar con Banano de esta pieza»: conversación libre con el modelo potente (como ChatGPT)
+  if (body?.mode === 'pro_chat' || body?.mode === 'copy_chat') return pieceChat(key, body.mode, ctx, messages, body?.models);
   // Herramientas del creador: solo se ofrecen cuando se piden (con fotos)
   const creator = CREATOR_TOOLS.find((t) => t.name === body.force);
   const forced = typeof body.force === 'string' ? (creator ?? TOOLS.find((t) => t.name === body.force)) : undefined;
@@ -101,4 +104,29 @@ function splitSystem(full: string): { type: 'text'; text: string; cache_control?
     { type: 'text' as const, text: fixed, cache_control: { type: 'ephemeral' as const } },
     ...(live ? [{ type: 'text' as const, text: live }] : []),
   ];
+}
+
+async function pieceChat(key: string, mode: ChatMode, ctx: AssistantContext, messages: any[], prefs: unknown): Promise<{ status: number; data: unknown }> {
+  const model = modelFor(mode === 'pro_chat' ? 'pro_texts' : 'write_copies', prefs as any);
+  const who = ctx.me === 'sergio' ? 'Sergio' : 'Jenni';
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      max_tokens: 12000,
+      ...(/haiku/.test(model) ? {} : { output_config: { effort: 'medium' } }),
+      system: [{ type: 'text', text: chatSystem(mode, who), cache_control: { type: 'ephemeral' } }],
+      tools: [{ ...CHAT_TOOLS[mode], cache_control: { type: 'ephemeral' } }],
+      messages: cacheFirstBlock(messages),
+    }),
+  });
+  const data = (await r.json().catch(() => ({}))) as any;
+  if (!r.ok) {
+    const msg: string = data?.error?.message ?? `Error ${r.status}`;
+    if (/credit balance|billing|purchase credits|too low/i.test(msg))
+      return { status: 402, data: { error: 'Se han acabado los créditos de Banano. Recargad en la consola de Anthropic (platform.claude.com → Billing) y vuelve a funcionar al momento.', credits: true } };
+    return { status: 502, data: { error: r.status === 429 ? 'Demasiadas peticiones; prueba en un momento.' : r.status === 529 || r.status === 503 ? 'Claude está saturado ahora mismo; prueba en un minuto.' : msg } };
+  }
+  return { status: 200, data: { content: data.content, stop_reason: data.stop_reason } };
 }

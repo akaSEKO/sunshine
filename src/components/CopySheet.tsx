@@ -1,6 +1,7 @@
 // «Copys» de una publicación: se abre desde «Crear post» y desde «Subir post» (es la misma ficha),
 // así el copy que se deja hecho al crearla está listo el día de subirla.
 import { CopyOptions } from './CopyOptions';
+import { PieceChat } from './PieceChat';
 import { useEffect, useState } from 'react';
 import { Check, Copy, Loader2, Sparkles, Undo2, WandSparkles } from 'lucide-react';
 import { useStore } from '../store/store';
@@ -186,6 +187,10 @@ function CopySheet({ pieceId, onClose }: { pieceId: string; onClose: () => void 
         {(client.analysis?.hashtags?.length ?? 0) > 0 && (
           <button className="chip-btn" style={{ justifySelf: 'start' }} onClick={() => setCopy(withTags(copy, client.analysis!.hashtags.slice(0, 12)))}># Añadir SEO local de {client.name}</button>
         )}
+        <PieceChat id={pieceId} clientId={client.id} mode="copy_chat"
+          piece={{ kind, title, idea: [item?.description || card?.idea, item?.pillar ? `Pilar: ${item.pillar}` : ''].filter(Boolean).join(' · ') }}
+          getPiece={async () => ({ current: copy, thumbs: (await Promise.all(imgs.map(toB64))).filter(Boolean) as string[] })}
+          onCopy={(c) => setCopy(c)} />
         <div className="cs-change">
           <label className="ps2-lab">¿Qué quieres que cambie del copy?</label>
           <div className="up-chips">

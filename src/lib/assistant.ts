@@ -558,3 +558,51 @@ Reescríbelo haciendo EXACTAMENTE ese cambio. Si piden «más largo» con una ca
   if (!out) throw new Error('Banano no ha podido cambiarlo. Prueba otra vez.');
   return out;
 }
+
+/* ---------------- «Hablar con Banano de esta pieza» (conversación como con ChatGPT) ---------------- */
+export interface PieceChatTurn { who: 'me' | 'banano'; text: string; texts?: string[]; copy?: string }
+export interface PieceChatState { msgs: Msg[]; turns: PieceChatTurn[] }
+export const emptyChat = (): PieceChatState => ({ msgs: [], turns: [] });
+
+/** Manda un mensaje y devuelve la conversación con la respuesta de Banano (texto y, si la hay, la propuesta). */
+export async function pieceChatSend(
+  state: AppState, today: ISODate, clientId: string, mode: 'pro_chat' | 'copy_chat', chat: PieceChatState, text: string,
+  piece: { kind: string; title?: string; topic?: string; idea?: string; format?: 'story' | 'carrusel'; count?: number; current?: string[] | string; thumbs?: string[] },
+): Promise<PieceChatState> {
+  if (!cloudEnabled) throw new Error('Banano solo funciona en la app real (con sesión iniciada).');
+  const c = state.clients.find((x) => x.id === clientId);
+  if (!c) throw new Error('Falta la marca');
+  const now = Array.isArray(piece.current)
+    ? (piece.current.some((x) => x.trim()) ? `Textos que hay ahora en las fotos:\n${piece.current.map((x, i) => `${i + 1}. ${x || '(vacío)'}`).join('\n')}` : '')
+    : piece.current?.trim() ? `Copy que hay ahora:\n«${piece.current.trim()}»` : '';
+  const content: Block[] = [];
+  const last = chat.msgs[chat.msgs.length - 1];
+  // La propuesta anterior se da por vista (la API pide responder a cada herramienta)
+  if (last?.role === 'assistant' && Array.isArray(last.content))
+    for (const b of last.content) if (b.type === 'tool_use') content.push({ type: 'tool_result', tool_use_id: b.id, content: 'Propuesta mostrada en la app.' });
+  if (!chat.msgs.length) {
+    const docs = mode === 'pro_chat' ? await proDocsText(c) : '';
+    const brand = mode === 'pro_chat'
+      ? [`Marca: ${c.name}.`, c.brief ? `Ficha de la marca:\n${c.brief.slice(0, 5000)}` : '', c.pro?.notes ? `Datos técnicos de la marca:\n${c.pro.notes.slice(0, 5000)}` : '', docs ? `Documentos de la marca (referencia para no decir nada falso):\n${docs.slice(0, 40000)}` : ''].filter(Boolean).join('\n\n')
+      : `Marca: ${c.name}.\n\n${brandDossier(c, state.posts)}`;
+    content.push({ type: 'text', text: brand });
+    const what = mode === 'pro_chat'
+      ? `Pieza: ${piece.format === 'story' ? `${piece.count ?? 1} historias seguidas` : `carrusel de ${piece.count ?? 1} fotos`}${piece.topic ? ` · tema: ${piece.topic}` : ''}${piece.idea ? `\nIdea que tenemos apuntada: ${piece.idea.slice(0, 1200)}` : ''}`
+      : `Publicación: ${piece.kind}${piece.title ? ` · «${piece.title}»` : ''}${piece.idea ? `\nIdea: ${piece.idea.slice(0, 1200)}` : ''}`;
+    content.push({ type: 'text', text: what });
+    (piece.thumbs ?? []).slice(0, 10).forEach((t, i) => content.push({ type: 'text', text: `Foto ${i + 1}:` }, img(t)));
+  }
+  content.push({ type: 'text', text: `${now ? `${now}\n\n` : ''}${text}` });
+  const msgs: Msg[] = [...chat.msgs, { role: 'user', content }];
+  const r = await apiFetch('/api/assistant', { messages: msgs, context: buildContext(state, today), mode });
+  if (!r) throw new Error('Inicia sesión para usar a Banano.');
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error ?? `Error ${r.status}`);
+  const blocks: Block[] = Array.isArray(j.content) ? j.content : [];
+  const reply = blocks.filter((b): b is Extract<Block, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n').trim();
+  const tu = blocks.find((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+  const input = (tu ? unleak(tu.input) : {}) as { texts?: string[]; copy?: string };
+  const texts = input.texts?.map((t) => String(t).replace(/^\s*\d+[.)-]\s*/, '').trim());
+  const turn: PieceChatTurn = { who: 'banano', text: reply || (texts || input.copy ? 'Aquí lo tienes.' : 'No he podido responder; prueba otra vez.'), texts, copy: input.copy?.trim() };
+  return { msgs: [...msgs, { role: 'assistant', content: blocks }], turns: [...chat.turns, { who: 'me', text }, turn] };
+}

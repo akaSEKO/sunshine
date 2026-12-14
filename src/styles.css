@@ -3268,3 +3268,24 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .mem-prog-i { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .mem-prog-i span { white-space: pre-wrap; opacity: .85; }
 .mem-prog-i .btn { flex: none; }
+
+/* Hablar con Banano de una pieza (chat) */
+.pch { border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: grid; gap: 10px; background: var(--surface); }
+.pch-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.pch-h > svg { width: 18px; height: 18px; }
+.pch-h .muted { font-size: 12px; flex-basis: 100%; }
+.pch-new { margin-left: auto; display: inline-flex; gap: 4px; align-items: center; font-size: 12.5px; }
+.pch-new svg { width: 13px; height: 13px; }
+.pch-list { display: grid; gap: 8px; max-height: 460px; overflow-y: auto; padding: 2px; }
+.pch-m { max-width: 92%; padding: 9px 12px; border-radius: 14px; font-size: 14px; line-height: 1.45; }
+.pch-m p { margin: 0; white-space: pre-wrap; }
+.pch-m.me { justify-self: end; background: var(--ink); color: var(--bg); border-bottom-right-radius: 4px; }
+.pch-m.banano { justify-self: start; background: var(--line); border-bottom-left-radius: 4px; }
+.pch-m .spin { width: 14px; height: 14px; vertical-align: -2px; }
+.pch-prop { margin-top: 8px; padding: 10px; border-radius: 12px; background: var(--surface); color: var(--ink); display: grid; gap: 6px; }
+.pch-prop p { display: flex; gap: 8px; }
+.pch-prop p i { font-style: normal; font-weight: 700; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--bg); display: grid; place-items: center; font-size: 11px; margin-top: 1px; }
+.pch-prop .pch-copy { display: block; }
+.pch-prop .btn { justify-self: end; }
+.pch-in { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+@media (max-width: 520px) { .pch-in { grid-template-columns: 1fr; } .pch-in .btn { justify-self: end; } }

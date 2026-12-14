@@ -35,6 +35,7 @@ import { openShootList } from './ShootDay';
 import { StoryBankPicker, isEmptyStory } from './StoryBank';
 import { defaultFormat, detectTopic, MAX_COUNT } from '../domain/proTexts';
 import { proTexts } from '../lib/assistant';
+import { PieceChat } from './PieceChat';
 import { cloudEnabled } from '../lib/supabase';
 import { thumbB64 } from '../lib/storyRender';
 import { resolveMedia } from '../lib/media';
@@ -552,6 +553,16 @@ function ProPanel({ d }: { d: D }) {
           ))}
         </div>
       </div>
+
+      {d.client && (
+        <PieceChat id={piece.id} clientId={d.client.id} mode="pro_chat"
+          piece={{ kind: format, format, count, topic, idea: card?.idea || card?.script || d.planItem?.description }}
+          getPiece={async () => ({ current: texts, thumbs: await thumbs() })}
+          onTexts={(t) => {
+            const k = Math.max(1, Math.min(max, t.length));
+            save({ texts: t.slice(0, k), count: k, prev: has ? texts : undefined, by: 'banano' });
+          }} />
+      )}
 
       <div className="pro-gen">
         <button className="btn primary" disabled={!!busy || !cloudEnabled} onClick={() => { if (has && !confirm('¿Escribirlos todos de nuevo? Los de ahora se pueden recuperar con «Deshacer».')) return; void run('gen'); }}>
