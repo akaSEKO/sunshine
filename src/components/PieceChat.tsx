@@ -13,11 +13,13 @@ type Piece = Parameters<typeof pieceChatSend>[6];
 // La charla sigue ahí si cerráis y volvéis a abrir la pieza (mientras la app esté abierta)
 const memo = new Map<string, PieceChatState>();
 
-export function PieceChat({ id, clientId, mode, piece, getPiece, onTexts, onCopy }: {
+export function PieceChat({ id, clientId, mode, piece, fromPlan, getPiece, onTexts, onCopy }: {
   id: string;
   clientId: string;
   mode: 'pro_chat' | 'copy_chat' | 'piece_chat';
   piece: Piece;
+  /** La pieza sale del plan de contenido: se ofrece «Hazlo según el plan» para empezar */
+  fromPlan?: boolean;
   /** Lo que hace falta en el momento de enviar (fotos en pequeño, textos actuales…) */
   getPiece?: () => Promise<Partial<Piece>>;
   onTexts?: (texts: string[]) => void;
@@ -31,8 +33,8 @@ export function PieceChat({ id, clientId, mode, piece, getPiece, onTexts, onCopy
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { memo.set(key, chat); end.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [chat, key]);
 
-  const send = async () => {
-    const t = text.trim();
+  const send = async (said?: string) => {
+    const t = (said ?? text).trim();
     if (!t || busy) return;
     if (!cloudEnabled) return toast('En la vista previa Banano no puede escribir.');
     setBusy(true);
@@ -40,7 +42,7 @@ export function PieceChat({ id, clientId, mode, piece, getPiece, onTexts, onCopy
       const extra = getPiece ? await getPiece() : {};
       const next = await pieceChatSend(state, today, clientId, mode, chat, t, { ...piece, ...extra });
       setChat(next);
-      setText('');
+      if (said === undefined) setText('');
     } catch (e) {
       toast((e as Error).message);
     } finally {
@@ -77,6 +79,15 @@ export function PieceChat({ id, clientId, mode, piece, getPiece, onTexts, onCopy
           ))}
           {busy && <div className="pch-m banano"><p className="muted"><Loader2 className="spin" /> {mode === 'piece_chat' ? 'Claude' : 'Banano'} está pensando…</p></div>}
           <div ref={end} />
+        </div>
+      )}
+      {chat.turns.length === 0 && fromPlan && mode === 'piece_chat' && (
+        <div className="pch-start">
+          <span className="muted">Ya sabe de qué va por el plan: «{piece.title}»</span>
+          <button type="button" className="btn sm" disabled={busy || !cloudEnabled}
+            onClick={() => void send(`Hazme el copy y los textos de cada foto según lo que pone el plan de esta publicación.`)}>
+            {busy ? <Loader2 className="spin" /> : <Send />}Hazlo según el plan
+          </button>
         </div>
       )}
       <div className="pch-in">

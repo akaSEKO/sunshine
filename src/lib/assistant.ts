@@ -591,7 +591,7 @@ export async function pieceChatSend(
       : `Marca: ${c.name}.\n\n${brandDossier(c, state.posts)}`;
     content.push({ type: 'text', text: brand });
     const what = mode === 'piece_chat'
-      ? `Publicación: ${piece.kind}${piece.format === 'carrusel' && (piece.count ?? 0) > 1 ? ` (carrusel de ${piece.count} fotos)` : piece.format === 'story' ? ` (${piece.count ?? 1} historia${(piece.count ?? 1) === 1 ? '' : 's'})` : ''}${piece.title ? ` · «${piece.title}»` : ''}${piece.topic && piece.topic !== piece.title ? ` · tema: ${piece.topic}` : ''}${piece.idea ? `\nIdea apuntada: ${piece.idea.slice(0, 1200)}` : ''}`
+      ? `Publicación: ${piece.kind}${piece.format === 'carrusel' && (piece.count ?? 0) > 1 ? ` (carrusel de ${piece.count} fotos)` : piece.format === 'story' ? ` (${piece.count ?? 1} historia${(piece.count ?? 1) === 1 ? '' : 's'})` : ''}${piece.title ? ` · «${piece.title}»` : ''}${piece.topic && piece.topic !== piece.title ? ` · tema: ${piece.topic}` : ''}${piece.idea ? `\nLo que pone el plan de contenido sobre esta publicación:\n${piece.idea.slice(0, 3000)}` : ''}`
       : mode === 'pro_chat'
       ? `Pieza: ${piece.format === 'story' ? `${piece.count ?? 1} historias seguidas` : `carrusel de ${piece.count ?? 1} fotos`}${piece.topic ? ` · tema: ${piece.topic}` : ''}${piece.idea ? `\nIdea que tenemos apuntada: ${piece.idea.slice(0, 1200)}` : ''}`
       : `Publicación: ${piece.kind}${piece.title ? ` · «${piece.title}»` : ''}${piece.idea ? `\nIdea: ${piece.idea.slice(0, 1200)}` : ''}`;

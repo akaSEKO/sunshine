@@ -2963,6 +2963,7 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .mem-analysis { display: grid; gap: 6px; padding: 14px; border-radius: 14px; background: var(--surface); font-size: 13.5px; line-height: 1.45; }
 
 /* Ventaja (colchón de días programados por marca) */
+.fold.adv { margin-bottom: 16px; }
 .adv .adv-list { display: grid; gap: 8px; }
 @media (min-width: 900px) { .adv .adv-list { grid-template-columns: 1fr 1fr; column-gap: 18px; } }
 .adv-row { display: grid; grid-template-columns: 110px 1fr auto; align-items: center; gap: 4px 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 12px; background: transparent !important; text-align: left; cursor: pointer; color: var(--ink); }
@@ -3283,7 +3284,8 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .pch-m.banano { justify-self: start; background: var(--line); border-bottom-left-radius: 4px; }
 .pch-m .spin { width: 14px; height: 14px; vertical-align: -2px; }
 .pch-prop { margin-top: 8px; padding: 10px; border-radius: 12px; background: var(--surface); color: var(--ink); display: grid; gap: 6px; }
-.pch-prop p { display: flex; gap: 8px; }
+.pch-prop p { display: flex; gap: 8px; white-space: pre-line; }
+.pch-start { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 12px; background: var(--surface); }
 .pch-prop p i { font-style: normal; font-weight: 700; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--bg); display: grid; place-items: center; font-size: 11px; margin-top: 1px; }
 .pch-prop .pch-copy { display: block; }
 .pch-prop .btn { justify-self: end; }

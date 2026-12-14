@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useStore } from '../store/store';
-import { byKind, forUser, isDone, isPiece, overdue, pieceState } from '../domain/selectors';
+import { byPublish, isDone, isPiece, overdue, pieceState } from '../domain/selectors';
 import { addDays, capitalize, fmtLong, fmtRelative, rangeDays } from '../domain/dates';
 import { Seg } from '../components/ui';
 import { PieceRow, TaskRow } from '../components/tasks';
@@ -11,15 +11,13 @@ import { generationRange } from '../domain/engine';
 export default function Tasks({ user }: { user: 'jenni' | 'sergio' }) {
   const { state, today } = useStore();
   const [range, setRange] = useState<'hoy' | 'semana' | 'todo'>('semana');
-  const [onlyMine, setOnlyMine] = useState(false);
   const [newTask, setNewTask] = useState(false);
-  const name = user === 'jenni' ? 'Jenni' : 'Sergio';
-  const mine = (t: { assignee: string }) => (onlyMine ? t.assignee === user : forUser(t as never, user));
-
-  const late = overdue(state, today).filter(mine);
+  void user; // Tareas de los dos juntas (la ruta sigue siendo #tareas-jenni / #tareas-sergio)
+  const sort = byPublish(state);
+  const late = overdue(state, today).sort(sort);
   const end = range === 'hoy' ? today : range === 'semana' ? addDays(today, 6) : generationRange(today).to;
   const days = rangeDays(today, end);
-  const all = Object.values(state.tasks).filter(mine);
+  const all = Object.values(state.tasks);
 
   const totalOpen = all.filter((t) => t.date >= today && t.date <= end && !isDone(state, t) && t.status !== 'omitida').length;
 
@@ -28,7 +26,7 @@ export default function Tasks({ user }: { user: 'jenni' | 'sergio' }) {
       <div className="page-head">
         <div>
           <p className="kicker">{totalOpen} pendientes {range === 'hoy' ? 'hoy' : range === 'semana' ? 'esta semana' : 'en total'}{late.length ? ` · ${late.length} atrasadas` : ''}</p>
-          <h1>Tareas de {name}</h1>
+          <h1>Tareas</h1>
         </div>
         <div className="actions">
           <button className="btn primary" onClick={() => setNewTask(true)}><Plus />Nueva tarea</button>
@@ -36,11 +34,6 @@ export default function Tasks({ user }: { user: 'jenni' | 'sergio' }) {
       </div>
       <div className="cal-tools">
         <Seg value={range} onChange={setRange} options={[{ v: 'hoy', l: 'Hoy' }, { v: 'semana', l: '7 días' }, { v: 'todo', l: 'Todo' }]} />
-        <Seg
-          value={onlyMine ? 'solo' : 'con'}
-          onChange={(v) => setOnlyMine(v === 'solo')}
-          options={[{ v: 'con', l: 'Incluir las de los dos' }, { v: 'solo', l: `Solo de ${name}` }]}
-        />
       </div>
 
       {late.length > 0 && (
@@ -51,7 +44,7 @@ export default function Tasks({ user }: { user: 'jenni' | 'sergio' }) {
       )}
 
       {days.map((d) => {
-        const list = all.filter((t) => t.date === d).sort(byKind);
+        const list = all.filter((t) => t.date === d).sort(sort);
         const work = list.filter((t) => !isPiece(t));
         const pieces = list.filter(isPiece);
         if (!list.length && range !== 'hoy') return null;

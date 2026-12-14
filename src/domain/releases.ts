@@ -5,6 +5,16 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.24',
+    date: '2026-12-14',
+    title: 'Textos que traen gente y tareas juntas',
+    items: [
+      { e: '🎯', t: 'Textos para que vengan', d: 'En «Copys y textos», Claude escribe los carruseles para que la gente venga a la marca, no consejos: portada con el título, en cada foto una situación del día a día con su frase pequeña que explica, y al final la llamada a reservar.' },
+      { e: '🗓️', t: 'Sabe lo que pone el plan', d: 'Lee la idea y el «cómo lo haremos» del plan de esa publicación. Si sale del plan, con «Hazlo según el plan» os propone el copy y los textos de cada foto sin tener que explicarle nada.' },
+      { e: '✅', t: 'Tareas juntas y por fecha', d: 'En Inicio y en Tareas ya no se separan por Jenni y Sergio: salen todas juntas y ordenadas por el día en que se sube cada cosa, de lo más cercano a lo más lejano.' },
+    ],
+  },
+  {
     v: '1.23',
     date: '2026-12-14',
     title: 'Copys y textos: una conversación con Claude',

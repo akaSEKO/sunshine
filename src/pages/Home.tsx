@@ -4,10 +4,10 @@ import { go } from '../router';
 import { useStore } from '../store/store';
 import { TileRow } from '../components/ui';
 import {
-  advantage, isDone, isPiece, madeNotScheduled, missedStories, overdue, pieceState, byKind,
+  advantage, isDone, isPiece, madeNotScheduled, missedStories, overdue, pieceState, byPublish,
 } from '../domain/selectors';
 import { addDays, capitalize, diffDays, fmtDayMonth, fmtLong, fmtRelative, fmtShort, weekday } from '../domain/dates';
-import type { Task, UserId } from '../domain/types';
+import type { Task } from '../domain/types';
 import { PieceRow, TaskRow, openTask } from '../components/tasks';
 import { NewTaskSheet } from '../components/TaskSheet';
 import { unreadNotes, taskLabel, advantageTodo } from '../domain/selectors';
@@ -66,17 +66,9 @@ export default function Home() {
   // Bloques de trabajo de hoy
   const lateWork = late.filter((t) => !isPiece(t));
   const movableLate = lateWork.filter((t) => isMovable(state, t));
-  const block = (who: UserId | 'ambos'): Task[] => {
-    const pick = (t: Task) => t.assignee === who;
-    const todays = all.filter((t) => !isPiece(t) && t.date === today && pick(t)).sort(byKind);
-    return [...lateWork.filter(pick), ...todays];
-  };
-  const blocks: { who: UserId | 'ambos'; label: string }[] = [
-    { who: 'ambos', label: 'Los dos' },
-    { who: me, label: me === 'jenni' ? 'Jenni' : 'Sergio' },
-    { who: me === 'jenni' ? 'sergio' : 'jenni', label: me === 'jenni' ? 'Sergio' : 'Jenni' },
-  ];
-  const todayWorkOpen = blocks.reduce((n, b) => n + block(b.who).filter((t) => !isDone(state, t)).length, 0);
+  // Tareas de hoy: todas juntas (de los dos), ordenadas por el día en que se sube lo que crean
+  const todayWork: Task[] = [...lateWork, ...all.filter((t) => !isPiece(t) && t.date === today)].sort(byPublish(state));
+  const todayWorkOpen = todayWork.filter((t) => !isDone(state, t)).length;
 
   // Avisos
   const notices: { text: string; tone: 'warn' | 'bad' | 'ok' | 'mute'; act?: () => void }[] = [];
@@ -174,29 +166,18 @@ export default function Home() {
             })}
           </Fold>
 
-          <Fold id="trabajo" title="Tareas de hoy" count={todayWorkOpen} defaultOpen={todayWorkOpen > 0} sub={<a href={`#tareas-${me}`}>Ver todas las mías</a>}>
+          <Fold id="trabajo" title="Tareas de hoy" count={todayWorkOpen} defaultOpen={todayWorkOpen > 0} sub={<a href={`#tareas-${me}`}>Ver todas</a>}>
             {movableLate.length >= 2 && (
               <div className="gd-late">
                 <span>{movableLate.length} tareas atrasadas. Mejor repartirlas que hacerlas todas hoy.</span>
                 <button className="btn sm" onClick={() => setSpread(true)}><Shuffle />Repartir lo atrasado</button>
               </div>
             )}
-            {blocks.map((b) => {
-              const list = block(b.who);
-              return (
-                <div key={b.who} style={{ marginBottom: 14 }}>
-                  <div className="label" style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>{b.label}</span>
-                    <span>{list.filter((t) => isDone(state, t)).length}/{list.length}</span>
-                  </div>
-                  {list.length === 0 ? (
-                    <div className="empty" style={{ padding: '6px 2px' }}>Nada para hoy.</div>
-                  ) : (
-                    <div className="list">{list.map((t) => <TaskRow key={t.id} t={t} />)}</div>
-                  )}
-                </div>
-              );
-            })}
+            {todayWork.length === 0 ? (
+              <div className="empty" style={{ padding: '6px 2px' }}>Nada para hoy.</div>
+            ) : (
+              <div className="list">{todayWork.map((t) => <TaskRow key={t.id} t={t} />)}</div>
+            )}
           </Fold>
 
           {unscheduled.length > 0 && (

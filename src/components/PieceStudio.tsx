@@ -26,6 +26,7 @@ export function PieceStudio({ pieceId }: { pieceId: string }) {
   const client = state.clients.find((c) => c.id === task?.clientId);
   const plan = card?.fromPlan ? state.plans.find((p) => p.id === card.fromPlan!.planId) : undefined;
   const item = plan && card?.fromPlan && !card.fromPlan.story ? plan.items[card.fromPlan.idx] : undefined;
+  const pack = plan && card?.fromPlan?.story ? plan.stories?.[card.fromPlan.idx] : undefined;
   if (!task || !client) return null;
 
   const pro = card?.pro ?? {};
@@ -35,9 +36,15 @@ export function PieceStudio({ pieceId }: { pieceId: string }) {
   const count = Math.min(MAX_COUNT[format], pro.count ?? (texts.length || media.length || (format === 'story' ? 1 : 0)));
   const copy = withTags(card?.copy ?? '', card?.hashtagsText);
   const kind = item?.format ?? card?.format ?? (task.kind === 'story' ? 'Story' : 'Post');
-  const title = item?.concept || card?.title || task.title;
+  const title = item?.concept || pack?.concept || card?.title || task.title;
   const topic = pro.topic ?? detectTopic(task, card, item);
-  const idea = [item?.description || card?.idea, item?.pillar ? `Pilar: ${item.pillar}` : ''].filter(Boolean).join(' · ');
+  // Lo que pone el plan de contenido de esta pieza, para que Claude sepa de qué va sin tener que contárselo
+  const idea = [
+    item?.description || pack?.description || card?.idea,
+    (item?.pillar || pack?.pillar) ? `Pilar: ${item?.pillar || pack?.pillar}` : '',
+    pack?.pieces?.length ? `Historias del pack:\n${pack.pieces.map((x, i) => `${i + 1}. ${x.kind}: ${x.desc}`).join('\n')}` : '',
+    (item?.how || pack?.how)?.trim() ? `Cómo lo haremos (del plan):\n${(item?.how || pack?.how)!.trim()}` : '',
+  ].filter(Boolean).join('\n');
 
   const savePro = (p: Partial<NonNullable<PostCard['pro']>>) => api.patchPost(pieceId, { pro: { ...pro, ...p } });
   const setText = (i: number, v: string) => {
@@ -57,7 +64,7 @@ export function PieceStudio({ pieceId }: { pieceId: string }) {
   return (
     <div className="pst">
       <PieceChat id={pieceId} clientId={client.id} mode="piece_chat"
-        piece={{ kind, format, count, title, topic, idea }}
+        piece={{ kind, format, count, title, topic, idea }} fromPlan={!!(item || pack)}
         getPiece={async () => ({ current: texts, currentCopy: copy, thumbs: await thumbs() })}
         onCopy={(c) => api.patchPost(pieceId, { copy: c, hashtagsText: '', copyBy: 'banano' })}
         onTexts={(t) => {

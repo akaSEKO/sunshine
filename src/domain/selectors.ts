@@ -79,6 +79,20 @@ export function byKind(a: Task, b: Task) {
   return (ORDER[a.kind] ?? 9) - (ORDER[b.kind] ?? 9) || byDate(a, b);
 }
 
+/** Día en que se sube lo que hace una tarea: «crear» va con la pieza más cercana que crea; el resto, su propio día. */
+export function publishDate(state: AppState, t: Task): ISODate {
+  if (t.action === 'crear' && t.items?.length) {
+    const ds = t.items.map((id) => state.tasks[id]?.date).filter(Boolean).sort() as ISODate[];
+    if (ds.length) return ds[0];
+  }
+  if (t.action === 'crear' && t.scope) return t.scope.from;
+  return t.date;
+}
+
+/** Orden de las listas de tareas: por el día en que se sube (lo más cercano primero), sin agrupar por marca. */
+export const byPublish = (state: AppState) => (a: Task, b: Task) =>
+  publishDate(state, a).localeCompare(publishDate(state, b)) || (a.time ?? '99').localeCompare(b.time ?? '99') || byKind(a, b);
+
 export function tasksOn(state: AppState, d: ISODate): Task[] {
   return Object.values(state.tasks).filter((t) => t.date === d).sort(byKind);
 }
