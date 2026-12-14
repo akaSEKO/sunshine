@@ -5,6 +5,14 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.22.1',
+    date: '2026-12-14',
+    title: 'Un micro como el de ChatGPT',
+    items: [
+      { e: '🎙️', t: 'Dictado nuevo', d: 'Tocad el micro, hablad tranquilos y tocad el cuadrado para parar: se pasa a texto en el servidor (Whisper, el mismo tipo de dictado que usa ChatGPT). Entiende mucho mejor, también frases largas y nombres de las marcas. Cuesta céntimos al mes.' },
+    ],
+  },
+  {
     v: '1.22',
     date: '2026-12-14',
     title: 'Habla con Banano como en ChatGPT',

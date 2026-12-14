@@ -3289,3 +3289,8 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .pch-prop .btn { justify-self: end; }
 .pch-in { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
 @media (max-width: 520px) { .pch-in { grid-template-columns: 1fr; } .pch-in .btn { justify-self: end; } }
+.mic-rec { display: inline-flex; align-items: center; gap: 6px; }
+.mic-wrap .mic-rec { position: absolute; right: 8px; bottom: 8px; }
+.mic-wrap .mic-rec .mic-btn { position: relative; right: auto; bottom: auto; }
+.mic-time { font-size: 12px; font-variant-numeric: tabular-nums; color: #e5484d; font-weight: 700; background: var(--surface); padding: 2px 6px; border-radius: 8px; }
+.mic-btn.busy .spin { width: 18px; height: 18px; }

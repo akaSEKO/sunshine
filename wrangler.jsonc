@@ -17,5 +17,7 @@
   },
   // Vídeos grandes en Cloudflare R2: crear el cubo «sunshine-media» y quitar las dos barras de la línea de abajo
   // "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "sunshine-media" }],
+  // Dictado por voz (Whisper en Cloudflare Workers AI): mucho mejor que el del navegador
+  "ai": { "binding": "AI" },
   "observability": { "enabled": true }
 }

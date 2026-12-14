@@ -26,6 +26,7 @@ interface Env extends McEnv, CanvaEnv, R2Env {
   SUPABASE_SECRET_KEY?: string;
   ANTHROPIC_API_KEY?: string;
   SITE_URL: string;
+  AI?: { run: (model: string, input: unknown) => Promise<any> };
 }
 
 interface Ctx {
@@ -225,6 +226,23 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   }
   if (path === '/api/link') return json(await linkInfo(String(body.url ?? '')));
   if (path === '/api/shortcut-token') return json({ token: await shortcutToken(sb, me, !!body.renew) });
+  if (path === '/api/transcribe') {
+    // Dictado: audio (WAV 16 kHz en base64) → texto, con Whisper en Cloudflare (céntimos al mes)
+    if (!env.AI) return json({ error: 'El dictado no está activado en Cloudflare (falta Workers AI).' }, 503);
+    const audio = typeof body?.audio === 'string' ? body.audio : '';
+    if (!audio || audio.length > 25_000_000) return json({ error: 'Audio vacío o demasiado largo (máx. unos 10 minutos).' }, 400);
+    try {
+      const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
+        audio,
+        language: 'es',
+        vad_filter: true,
+        initial_prompt: 'Jenni, Sergio, Banano, Sunshine, Equilibri, Yokai, BIG, Sultán, 4 Cantons, Sabor a Colombia, Onda, Vila-real, Castellón, carrusel, reel, story, copy, Metricool, Canva, podología.',
+      });
+      return json({ text: String(r?.text ?? '').trim() });
+    } catch (e) {
+      return json({ error: `No se ha podido pasar a texto: ${(e as Error).message}` }, 502);
+    }
+  }
   if (path === '/api/assistant') {
     // Qué modelo usa cada grupo (Ajustes → Conexiones → Banano); se guarda en el servidor para los dos móviles
     const models = (await sb.from('app_secrets').select('value').eq('key', 'ai_models').maybeSingle()).data?.value ?? undefined;
