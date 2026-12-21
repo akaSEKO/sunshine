@@ -88,7 +88,7 @@ function buildQueue(state: ReturnType<typeof useStore>['state'], today: string, 
     seen.add(t.id);
     if (isBatch(t)) {
       for (const it of itemsOf(state, t)) if (it.status === 'pendiente' && it.prep !== 'programada' && !seen.has(it.id)) { seen.add(it.id); out.push(it); }
-    } else if (!isDone(state, t)) out.push(t);
+    } else if (!isPiece(t) && !isDone(state, t)) out.push(t); // las de «subir» no: se programan al crearlas
   }
   return out.filter((t) => !cfg.onlyPieces || isPiece(t)).map((t) => t.id);
 }

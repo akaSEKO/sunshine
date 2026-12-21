@@ -5,6 +5,15 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.27',
+    date: '2026-12-21',
+    title: 'Solo lo que hay que crear',
+    items: [
+      { e: '✂️', t: 'Fuera las tareas de «subir»', d: 'Inicio, Tareas y Foco ya no enseñan «subir» stories y posts. Cuando creéis una pieza, marcad «Programado» en su tarjeta y ya está: el día que se sube no os lo vuelve a recordar.' },
+      { e: '⚠️', t: 'Nada se pierde', d: 'Si algo queda hecho pero sin programar, sigue saliendo el aviso naranja de arriba en Inicio. Los «Subir los anuncios a Meta Ads» sí siguen saliendo, porque eso es trabajo de verdad.' },
+    ],
+  },
+  {
     v: '1.26',
     date: '2026-12-14',
     title: 'Toda la app con el estilo nuevo',

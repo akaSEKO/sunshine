@@ -62,17 +62,16 @@ export default function Home() {
   const [warnList, setWarnList] = useState<'sin-programar' | 'no-subidas' | null>(null);
   const scrollTo = (id: string) => setWarnList(id === 'no-subidas' ? 'no-subidas' : 'sin-programar');
 
-  // Una sola lista: lo que hay que hacer y lo que se sube, ordenado por el día en que se sube.
-  // Si una pieza aún tiene su tarea de «crear» pendiente, sale solo la de crear (para no repetirla).
+  // Una sola lista con lo que hay que hacer, ordenado por el día en que se sube.
+  // Las tareas de «subir» stories y posts no salen: al crear la pieza se marca «Programado» y listo.
+  // Lo que quede hecho sin programar lo avisa el aviso naranja de arriba.
   const lateWork = late.filter((t) => !isPiece(t));
   const movableLate = lateWork.filter((t) => isMovable(state, t));
-  const covered = new Set(Object.values(state.tasks).filter((t) => t.action === 'crear' && t.status === 'pendiente' && !isPiece(t)).flatMap((t) => t.items ?? []));
   const tomorrow = addDays(today, 1);
   const weekEnd = addDays(today, 6);
   const listFor = (from: ISODate, to: ISODate, withLate: boolean): Task[] => {
     const work = all.filter((t) => !isPiece(t) && t.date >= from && t.date <= to);
-    const pcs = all.filter((t) => isPiece(t) && t.date >= from && t.date <= to && t.status !== 'omitida' && !covered.has(t.id));
-    return [...(withLate ? lateWork : []), ...work, ...pcs].sort(byPublish(state));
+    return [...(withLate ? lateWork : []), ...work].sort(byPublish(state));
   };
   const [tab, setTab] = useState<'hoy' | 'manana' | 'semana'>('hoy');
   const todayList = listFor(today, today, true);

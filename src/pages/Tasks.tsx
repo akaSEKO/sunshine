@@ -1,9 +1,9 @@
 // Tareas (1.26): todo lo pendiente de los dos, con buscador. Hoy · 7 días · Todo, por días y en las tarjetas de Inicio.
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Plus, Search, X } from 'lucide-react';
 import type { Task } from '../domain/types';
 import { useStore } from '../store/store';
-import { byPublish, isDone, isPiece, overdue, pieceState, pieceType, publishDate } from '../domain/selectors';
+import { byPublish, isDone, isPiece, overdue, pieceType, publishDate } from '../domain/selectors';
 import { addDays, capitalize, fmtLong, fmtRelative } from '../domain/dates';
 import { CardRow } from '../components/CardRow';
 import { BrandChips } from '../components/BrandChips';
@@ -30,12 +30,11 @@ export default function Tasks({ user }: { user: 'jenni' | 'sergio' }) {
     const hay = norm(`${t.title} ${name(t)} ${pieceType(state, t) ?? ''} ${state.posts[t.id]?.title ?? ''} ${t.note ?? ''}`);
     return words.every((w) => hay.includes(w));
   };
-  // Si una pieza tiene pendiente su tarea de «crear», sale solo la de crear (como en Inicio)
-  const covered = useMemo(() => new Set(Object.values(state.tasks).filter((t) => t.action === 'crear' && t.status === 'pendiente' && !isPiece(t)).flatMap((t) => t.items ?? [])), [state.tasks]);
+  // Las tareas de «subir» stories y posts no salen (como en Inicio): se marca «Programado» al crear la pieza
   const late = overdue(state, today).filter((t) => !isPiece(t) && match(t)).sort(sort);
   const list = Object.values(state.tasks)
     .filter((t) => t.date >= today && t.date <= end && match(t))
-    .filter((t) => !isPiece(t) || (t.status !== 'omitida' && !covered.has(t.id) && pieceState(t) !== 'subida'))
+    .filter((t) => !isPiece(t))
     .sort(sort);
   // Agrupadas por el día en que se sube (lo de crear va con el día de su publicación)
   const pub = (t: Task) => publishDate(state, t);
