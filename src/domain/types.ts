@@ -45,6 +45,8 @@ export interface Task {
   ruleId?: string;
   /** Editada a mano: la regla ya no la vuelve a tocar */
   modified?: boolean;
+  /** Movida por «Repartir lo que sobra»: el día que tenía antes (para poder deshacerlo desde cualquier dispositivo) */
+  spread?: { from: ISODate; at: string; modified?: boolean };
   /** Bloque de tiempo (p. ej. viernes Patri): no se arrastra si no se marca */
   block?: boolean;
   completedBy?: UserId;

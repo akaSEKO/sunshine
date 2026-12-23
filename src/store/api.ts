@@ -384,6 +384,29 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
       return before;
     },
     restoreTasks: (prev: { id: string; from: ISODate; modified?: boolean }[]) => set((s) => restoreMoved(s, prev)),
+    /** «Repartir lo que sobra»: mueve y apunta en cada tarea su día anterior (se puede deshacer desde cualquier dispositivo). */
+    spreadMoves: (moves: { id: string; to: ISODate }[]) =>
+      set((s) => {
+        const tasks = { ...s.tasks };
+        const at = now();
+        for (const m of moves) {
+          const t = tasks[m.id];
+          if (!t || t.status !== 'pendiente') continue;
+          tasks[m.id] = { ...t, date: m.to, modified: true, spread: { from: t.spread?.from ?? t.date, at, modified: t.spread ? t.spread.modified : t.modified } };
+        }
+        return { ...s, tasks };
+      }),
+    /** Deshace el último «Repartir lo que sobra»: las que siguen pendientes vuelven a su día. */
+    undoSpread: () =>
+      set((s) => {
+        const tasks = { ...s.tasks };
+        for (const t of Object.values(tasks)) {
+          if (!t.spread) continue;
+          const { spread, ...rest } = t;
+          tasks[t.id] = t.status === 'pendiente' ? { ...rest, date: spread.from, modified: spread.modified || undefined } : rest;
+        }
+        return { ...s, tasks };
+      }),
     upsertMeeting: (m: Meeting) =>
       set((s) => {
         const tid = `reunion:${m.id}`;

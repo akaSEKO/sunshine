@@ -483,10 +483,11 @@ export function syncTasks(state: AppState, today = todayISO()): Record<string, T
  */
 export const CAPACITY: Record<number, { stories: number; posts: number; who: Assignee }> = {
   0: { stories: 4, posts: 2, who: 'ambos' },
-  1: { stories: 8, posts: 3, who: 'ambos' },
-  2: { stories: 8, posts: 3, who: 'ambos' },
-  3: { stories: 8, posts: 3, who: 'ambos' },
-  4: { stories: 8, posts: 3, who: 'ambos' },
+  // Lunes a jueves: unos 10 packs (5 cada uno) y unos 4 posts (lo que dijisteis el 23 dic)
+  1: { stories: 10, posts: 4, who: 'ambos' },
+  2: { stories: 10, posts: 4, who: 'ambos' },
+  3: { stories: 10, posts: 4, who: 'ambos' },
+  4: { stories: 10, posts: 4, who: 'ambos' },
   5: { stories: 4, posts: 1, who: 'sergio' },
   6: { stories: 0, posts: 0, who: 'ambos' },
 };
@@ -504,8 +505,8 @@ export function capacityOf(d: ISODate, holidays: Holiday[]): { stories: number; 
   return c;
 }
 
-/** Margen del aviso: vuestro plan de recuperación tiene días de 9 packs y 4 posts a propósito; solo se avisa si se pasa de eso. */
-const OVER_MARGIN = 1;
+/** Margen del aviso (0: se avisa en cuanto un día pasa de lo que cabe). */
+const OVER_MARGIN = 0;
 
 type Load = { stories: number; posts: number; jenni: number; sergio: number };
 const EMPTY: Load = { stories: 0, posts: 0, jenni: 0, sergio: 0 };
@@ -540,6 +541,64 @@ export function overloadedDays(state: AppState, from: ISODate, to: ISODate): { d
     if (l.stories > cap.stories + OVER_MARGIN || l.posts > cap.posts + OVER_MARGIN) out.push({ d, stories: l.stories, posts: l.posts, cap });
   }
   return out;
+}
+
+/**
+ * «Repartir lo que sobra»: de cada día que se pasa, saca las tareas de crear que sobran y las lleva
+ * al primer día con hueco (desde mañana y siempre antes de que se publique lo que preparan).
+ * Solo mueve tareas que no ha tocado nadie: ni hechas, ni cambiadas a mano, ni con notas.
+ * Lo vuestro (lo reorganizado, lo movido a mano) no se mueve nunca.
+ */
+export function spreadOverload(state: AppState, today: ISODate, horizon = 75): { moves: { id: string; from: ISODate; to: ISODate; title: string; clientId?: string }[]; stuck: number } {
+  const H = state.holidays;
+  const first = addDays(today, 1);
+  const end = addDays(today, horizon);
+  const tasks = { ...state.tasks };
+  const loads = loadsByDay(tasks);
+  const moves: { id: string; from: ISODate; to: ISODate; title: string; clientId?: string }[] = [];
+  let stuck = 0;
+  const kindOf = (t: Task) => (t.kind === 'story' ? 'stories' : t.kind === 'post' || t.kind === 'meta_ad' ? 'posts' : null);
+  const pubOf = (t: Task) => (t.items ?? []).map((id) => tasks[id]?.date).filter(Boolean).sort()[0] as ISODate | undefined;
+  const bump = (d: ISODate, t: Task, k: 'stories' | 'posts', n: number) => {
+    const l = { ...(loads.get(d) ?? EMPTY) };
+    l[k] += n;
+    if (t.assignee === 'jenni' || t.assignee === 'ambos') l.jenni += n;
+    if (t.assignee === 'sergio' || t.assignee === 'ambos') l.sergio += n;
+    loads.set(d, l);
+  };
+  for (let d = first; d <= end; d = addDays(d, 1)) {
+    const cap = capacityOf(d, H);
+    for (const k of ['stories', 'posts'] as const) {
+      let over = (loads.get(d)?.[k] ?? 0) - cap[k];
+      if (over <= 0) continue;
+      // Las que más margen tienen hasta publicarse, primero
+      const movable = Object.values(tasks)
+        .filter((t) => t.date === d && t.action === 'crear' && kindOf(t) === k && t.status === 'pendiente' && !t.modified && !t.block && untouched(t, state.notes) && !t.items?.some((id) => tasks[id] && tasks[id].prep !== 'pendiente'))
+        .map((t) => ({ t, pub: pubOf(t) }))
+        .filter((x) => x.pub && x.pub > d)
+        .sort((a, b) => b.pub!.localeCompare(a.pub!));
+      for (const { t, pub } of movable) {
+        if (over <= 0) break;
+        let to: ISODate | undefined;
+        for (let x = first; x < pub!; x = addDays(x, 1)) {
+          if (x === d) continue;
+          const c = capacityOf(x, H);
+          if ((loads.get(x)?.[k] ?? 0) >= c[k]) continue;
+          if (c.who !== 'ambos' && t.assignee !== c.who) continue; // viernes: solo lo de Sergio
+          to = x;
+          break;
+        }
+        if (!to) continue;
+        bump(d, t, k, -1);
+        bump(to, t, k, 1);
+        tasks[t.id] = { ...t, date: to };
+        moves.push({ id: t.id, from: d, to, title: t.title, clientId: t.clientId });
+        over--;
+      }
+      if (over > 0) stuck += over;
+    }
+  }
+  return { moves, stuck };
 }
 
 /**

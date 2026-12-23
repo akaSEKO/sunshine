@@ -3548,3 +3548,4 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 .pe-hero-m { display: block; margin-top: -2px; }
 html.pl-dragging, html.pl-dragging * { cursor: grabbing !important; }
 .hm-daysum-k { opacity: .8; }
+.hm-over.static { cursor: default; }

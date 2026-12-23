@@ -16,7 +16,9 @@ import { unreadNotes, taskLabel, advantageTodo } from '../domain/selectors';
 import { Modal } from '../components/ui';
 import { Linkified } from '../components/Notes';
 import { Avatar } from '../components/ui';
-import { isHoliday, overloadedDays } from '../domain/engine';
+import { isHoliday, overloadedDays, spreadOverload } from '../domain/engine';
+import { apiFetch } from '../lib/notify';
+import { toast } from '../components/ui';
 import { openCalendarOn } from './Calendar';
 import { FilmedCards, SpreadLateSheet, openShootDay } from '../components/ShootDay';
 import { StoryBankPicker, isEmptyStory } from '../components/StoryBank';
@@ -83,7 +85,8 @@ export default function Home() {
   const WD3 = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
   const lateSorted = [...lateWork].sort(byPublish(state));
   // Días (de hoy a 6 semanas) con más tareas de crear de las que caben
-  const over = overloadedDays(state, today, addDays(today, 42));
+  const over = overloadedDays(state, today, addDays(today, 75));
+  const hasSpread = Object.values(state.tasks).some((t) => t.spread && t.date >= today);
   const doneOf = (t: Task) => isDone(state, t) || (isPiece(t) && ['subida', 'programada'].includes(pieceState(t)));
   const todayDone = todayList.filter(doneOf).length;
   const todayOpen = todayList.length - todayDone;
@@ -139,7 +142,7 @@ export default function Home() {
               <b>{todayOpen === 0 ? (todayList.length ? 'Todo hecho por hoy' : 'Hoy no hay nada') : `${todayOpen} ${todayOpen === 1 ? 'cosa' : 'cosas'} por hacer hoy`}</b>
               <span className="muted">{nStories || nPosts ? `${[nStories ? `${nStories} ${nStories === 1 ? 'story' : 'stories'}` : '', nPosts ? `${nPosts} ${nPosts === 1 ? 'post' : 'posts'}` : ''].filter(Boolean).join(' y ')} ${nStories + nPosts === 1 ? 'se sube' : 'se suben'} hoy` : 'Hoy no se sube nada'}</span>
               {(spendRatio(spend) ?? 0) >= 0.95 && <button type="button" className="hm-warn" onClick={() => go({ name: 'ajustes' })}><AlertTriangle />Habéis gastado el {Math.min(100, Math.round((spendRatio(spend) ?? 0) * 100))} % de Banano. Acordaos de recargarlo</button>}
-              {over.length > 0 && <button type="button" className="hm-warn" onClick={() => setOverOpen(true)}><AlertTriangle />{over.length} {over.length === 1 ? 'día con' : 'días con'} más trabajo del que cabe ›</button>}
+              {(over.length > 0 || hasSpread) && <button type="button" className="hm-warn" onClick={() => setOverOpen(true)}><AlertTriangle />{over.length ? `${over.length} ${over.length === 1 ? 'día con' : 'días con'} más trabajo del que cabe ›` : 'Reparto hecho · ver o deshacer ›'}</button>}
               {unscheduled.length > 0 && <button type="button" className="hm-warn" onClick={() => setWarnList('sin-programar')}><AlertTriangle />{unscheduled.length} {unscheduled.length === 1 ? 'hecha' : 'hechas'} sin programar ›</button>}
               {missed.length > 0 && <button type="button" className="hm-warn" onClick={() => setWarnList('no-subidas')}><AlertTriangle />{missed.length} {missed.length === 1 ? 'story' : 'stories'} sin marcar esta semana ›</button>}
             </div>
@@ -251,19 +254,7 @@ export default function Home() {
       </div>
       {spread && <SpreadLateSheet late={movableLate} onClose={() => setSpread(false)} />}
       {bankFor && <StoryBankPicker task={bankFor} onClose={() => setBankFor(null)} />}
-      {overOpen && (
-        <Modal title="Días con más trabajo del que cabe" onClose={() => setOverOpen(false)}>
-          <p className="muted" style={{ marginTop: 0 }}>Cada día caben unos packs de historias y unos posts: lunes a jueves 8 y 3, viernes 4 y 1 (Sergio), domingo por la mañana 4 y 2, y el 24 y el 31 de diciembre media mañana. Estos días se pasan claramente. Tocad uno para verlo en el Calendario y mover lo que sobre.</p>
-          <div className="list">
-            {over.map((o) => (
-              <button key={o.d} type="button" className="hm-over" onClick={() => { setOverOpen(false); openCalendarOn(o.d); go({ name: 'calendario' }); }}>
-                <b>{capitalize(fmtLong(o.d))}</b>
-                <span>{o.stories > o.cap.stories ? <em>{o.stories} packs (caben {o.cap.stories})</em> : `${o.stories} packs`} · {o.posts > o.cap.posts ? <em>{o.posts} posts (caben {o.cap.posts})</em> : `${o.posts} posts`}</span>
-              </button>
-            ))}
-          </div>
-        </Modal>
-      )}
+      {overOpen && <OverloadSheet over={over} onClose={() => setOverOpen(false)} />}
       {warnList && (
         <Modal title={warnList === 'sin-programar' ? 'Hechas sin programar' : 'Stories sin marcar'} onClose={() => setWarnList(null)}>
           <p className="muted" style={{ marginTop: 0 }}>{warnList === 'sin-programar' ? 'Están terminadas pero falta programarlas en Metricool y marcarlas.' : 'Ni ✓ ni ✕: puede que se os olvidara subirlas o marcarlas.'}</p>
@@ -271,6 +262,77 @@ export default function Home() {
         </Modal>
       )}
     </>
+  );
+}
+
+/** Días que se pasan de lo que cabe, con «Repartir lo que sobra» (vista previa, copia antes, y deshacer). */
+function OverloadSheet({ over, onClose }: { over: ReturnType<typeof overloadedDays>; onClose: () => void }) {
+  const { state, api, today } = useStore();
+  const [preview, setPreview] = useState<ReturnType<typeof spreadOverload> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const spreadN = Object.values(state.tasks).filter((t) => t.spread && t.status === 'pendiente').length;
+  const WD3 = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  const short = (d: ISODate) => `${WD3[weekday(d)]} ${Number(d.slice(8))} ${fmtShort(d).split(' ').slice(-1)[0]}`;
+  const groups = preview
+    ? [...preview.moves.reduce((m, x) => m.set(`${x.from}|${x.to}`, (m.get(`${x.from}|${x.to}`) ?? 0) + 1), new Map<string, number>())].map(([k, n]) => ({ from: k.split('|')[0], to: k.split('|')[1], n })).sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to))
+    : [];
+  const apply = async () => {
+    if (!preview?.moves.length) return;
+    setBusy(true);
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+    const r = await apiFetch('/api/backup/now', { label: `repartir-${stamp}-${today}` }).catch(() => null);
+    if (r && !r.ok) {
+      setBusy(false);
+      return toast('No se ha podido guardar la copia antes de repartir. No se ha movido nada.');
+    }
+    api.spreadMoves(preview.moves.map((m) => ({ id: m.id, to: m.to })));
+    setBusy(false);
+    onClose();
+    toast(`${preview.moves.length} tareas repartidas. Se puede deshacer desde este aviso.`, () => api.undoSpread());
+  };
+  return (
+    <Modal title={preview ? 'Así quedaría' : 'Días con más trabajo del que cabe'} onClose={onClose}
+      footer={preview ? (
+        <>
+          <button className="btn" onClick={() => setPreview(null)}>Volver</button>
+          <button className="btn primary" disabled={busy || !preview.moves.length} onClick={() => void apply()}><Shuffle />{busy ? 'Guardando copia…' : `Repartir ${preview.moves.length} tareas`}</button>
+        </>
+      ) : (
+        <>
+          {spreadN > 0 && <button className="btn" onClick={() => { if (confirm(`¿Deshacer el reparto? ${spreadN} tareas vuelven a su día de antes.`)) { api.undoSpread(); onClose(); toast('Reparto deshecho.'); } }}>Deshacer el reparto</button>}
+          {over.length > 0 && <button className="btn primary" onClick={() => setPreview(spreadOverload(state, today))}><Shuffle />Repartir lo que sobra</button>}
+        </>
+      )}>
+      {preview ? (
+        <>
+          <p className="muted" style={{ marginTop: 0 }}>
+            Las tareas que sobran van al primer día con hueco, siempre antes de que se publique lo que preparan. Solo se mueven las que la app colocó sola: lo reorganizado, lo movido a mano y lo hecho se queda igual. Antes de aplicar se guarda una copia.
+          </p>
+          {preview.moves.length === 0 ? <div className="empty">No hay ninguna tarea que se pueda mover sin pasarse de la fecha de publicación.</div> : (
+            <div className="list">
+              {groups.map((g) => (
+                <div key={g.from + g.to} className="hm-over static"><b>{g.n} {g.n === 1 ? 'tarea' : 'tareas'}: {short(g.from)} → {short(g.to)}</b></div>
+              ))}
+            </div>
+          )}
+          {preview.stuck > 0 && <p className="note warn">{preview.stuck} no caben en ningún día antes de publicarse: se quedan donde están. Podéis moverlas a mano o subirlas otro día.</p>}
+        </>
+      ) : (
+        <>
+          <p className="muted" style={{ marginTop: 0 }}>Cada día caben: lunes a jueves unos 10 packs de historias (5 cada uno) y 4 posts; viernes 4 y 1 (Sergio); domingo por la mañana 4 y 2; el 24 y el 31 de diciembre, media mañana.</p>
+          {over.length === 0 ? <div className="empty">Ahora mismo ningún día se pasa.</div> : (
+            <div className="list">
+              {over.map((o) => (
+                <button key={o.d} type="button" className="hm-over" onClick={() => { onClose(); openCalendarOn(o.d); go({ name: 'calendario' }); }}>
+                  <b>{capitalize(fmtLong(o.d))}</b>
+                  <span>{o.stories > o.cap.stories ? <em>{o.stories} packs (caben {o.cap.stories})</em> : `${o.stories} packs`} · {o.posts > o.cap.posts ? <em>{o.posts} posts (caben {o.cap.posts})</em> : `${o.posts} posts`}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </Modal>
   );
 }
 
