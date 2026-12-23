@@ -1,5 +1,5 @@
 // Marcas que hay de verdad en Metricool. Si una marca de Sunshine apunta a una que ya no está
-// (p. ej. BIG, que se quitó para meter otra), se queda como «sin Metricool» sola.
+// (p. ej. una que se quitó para meter otra), se queda como «sin Metricool» sola.
 import type { AppState, Client } from '../domain/types';
 import { apiFetch } from './notify';
 import { cloudEnabled } from './supabase';

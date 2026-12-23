@@ -11,7 +11,7 @@ export type NotifyPayload =
   | { type: 'mc-cambio'; taskId: string; taskTitle: string; client?: string; when?: string; what: string[] }
   | { type: 'estado'; items: { id: string; title: string; client?: string; mark: 'terminado' | 'programado' | 'subido' }[] };
 
-export async function apiFetch(path: string, body?: unknown, method = 'POST'): Promise<Response | null> {
+export async function apiFetch(path: string, body?: unknown, method = 'POST', keepalive = false): Promise<Response | null> {
   if (!supabase) return null;
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
@@ -20,11 +20,12 @@ export async function apiFetch(path: string, body?: unknown, method = 'POST'): P
     method,
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
+    keepalive,
   });
 }
 
-export function notifyPartner(p: NotifyPayload) {
-  void apiFetch('/api/notify', p).catch(() => {
+export function notifyPartner(p: NotifyPayload, keepalive = false) {
+  void apiFetch('/api/notify', p, 'POST', keepalive).catch(() => {
     /* sin conexión: la nota se guarda igualmente */
   });
 }

@@ -6,6 +6,26 @@ import { customTitle } from './selectors';
 /** Fecha desde la que empieza el plan: la elegida o, si no, el día 1 del mes del plan. */
 export const planStart = (plan: Pick<ContentPlan, 'month' | 'startFrom'>) => plan.startFrom ?? `${plan.month}-01`;
 
+/**
+ * Cambiar un plan de mes (o de nombre) sin tocar el calendario: se guarda su «Empezar desde» de siempre,
+ * así las publicaciones e historias que ya tenía colocadas se quedan exactamente donde estaban.
+ */
+export function movePlan(plan: ContentPlan, month: string, name?: string): ContentPlan {
+  const n = name?.trim();
+  if (plan.status === 'aprobado' || month === plan.month) {
+    // La campaña de anuncios (si la hay) se queda con sus fechas de siempre
+    const [yy, mm] = plan.month.split('-').map(Number);
+    const end = `${plan.month}-${String(new Date(yy, mm, 0).getDate()).padStart(2, '0')}`;
+    const ads = plan.ads && plan.status === 'aprobado' ? { ...plan.ads, from: plan.ads.from ?? planStart(plan), to: plan.ads.to ?? end } : plan.ads;
+    return { ...plan, month, startFrom: planStart(plan), name: n ? n : undefined, ...(ads ? { ads } : {}) };
+  }
+  // Aún no está en el calendario: «Empezar desde» se va con el plan al mes nuevo (mismo día, si existe)
+  const s0 = planStart(plan);
+  const day = s0.slice(0, 7) === plan.month ? Number(s0.slice(8, 10)) : 1;
+  const last = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+  return { ...plan, month, startFrom: `${month}-${String(Math.min(day, last)).padStart(2, '0')}`, name: n ? n : undefined };
+}
+
 export const monthUpper = (month: string) => monthName(Number(month.slice(5, 7)) - 1).toUpperCase();
 
 const SWATCH_MAIN: Record<string, string> = {
@@ -14,14 +34,13 @@ const SWATCH_MAIN: Record<string, string> = {
 /** Plantillas de las marcas (de sus PDF de plan de contenido); se pueden cambiar en Ajustes. */
 const BRAND_DEFAULTS: Record<string, { main: string; palette: string[] }> = {
   sabor: { main: '#7d1917', palette: ['#e8b85f', '#7d1a1a', '#3c4e6b', '#93aec6', '#b0563f', '#8b2316'] },
-  big: { main: '#1d5a2d', palette: ['#1d5a2d', '#d9a441', '#b4532f', '#7fa67c', '#2f3e2c'] },
   cantons: { main: '#0f0f0f', palette: ['#8b1a1a', '#0f0f0f', '#c8622b', '#6e6259', '#c9a77c'] },
   equilibri: { main: '#1b3848', palette: ['#1b3848', '#8fae9b', '#cdb48f', '#3f7b80', '#8eaac0'] },
   sultan: { main: '#9e7210', palette: ['#9e7210', '#7a2430', '#e0a83a', '#2e5e5a', '#b0563f'] },
   yokai: { main: '#2932d9', palette: ['#2932d9', '#111111', '#e04a3a', '#7d86f0', '#f1c84b', '#1c2287'] },
 };
 /** Marcas con logo y fotos de serie (carpeta public/plan/<marca>). */
-const BRAND_ASSETS = new Set(['sabor', 'big', 'cantons', 'equilibri', 'sultan', 'yokai']);
+const BRAND_ASSETS = new Set(['sabor', 'cantons', 'equilibri', 'sultan', 'yokai']);
 
 export interface PlanImgRefs { logo?: string; parrilla?: string; rodaje1?: string; rodaje2?: string }
 /** Imágenes del plan: las subidas en Ajustes o, si no hay, las de serie de la marca. */

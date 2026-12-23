@@ -57,16 +57,26 @@ export function overdue(state: AppState, today: ISODate): Task[] {
 }
 
 /** Stories de días pasados sin ✓ ni ✕ → "No subida". */
+/**
+ * ¿Está programada? Marcada como «Programado», o con su ficha programada en Metricool desde Sunshine
+ * (antes el aviso de «sin programar» no miraba Metricool y salían piezas que sí estaban programadas).
+ */
+export function isScheduled(state: AppState, t: Task): boolean {
+  if (t.prep === 'programada') return true;
+  const card = state.posts[t.id];
+  return !!card?.metricool?.ok || card?.state === 'Programado' || card?.state === 'Publicado';
+}
+
 export function missedStories(state: AppState, today: ISODate, sinceDays = 7): Task[] {
   const since = addDays(today, -sinceDays);
   return Object.values(state.tasks)
-    .filter((t) => t.kind === 'story' && t.action === 'subir' && t.date < today && t.date >= since && t.status === 'pendiente' && t.prep !== 'programada')
+    .filter((t) => t.kind === 'story' && t.action === 'subir' && t.date < today && t.date >= since && t.status === 'pendiente' && !isScheduled(state, t))
     .sort(byDate);
 }
 
 export function madeNotScheduled(state: AppState, today: ISODate): Task[] {
   return Object.values(state.tasks)
-    .filter((t) => isPiece(t) && t.date >= today && t.status === 'pendiente' && t.prep === 'hecha')
+    .filter((t) => isPiece(t) && t.date >= today && t.status === 'pendiente' && t.prep === 'hecha' && !isScheduled(state, t))
     .sort(byDate);
 }
 
@@ -189,7 +199,7 @@ export function unreadNotes(state: AppState, me: UserId): Note[] {
   return state.notes.filter((n) => isUnread(n, me));
 }
 
-/** Nombre legible de una tarea para avisos: "Subir post · BIG · lun 7 dic". */
+/** Nombre legible de una tarea para avisos: "Subir post · Sultán · lun 7 dic". */
 export function taskLabel(state: AppState, t: Task): string {
   const c = state.clients.find((x) => x.id === t.clientId);
   const base = t.kind === 'story' || t.kind === 'post' ? kindLabel(t) : t.title;

@@ -865,7 +865,7 @@ function Uploader({ onClose, semana }: { onClose: () => void; semana: boolean })
             </label>
             {(board[NONE]?.length ?? 0) > 0 && (
               <div className="up-msg">
-                <DictTextarea value={msg} onChange={setMsg} minHeight={74} disabled={!!busy} placeholder="Qué va dónde. Por ejemplo: las 3 del chuletón para la próxima de BIG, el vídeo del horno es el reel de BIG del jueves, las de la terraza para Sultán…" />
+                <DictTextarea value={msg} onChange={setMsg} minHeight={74} disabled={!!busy} placeholder="Qué va dónde. Por ejemplo: las 3 del plato para la próxima de Sultán, el vídeo de la cocina es el reel de Equilibri del jueves, las de la terraza para 4 Cantons…" />
                 <button className="btn primary" onClick={distribute} disabled={!!busy}>
                   {busy === 'reparto' ? <Loader2 className="spin" /> : <Sparkles />}{busy === 'reparto' ? 'Banano está mirando…' : 'Repartir con Banano'}
                 </button>

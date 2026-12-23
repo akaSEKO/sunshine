@@ -1,5 +1,5 @@
 // Service worker de Sunshine: notificaciones push y consulta sin conexión.
-const CACHE = 'sunshine-v3';
+const CACHE = 'sunshine-v4';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) =>
@@ -64,6 +64,7 @@ self.addEventListener('push', (e) => {
     self.registration.showNotification(d.title || 'Sunshine', {
       body: d.body || '',
       tag: d.tag,
+      renotify: !!d.tag, // si sustituye a otro aviso, que vuelva a sonar
       data: { url: d.url || '/' },
       icon: '/sol-192.png',
       badge: '/sol-192.png',

@@ -1,4 +1,4 @@
-// Botones «Todas · BIG · Equilibri…» (los de Inicio) y el logo de cada marca.
+// Botones «Todas · 4 Cantons · Equilibri…» (los de Inicio) y el logo de cada marca.
 import type { Client } from '../domain/types';
 import { useStore } from '../store/store';
 import { useBrandPick } from '../lib/brandPick';

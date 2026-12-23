@@ -2,7 +2,7 @@ import { RealFeed } from '../components/RealFeed';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { IdeaEditor } from './IdeaBox';
 import {
-  ArrowDown, ArrowUp, Check, GalleryHorizontal, History, Image as ImageIcon, ImagePlus, Maximize2, Play, CalendarCheck, CalendarDays, ChevronDown, ChevronRight, Clapperboard, Download, ExternalLink, FileText, Film, Instagram, Library, Lightbulb, Link2, Loader2, Megaphone, PenLine, Plus, RefreshCw, Replace, Sparkles, Trash2, Type, Undo2, X,
+  ArrowDown, ArrowUp, Check, Pencil, GalleryHorizontal, History, Image as ImageIcon, ImagePlus, Maximize2, Play, CalendarCheck, CalendarDays, ChevronDown, ChevronRight, Clapperboard, Download, ExternalLink, FileText, Film, Instagram, Library, Lightbulb, Link2, Loader2, Megaphone, PenLine, Plus, RefreshCw, Replace, Sparkles, Trash2, Type, Undo2, X,
 } from 'lucide-react';
 import { uid, useStore } from '../store/store';
 import type { Client, ContentIdea, ContentPlan, PieceRef, PlanItem, ShootShot, StoryPack, StoryPiece, Task } from '../domain/types';
@@ -48,6 +48,11 @@ const TABS: { v: PlanTab; l: string; icon: typeof FileText; c: string }[] = [
 const isTab = (t?: string): t is PlanTab => TABS.some((x) => x.v === t);
 
 const monthLabel = (m: string) => `${capitalize(monthUpper(m).toLowerCase())} ${m.slice(0, 4)}`;
+/** Nombre del plan: el suyo o «Plan de diciembre 2026». */
+const planTitle = (p: ContentPlan) => p.name || `Plan de ${monthLabel(p.month).toLowerCase()}`;
+/** Nombre corto para el cuadrito del mes. */
+const planShort = (p: ContentPlan) => p.name || (p.kind === 'ads' ? 'Meta Ads' : p.label === 'Campaña' ? 'Campaña' : 'Plan');
+const MAX_PER_MONTH = 4;
 const blankItems = (n: number): PlanItem[] => Array.from({ length: n }, (_, i) => ({ format: i % 2 ? 'Carrusel' : 'Reel', concept: '', pillar: '', description: '' }));
 const stamp = (iso: string) => {
   const d = new Date(iso);
@@ -74,11 +79,82 @@ function SetupNotice() {
 
 const MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
+/**
+ * Arrastrar un plan a otro mes: mantener pulsado (también en el iPhone) y soltar encima del mes.
+ * Un toque normal abre el plan.
+ */
+function usePlanDrag(onDrop: (id: string, month: string) => void) {
+  const [id, setId] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const st = useRef<{ id: string; x: number; y: number; timer?: ReturnType<typeof setTimeout>; on: boolean; moved: boolean; pid: number } | null>(null);
+  const wasDrag = useRef(false);
+  // Mientras se arrastra, que la página no se desplace (si no, el iPhone cancela el arrastre)
+  useEffect(() => {
+    const block = (e: TouchEvent) => st.current?.on && e.preventDefault();
+    document.addEventListener('touchmove', block, { passive: false });
+    return () => document.removeEventListener('touchmove', block);
+  }, []);
+  const monthAt = (x: number, y: number) => (document.elementFromPoint(x, y)?.closest('[data-month]') as HTMLElement | null)?.dataset.month ?? null;
+  const stop = () => {
+    if (st.current?.timer) clearTimeout(st.current.timer);
+    st.current = null;
+    setId(null);
+    setOver(null);
+    document.documentElement.classList.remove('pl-dragging');
+  };
+  return {
+    id,
+    over,
+    moved: () => {
+      const w = wasDrag.current;
+      wasDrag.current = false;
+      return w;
+    },
+    start: (e: React.PointerEvent, pid: string) => {
+      if (e.button !== 0) return;
+      const s0 = { id: pid, x: e.clientX, y: e.clientY, on: false, moved: false, pid: e.pointerId } as NonNullable<typeof st.current>;
+      s0.timer = setTimeout(() => {
+        s0.on = true;
+        setId(pid);
+        ui('tap');
+        navigator.vibrate?.(12);
+        document.documentElement.classList.add('pl-dragging');
+        try { (e.target as HTMLElement).releasePointerCapture?.(s0.pid); } catch { /* */ }
+      }, 380);
+      st.current = s0;
+    },
+    move: (e: React.PointerEvent) => {
+      const s0 = st.current;
+      if (!s0) return;
+      if (!s0.on) {
+        if (Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > 10) stop(); // se está desplazando la página
+        return;
+      }
+      e.preventDefault();
+      s0.moved = true;
+      setOver(monthAt(e.clientX, e.clientY));
+    },
+    end: (e: React.PointerEvent) => {
+      const s0 = st.current;
+      if (s0?.on) {
+        wasDrag.current = true;
+        setTimeout(() => (wasDrag.current = false), 250); // solo para el clic que sigue al soltar
+        const m = monthAt(e.clientX, e.clientY);
+        stop();
+        if (m) onDrop(s0.id, m);
+        return;
+      }
+      stop();
+    },
+    cancel: stop,
+  };
+}
+
 /** Planes (1.26): marca → año → meses. Cada mes: ✓ aprobado, borrador o «+» para pedirlo. */
 export default function Plans() {
-  const { state, today } = useStore();
+  const { state, api, today } = useStore();
   const [creating, setCreating] = useState<{ clientId?: string; month?: string } | null>(null);
-  const [brand] = useBrandPick();
+  const [brand, setBrand] = useBrandPick();
   const clients = state.clients.filter((c) => !c.archived);
   const shown = brand === 'all' ? clients : clients.filter((c) => c.id === brand);
   const thisYear = Number(today.slice(0, 4));
@@ -88,10 +164,19 @@ export default function Plans() {
   const plansOf = (cid: string, m: string) => state.plans.filter((p) => p.clientId === cid && p.month === m);
   const openMonth = (cid: string, m: string) => {
     const ps = plansOf(cid, m);
-    if (ps.length) go({ name: 'plan', id: ps[0].id });
+    if (ps.length === 1) go({ name: 'plan', id: ps[0].id });
+    else if (ps.length > 1) { setBrand(cid); setYear(Number(m.slice(0, 4))); }
     else setCreating({ clientId: cid, month: m });
   };
   const months = MES.map((_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+  const drag = usePlanDrag((id, m) => {
+    const p = state.plans.find((x) => x.id === id);
+    if (!p || p.month === m) return;
+    const before = p;
+    api.movePlan(id, m);
+    ui('pick');
+    toast(`${planTitle({ ...p, month: m })} → ${monthLabel(m)}. El calendario no cambia.`, () => api.upsertPlan(before));
+  });
   return (
     <>
       <div className="page-head">
@@ -113,8 +198,8 @@ export default function Plans() {
                   const ps = plansOf(c.id, m);
                   const st = ps.some((p) => p.status === 'aprobado') ? 'ok' : ps.length ? 'draft' : m < nowM ? 'past' : 'new';
                   return (
-                    <button key={m} type="button" className={`pl-m ${st}${m === nowM ? ' now' : ''}`} onClick={() => openMonth(c.id, m)} title={`${MES[i]} ${year}: ${ps.length ? stage(ps[0]).label : 'sin plan'}`}>
-                      {MES[i][0]}
+                    <button key={m} type="button" className={`pl-m ${st}${m === nowM ? ' now' : ''}`} onClick={() => openMonth(c.id, m)} title={`${MES[i]} ${year}: ${ps.length ? ps.map((p) => `${planShort(p)} (${stage(p).label})`).join(', ') : 'sin plan'}`}>
+                      {MES[i][0]}{ps.length > 1 && <sup>{ps.length}</sup>}
                     </button>
                   );
                 })}
@@ -125,32 +210,85 @@ export default function Plans() {
         </div>
       ) : (
         shown.map((c) => (
-          <div key={c.id} className="pl-grid">
+          <div key={c.id} className="pl-grid" onPointerMove={drag.move} onPointerUp={drag.end} onPointerCancel={drag.cancel}>
             {months.map((m, i) => {
               const ps = plansOf(c.id, m);
-              const p = ps[0];
-              const items = p ? (p.items.length ? p.items : p.draft?.items ?? []) : [];
               const st = ps.some((x) => x.status === 'aprobado') ? 'ok' : ps.length ? 'draft' : m < nowM ? 'past' : 'new';
+              const target = drag.over === m && drag.id && state.plans.find((x) => x.id === drag.id)?.month !== m;
               return (
-                <button key={m} type="button" className={`pl-card ${st}${m === nowM ? ' now' : ''} sw-${c.swatch}`} onClick={() => openMonth(c.id, m)}>
+                <div key={m} data-month={m} className={`pl-card ${st}${m === nowM ? ' now' : ''}${target ? ' drop' : ''} sw-${c.swatch}`} onClick={() => !ps.length && setCreating({ clientId: c.id, month: m })}>
                   <b>{MES[i]}</b>
-                  {p ? (
-                    <>
-                      <span className={`pl-st ${st}`}>{stage(p).label}</span>
-                      <span className="plan-dots">{items.slice(0, 14).map((it, k) => <i key={k} style={{ background: itemColor(c, it, k + 1, items.length) }} />)}</span>
-                      <small>{items.length ? `${items.length} ${p.kind === 'ads' ? 'anuncios' : 'posts'}` : p.kind === 'historias' ? 'historias' : ''}{ps.length > 1 ? ` · ${ps.length} planes` : ''}</small>
-                    </>
-                  ) : (
+                  {ps.slice(0, MAX_PER_MONTH).map((p) => {
+                    const items = p.items.length ? p.items : p.draft?.items ?? [];
+                    const pst = p.status === 'aprobado' ? 'ok' : 'draft';
+                    return (
+                      <button key={p.id} type="button" className={`pl-pl ${pst}${drag.id === p.id ? ' lifting' : ''}`} title={`${planTitle(p)} · ${stage(p).label}. Mantened pulsado para moverlo a otro mes.`}
+                        onPointerDown={(e) => drag.start(e, p.id)} onClick={(e) => { e.stopPropagation(); if (!drag.moved()) go({ name: 'plan', id: p.id }); }} onContextMenu={(e) => e.preventDefault()}>
+                        <span className="pl-pl-t"><i className={`pl-dot ${pst}`} />{planShort(p)}</span>
+                        {ps.length === 1 && <span className="plan-dots">{items.slice(0, 14).map((it, k) => <i key={k} style={{ background: itemColor(c, it, k + 1, items.length) }} />)}</span>}
+                        {ps.length === 1 && <small>{stage(p).label}{items.length ? ` · ${items.length} ${p.kind === 'ads' ? 'anuncios' : 'posts'}` : ''}</small>}
+                      </button>
+                    );
+                  })}
+                  {ps.length === 0 ? (
                     <span className="pl-add">{m < nowM ? 'Sin plan' : <><Plus />Pedirlo</>}</span>
-                  )}
-                </button>
+                  ) : ps.length < MAX_PER_MONTH ? (
+                    <button type="button" className="pl-more" aria-label={`Otro plan en ${MES[i]}`} onClick={(e) => { e.stopPropagation(); setCreating({ clientId: c.id, month: m }); }}><Plus />Otro</button>
+                  ) : null}
+                </div>
               );
             })}
           </div>
         ))
       )}
+      {shown.length === 1 && <p className="pl-key muted">Mantened pulsado un plan y arrastradlo a otro mes para moverlo. Lo que ya está en el calendario no cambia.</p>}
       {creating && <NewPlan onClose={() => setCreating(null)} clientId={creating.clientId} month={creating.month} />}
     </>
+  );
+}
+
+/** Nombre, mes y año del plan. Moverlo de mes no cambia lo que ya está en el calendario. */
+function RenamePlan({ plan, onClose }: { plan: ContentPlan; onClose: () => void }) {
+  const { state, api, today } = useStore();
+  const [name, setName] = useState(plan.name ?? '');
+  const [y, setY] = useState(plan.month.slice(0, 4));
+  const [m, setM] = useState(plan.month.slice(5, 7));
+  const now = Number(today.slice(0, 4));
+  const years = [...new Set([now - 1, now, now + 1, now + 2, Number(plan.month.slice(0, 4))])].sort();
+  const month = `${y}-${m}`;
+  const others = state.plans.filter((p) => p.clientId === plan.clientId && p.month === month && p.id !== plan.id).length;
+  const save = () => {
+    if (month !== plan.month && others >= MAX_PER_MONTH) return toast(`${monthLabel(month)} ya tiene ${MAX_PER_MONTH} planes de esta marca.`);
+    const before = plan;
+    api.movePlan(plan.id, month, name);
+    ui('pick');
+    onClose();
+    toast(month !== plan.month ? `Movido a ${monthLabel(month).toLowerCase()}. El calendario no cambia.` : 'Guardado.', () => api.upsertPlan(before));
+  };
+  return (
+    <Modal title="Nombre y mes del plan" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn primary" onClick={save}><Check />Guardar</button></>}>
+      <Field label="Nombre">
+        <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={`Plan de ${monthLabel(month).toLowerCase()}`} />
+      </Field>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <Field label="Mes">
+          <select className="input" value={m} onChange={(e) => setM(e.target.value)}>
+            {MES.map((x, i) => <option key={x} value={String(i + 1).padStart(2, '0')}>{capitalize(monthUpper(`2000-${String(i + 1).padStart(2, '0')}`).toLowerCase())}</option>)}
+          </select>
+        </Field>
+        <Field label="Año">
+          <select className="input" value={y} onChange={(e) => setY(e.target.value)}>
+            {years.map((x) => <option key={x} value={String(x)}>{x}</option>)}
+          </select>
+        </Field>
+      </div>
+      <p className="note" style={{ marginBottom: 0 }}>
+        {plan.status === 'aprobado'
+          ? 'Ya está en el calendario: cambiar el mes solo cambia dónde sale el plan y su nombre. Las publicaciones e historias se quedan en los días donde están.'
+          : 'Aún no está en el calendario: al moverlo, su «Empezar desde» pasa al mes nuevo.'}
+        {others > 0 && ` En ${monthLabel(month).toLowerCase()} ya hay ${others === 1 ? 'otro plan' : `${others} planes`}: se quedarán los dos.`}
+      </p>
+    </Modal>
   );
 }
 
@@ -183,9 +321,11 @@ function NewPlan({ onClose, clientId, month: month0 }: { onClose: () => void; cl
     shootingIntro: '', shootingList: [], createdAt: new Date().toISOString(), createdBy: state.currentUser,
     startFrom: start || startDefault,
   });
+  const sameMonth = cid ? state.plans.filter((p) => p.clientId === cid && p.month === month).length : 0;
+  const [another, setAnother] = useState(false);
   const create = (auto: boolean) => {
     if (!cid) return toast('Elegid primero la marca (paso 1).');
-    if (exists) return go({ name: 'plan', id: exists.id });
+    if (exists && !another) return go({ name: 'plan', id: exists.id });
     const plan = base();
     api.upsertPlan(plan);
     if (auto) sessionStorage.setItem(AUTO_KEY, plan.id);
@@ -227,8 +367,11 @@ function NewPlan({ onClose, clientId, month: month0 }: { onClose: () => void; cl
       footer={
         how === 'pegar' ? (
           <button className="btn primary" disabled={!paste.trim()} onClick={importIt}><Check />Crear con este plan</button>
-        ) : exists ? (
-          <button className="btn primary" onClick={() => create(false)}>Abrir el plan que ya existe</button>
+        ) : exists && !another ? (
+          <>
+            <button className="btn" onClick={() => create(false)}>Abrir el que ya existe</button>
+            {sameMonth < MAX_PER_MONTH && <button className="btn primary" onClick={() => setAnother(true)}><Plus />Hacer otro este mes</button>}
+          </>
         ) : (
           <>
             <button className="btn" disabled={!cid} onClick={() => create(false)}>Crear sin generar</button>
@@ -263,7 +406,8 @@ function NewPlan({ onClose, clientId, month: month0 }: { onClose: () => void; cl
             <input className="input" type="date" value={start || startDefault} onChange={(e) => setStart(e.target.value)} style={{ maxWidth: 220 }} />
           </Field>
           <p className="muted psu-hint">Por ejemplo, el día después de grabar. Se puede cambiar al final, antes de exportar.</p>
-          {exists && <p className="note warn" style={{ margin: 0 }}>Ya hay un plan de {monthLabel(month)} para {c?.name}.</p>}
+          {exists && !another && <p className="note warn" style={{ margin: 0 }}>Ya hay {sameMonth === 1 ? 'un plan' : `${sameMonth} planes`} de {monthLabel(month)} para {c?.name}. Podéis abrirlo o hacer otro (hasta {MAX_PER_MONTH} por mes: una campaña, anuncios…).</p>}
+          {exists && another && <p className="note" style={{ margin: 0 }}>Plan nuevo, junto al que ya hay en {monthLabel(month).toLowerCase()}. Después podéis ponerle nombre (p. ej. «Campaña Navidad»).</p>}
         </SetupStep>
         <PlanSetup value={setup} onChange={setSetup} weeks={planWeeks(month, start || startDefault)} numbered={3} />
         </div>
@@ -344,6 +488,7 @@ function StepHead({ n, title, sub, done }: { n: number; title: string; sub?: str
 }
 
 export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
+  const [rename, setRename] = useState(false);
   const { state, api, today } = useStore();
   const plan = state.plans.find((p) => p.id === id);
   const client = plan && state.clients.find((c) => c.id === plan.clientId);
@@ -625,15 +770,18 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
       <header className="pe-hero" style={{ ['--c' as string]: planMain(client) }}>
         <div className="pe-hero-t">
           <small>{client.name.toUpperCase()} · {setupSummary(plan, plan.items.length || draft?.items.length || plan.count || 9, packs.length || plan.storyCount || 0)}</small>
-          <h1>Plan de {monthLabel(plan.month).toLowerCase()}</h1>
+          <h1>{planTitle(plan)}</h1>
+          {plan.name && <small className="pe-hero-m">{monthLabel(plan.month)}</small>}
           <span className="pe-hero-dots">{(plan.items.length ? plan.items : draft?.items ?? []).map((it, i, a) => <i key={i} style={{ background: itemColor(client, it, i + 1, a.length) }} />)}</span>
         </div>
         <div className="pe-hero-r">
           <span className={`pill ${st.tone}`}>{st.label}</span>
+          <button className="icon-btn ghost" aria-label="Cambiar nombre, mes o año" title="Cambiar nombre, mes o año" onClick={() => setRename(true)}><Pencil /></button>
           {!!plan.versions?.length && <button className="icon-btn ghost" aria-label="Versiones anteriores" title="Versiones anteriores" onClick={() => setVersions(true)}><History /></button>}
           <button className="icon-btn ghost" aria-label="Eliminar el plan" onClick={() => { if (confirm('¿Eliminar este plan? Si está en el calendario, se quita también de allí.')) { const before = plan; api.removePlan(plan.id); go({ name: 'planes' }); toast('Plan eliminado.', () => api.upsertPlan(before)); } }}><Trash2 /></button>
         </div>
       </header>
+      {rename && <RenamePlan plan={plan} onClose={() => setRename(false)} />}
       <nav className="pe-nav" aria-label="Apartados del plan">
         {TABS.map((t) => {
           const Icon = t.icon;

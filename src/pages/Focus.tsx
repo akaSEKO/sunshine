@@ -8,7 +8,7 @@ import type { Task } from '../domain/types';
 import { byKind, customTitle, forUser, isBatch, isDone, isPiece, itemsOf, kindLabel, overdue, pieceType, publishDate } from '../domain/selectors';
 import { fmtRelative } from '../domain/dates';
 import { chime, startScene, startSound, THEMES, type Ambience, type Theme, type Variant } from '../lib/ambience';
-import { marksOf, toggleMark, type Mark } from '../lib/marks';
+import { marksOf, notifyDone, toggleMark, type Mark } from '../lib/marks';
 import { celebrate } from '../lib/celebrate';
 import { pieceTitle } from '../domain/plans';
 import { ActTag, openTask } from '../components/tasks';
@@ -227,6 +227,7 @@ export default function Focus() {
     api.setStatus(t.id, t.status === 'hecha' ? 'pendiente' : 'hecha');
     if (t.status !== 'hecha') {
       celebrate('hecha', `«${t.title}»`);
+      notifyDone(state, t);
       if (cfg.advance) setTimeout(next, 450);
     }
   };

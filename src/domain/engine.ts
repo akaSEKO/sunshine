@@ -433,30 +433,142 @@ export function syncTasks(state: AppState, today = todayISO()): Record<string, T
   const tasks: Record<string, Task> = { ...state.tasks };
   let changed = false;
 
+  const gone = (t: Task) => !t.ruleId || freshIds.has(t.id) || !untouched(t, state.notes) ? false : t.date >= today || isLegacyCreate(t);
+  // 1) Piezas y tareas sueltas que ya no tocan (p. ej. se cambió una regla): lo futuro sin tocar se retira
   for (const t of Object.values(tasks)) {
-    if (!t.ruleId || freshIds.has(t.id) || !untouched(t, state.notes)) continue;
-    // Lo futuro que ya no toca se retira; de lo pasado, solo las tareas de crear del sistema anterior
-    if (t.date >= today || isLegacyCreate(t)) {
+    if (t.action === 'crear' && t.items?.length) continue;
+    if (gone(t)) {
       delete tasks[t.id];
       changed = true;
     }
   }
-  for (const t of fresh) {
-    const existing = tasks[t.id];
-    if (deleted.has(t.id)) continue;
-    if (!existing) {
-      tasks[t.id] = t;
-      changed = true;
-    } else if (
-      (existing.action === 'crear' || existing.kind === 'planificar' || existing.kind === 'meta_ad') && untouched(existing, state.notes) &&
-      (existing.date !== t.date || existing.assignee !== t.assignee || existing.title !== t.title) &&
-      (existing.date >= today || t.date >= today)
-    ) {
-      tasks[t.id] = { ...existing, date: t.date, assignee: t.assignee, title: t.title, note: t.note, scope: undefined };
+  // 2) Una tarea de crear solo se retira si la pieza que prepara ya no existe (antes se borraba
+  //    la que tenía fecha posterior a la publicación en cuanto pasaba ese día)
+  for (const t of Object.values(tasks)) {
+    if (t.action !== 'crear' || !t.items?.length) continue;
+    if (t.items.some((id) => tasks[id])) continue;
+    if (gone(t)) {
+      delete tasks[t.id];
       changed = true;
     }
   }
+  // Lo que ya existe no se toca nunca (ni fecha, ni persona, ni título): así se conserva vuestra organización
+  // y lo atrasado se queda atrasado, sin pasarlo solo a hoy. Solo se añade lo que falta.
+  const added: Task[] = [];
+  for (const t of fresh) {
+    if (deleted.has(t.id) || tasks[t.id]) continue;
+    added.push(t);
+  }
+  // Las tareas de crear nuevas se colocan según la capacidad de cada día (ver CAPACITY)
+  const crears = added.filter((t) => t.action === 'crear' && (t.kind === 'story' || t.kind === 'post') && t.items?.length === 1);
+  const others = added.filter((t) => !crears.includes(t));
+  for (const t of others) tasks[t.id] = t;
+  const pubOf = (t: Task) => tasks[t.items![0]]?.date ?? fresh.find((x) => x.id === t.items![0])?.date ?? t.date;
+  if (crears.length) {
+    const loads = loadsByDay(tasks);
+    for (const t of [...crears].sort((a, b) => pubOf(a).localeCompare(pubOf(b)) || a.id.localeCompare(b.id))) {
+      const placed = placeByCapacity(state, loads, t, pubOf(t), today);
+      tasks[t.id] = placed;
+      addLoad(loads, placed);
+    }
+  }
+  if (added.length) changed = true;
   return changed ? tasks : state.tasks;
+}
+
+/**
+ * Lo que cabe cada día (lo acordado el 16 dic 2026): packs de historias y posts que se pueden crear.
+ * Domingo por la mañana: temporal (hasta que decidáis quitarlo). Viernes: Jenni está con Patri, solo Sergio.
+ * Sábado, festivos y vacaciones: nada.
+ */
+export const CAPACITY: Record<number, { stories: number; posts: number; who: Assignee }> = {
+  0: { stories: 4, posts: 2, who: 'ambos' },
+  1: { stories: 8, posts: 3, who: 'ambos' },
+  2: { stories: 8, posts: 3, who: 'ambos' },
+  3: { stories: 8, posts: 3, who: 'ambos' },
+  4: { stories: 8, posts: 3, who: 'ambos' },
+  5: { stories: 4, posts: 1, who: 'sergio' },
+  6: { stories: 0, posts: 0, who: 'ambos' },
+};
+
+/** Días de media jornada (solo por la mañana): Nochebuena y Nochevieja. */
+const HALF_DAYS = ['12-24', '12-31'];
+/** Días sin trabajo aunque no estén en vuestras vacaciones: Navidad y Año Nuevo. */
+const OFF_DAYS = ['12-25', '01-01'];
+
+/** Capacidad de un día concreto (0 en festivos; la mitad, por la mañana, el 24 y el 31 de diciembre). */
+export function capacityOf(d: ISODate, holidays: Holiday[]): { stories: number; posts: number; who: Assignee } {
+  const c = CAPACITY[weekday(d)];
+  if (isHoliday(d, holidays) || OFF_DAYS.includes(d.slice(5))) return { ...c, stories: 0, posts: 0 };
+  if (HALF_DAYS.includes(d.slice(5)) && c.stories) return { ...c, stories: 4, posts: 2 };
+  return c;
+}
+
+/** Margen del aviso: vuestro plan de recuperación tiene días de 9 packs y 4 posts a propósito; solo se avisa si se pasa de eso. */
+const OVER_MARGIN = 1;
+
+type Load = { stories: number; posts: number; jenni: number; sergio: number };
+const EMPTY: Load = { stories: 0, posts: 0, jenni: 0, sergio: 0 };
+
+/** Suma una tarea de crear a la carga de su día (los anuncios de Meta cuentan como post; las hechas también cuentan). */
+function addLoad(loads: Map<ISODate, Load>, t: Task) {
+  if (t.action !== 'crear' || t.status === 'omitida') return;
+  const k = t.kind === 'story' ? 'stories' : t.kind === 'post' || t.kind === 'meta_ad' ? 'posts' : null;
+  if (!k) return;
+  const l = { ...(loads.get(t.date) ?? EMPTY) };
+  l[k]++;
+  if (t.assignee === 'jenni' || t.assignee === 'ambos') l.jenni++;
+  if (t.assignee === 'sergio' || t.assignee === 'ambos') l.sergio++;
+  loads.set(t.date, l);
+}
+
+/** Tareas de crear de cada día, por tipo y persona. */
+export function loadsByDay(tasks: Record<string, Task>): Map<ISODate, Load> {
+  const loads = new Map<ISODate, Load>();
+  for (const t of Object.values(tasks)) addLoad(loads, t);
+  return loads;
+}
+
+/** Días de [from, to] con más tareas de crear (packs o posts) de las que caben. */
+export function overloadedDays(state: AppState, from: ISODate, to: ISODate): { d: ISODate; stories: number; posts: number; cap: { stories: number; posts: number } }[] {
+  const loads = loadsByDay(state.tasks);
+  const out: { d: ISODate; stories: number; posts: number; cap: { stories: number; posts: number } }[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const l = loads.get(d);
+    if (!l) continue;
+    const cap = capacityOf(d, state.holidays);
+    if (l.stories > cap.stories + OVER_MARGIN || l.posts > cap.posts + OVER_MARGIN) out.push({ d, stories: l.stories, posts: l.posts, cap });
+  }
+  return out;
+}
+
+/**
+ * Coloca una tarea de crear nueva en el primer día (desde mañana) que tenga hueco, siempre antes de que se publique.
+ * Nunca toca lo que ya hay. Si no cabe en ningún día, va al que menos se pasa (y Inicio avisará de ese día).
+ */
+function placeByCapacity(state: AppState, loads: Map<ISODate, Load>, t: Task, pub: ISODate, today: ISODate): Task {
+  const H = state.holidays;
+  const kind = t.kind === 'story' ? 'stories' : 'posts';
+  const owner = state.clients.find((c) => c.id === t.clientId)?.owner;
+  const solo = owner === 'jenni' || owner === 'sergio' ? owner : undefined;
+  const first = addDays(today, 1);
+  const last = addDays(pub, -1);
+  if (last < first) return { ...t, date: pub >= today ? today : t.date };
+  let best: { d: ISODate; over: number } | undefined;
+  for (let d = first; d <= last; d = addDays(d, 1)) {
+    const cap = capacityOf(d, H);
+    if (!cap[kind]) continue;
+    if (solo && cap.who !== 'ambos' && cap.who !== solo) continue; // p. ej. Yokai (solo Jenni) no va en viernes
+    const load = loads.get(d) ?? EMPTY;
+    const who: Assignee = solo ?? (cap.who !== 'ambos' ? cap.who : load.jenni <= load.sergio ? 'jenni' : 'sergio');
+    if (load[kind] < cap[kind]) return { ...t, date: d, assignee: who };
+    const over = load[kind] - cap[kind];
+    if (!best || over < best.over) best = { d, over };
+  }
+  if (!best) return { ...t, date: last >= today ? last : today };
+  const load = loads.get(best.d) ?? EMPTY;
+  const cap = capacityOf(best.d, H);
+  return { ...t, date: best.d, assignee: solo ?? (cap.who !== 'ambos' ? cap.who : load.jenni <= load.sergio ? 'jenni' : 'sergio') };
 }
 
 /** Tareas de crear del sistema anterior (lotes semanales, planificar mensual, anuncios mensuales). */
@@ -483,7 +595,6 @@ export function manualCreationDate(state: AppState, pub: ISODate, today: ISODate
 export function migrateRules(rules: Rule[]): Rule[] {
   if (!rules.some((r) => r.id === 'sabor-desayuno' || r.id === 'sabor-comida')) return rules;
   const days: Record<string, number[]> = {
-    'big-story': [0, 1, 3],
     'cantons-story': [2, 4, 6],
     'sultan-story': [2, 0],
     'sultan-cuscus': [5],

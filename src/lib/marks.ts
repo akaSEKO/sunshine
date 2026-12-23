@@ -34,14 +34,28 @@ interface Queued { id: string; title: string; client?: string; mark: Mark }
 let queue: Queued[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 
+/** Envía lo pendiente ya. Al cerrar o esconder la app se envía con «keepalive», para que no se pierda. */
+export function flushMarks(closing = false) {
+  clearTimeout(timer);
+  const items = queue;
+  queue = [];
+  if (items.length) notifyPartner({ type: 'estado', items }, closing);
+}
+// Antes se esperaban 6 s para agrupar: si la app se cerraba antes (muy normal en el iPhone), el aviso no salía.
 function enqueue(q: Queued) {
   queue = queue.filter((x) => x.id !== q.id).concat(q);
   clearTimeout(timer);
-  timer = setTimeout(() => {
-    const items = queue;
-    queue = [];
-    if (items.length) notifyPartner({ type: 'estado', items });
-  }, 6000);
+  timer = setTimeout(() => flushMarks(), 1500);
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => flushMarks(true));
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flushMarks(true));
+}
+
+/** Avisa al compañero de una tarea normal terminada (no pieza): planificar, anuncios, tareas sueltas… */
+export function notifyDone(state: AppState, t: Task) {
+  const client = state.clients.find((c) => c.id === t.clientId)?.name;
+  enqueue({ id: t.id, title: t.title, client, mark: 'terminado' });
 }
 function dequeue(id: string) {
   queue = queue.filter((x) => x.id !== id);

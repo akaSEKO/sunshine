@@ -11,7 +11,7 @@ import { isPiece, isUnread, itemsOf, noteTarget, notesOf, slotOf } from '../doma
 import { sorted } from './sync';
 import type { Move } from '../domain/shootDay';
 import type { LibraryPoem } from '../domain/poems';
-import { anchorPlan, resyncPlans, syncPlanToFeed, unanchorPlan, unsyncPlan } from '../domain/plans';
+import { anchorPlan, resyncPlans, syncPlanToFeed, unanchorPlan, unsyncPlan, movePlan } from '../domain/plans';
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -459,6 +459,12 @@ export function makeApi(set: (fn: (s: AppState) => AppState) => void, get: () =>
       set((s) => {
         const cur = s.plans.find((d) => d.id === id);
         return cur ? putPlan(s, fn(cur)) : s;
+      }),
+    /** Cambia el nombre, el mes o el año de un plan. Lo que ya está en el calendario no se mueve. */
+    movePlan: (id: string, month: string, name?: string) =>
+      set((s) => {
+        const cur = s.plans.find((d) => d.id === id);
+        return cur ? putPlan(s, movePlan(cur, month, name ?? cur.name)) : s;
       }),
     removePlan: (id: string) => set((s) => ({ ...s, posts: unsyncPlan(s, id), plans: s.plans.filter((d) => d.id !== id) })),
     approvePlan: (id: string) => {

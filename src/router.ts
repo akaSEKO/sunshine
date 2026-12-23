@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-// Rutas por hash simple (#inicio, #cliente-big…): funcionan igual en la PWA y en la vista previa.
+// Rutas por hash simple (#inicio, #cliente-sultan…): funcionan igual en la PWA y en la vista previa.
 export type Route =
   | { name: 'inicio' }
   | { name: 'foco' }

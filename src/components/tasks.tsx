@@ -9,7 +9,7 @@ import { ACT_LABEL, actionOf, batchProgress, claimOf, customTitle, isBatch, isDo
 import { fmtRelative, fmtShort, type ISODate } from '../domain/dates';
 import { Avatar, ClientChip, toast } from './ui';
 import { NoteBadges } from './Notes';
-import { MARK_LABEL, markMany, marksOf, nextMark, toggleMark, type Mark } from '../lib/marks';
+import { MARK_LABEL, markMany, marksOf, nextMark, notifyDone, toggleMark, type Mark } from '../lib/marks';
 import { RowActions } from './RowMenu';
 import { anim, POP, sparks } from '../lib/motion';
 import { ui } from '../lib/uisound';
@@ -331,7 +331,7 @@ function BatchItem({ t }: { t: Task }) {
 }
 
 export function SimpleRow({ t, showClient = true, showDate }: { t: Task; showClient?: boolean; showDate?: boolean }) {
-  const { api, today } = useStore();
+  const { api, today, state } = useStore();
   const done = t.status === 'hecha';
   const tint = useTint(t, showClient);
   const btn = useRef<HTMLButtonElement>(null);
@@ -342,6 +342,7 @@ export function SimpleRow({ t, showClient = true, showDate }: { t: Task; showCli
     if (!done) {
       sparks(btn.current, '#2fbf8a');
       celebrate('hecha', `«${t.title}»`);
+      notifyDone(state, t);
     }
   };
   return (

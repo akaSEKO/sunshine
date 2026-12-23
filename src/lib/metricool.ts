@@ -5,7 +5,6 @@ export const METRICOOL_USER_ID = '3918481';
 
 /** Marcas que ya existen en Metricool (blogId de cada una). */
 export const METRICOOL_BLOGS: Record<string, string> = {
-  big: '8648943',
   cantons: '8456358',
   equilibri: '8401128',
   sabor: '8456152',

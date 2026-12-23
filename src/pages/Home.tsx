@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, ArrowRight, Plus, Shuffle } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Plus, Shuffle } from 'lucide-react';
 import { go } from '../router';
 import { useStore } from '../store/store';
 import {
@@ -16,7 +16,8 @@ import { unreadNotes, taskLabel, advantageTodo } from '../domain/selectors';
 import { Modal } from '../components/ui';
 import { Linkified } from '../components/Notes';
 import { Avatar } from '../components/ui';
-import { isHoliday } from '../domain/engine';
+import { isHoliday, overloadedDays } from '../domain/engine';
+import { openCalendarOn } from './Calendar';
 import { FilmedCards, SpreadLateSheet, openShootDay } from '../components/ShootDay';
 import { StoryBankPicker, isEmptyStory } from '../components/StoryBank';
 import { isMovable } from '../domain/shootDay';
@@ -68,14 +69,21 @@ export default function Home() {
   const lateWork = late.filter((t) => !isPiece(t));
   const movableLate = lateWork.filter((t) => isMovable(state, t));
   const tomorrow = addDays(today, 1);
-  const weekEnd = addDays(today, 6);
-  const listFor = (from: ISODate, to: ISODate, withLate: boolean): Task[] => {
-    const work = all.filter((t) => !isPiece(t) && t.date >= from && t.date <= to);
-    return [...(withLate ? lateWork : []), ...work].sort(byPublish(state));
-  };
-  const [tab, setTab] = useState<'hoy' | 'manana' | 'semana'>('hoy');
-  const todayList = listFor(today, today, true);
-  const list = tab === 'hoy' ? todayList : tab === 'manana' ? listFor(tomorrow, tomorrow, false) : listFor(today, weekEnd, true);
+  // Lo planificado para cada día va aparte de lo atrasado: lo atrasado no se suma solo a hoy
+  const listFor = (from: ISODate, to: ISODate): Task[] => all.filter((t) => !isPiece(t) && t.date >= from && t.date <= to).sort(byPublish(state));
+  // Día que se está viendo: Hoy, Mañana o cualquier otro con las flechas. Cada día enseña solo lo suyo.
+  const [day, setDay] = useState<ISODate>(today);
+  const [lateOpen, setLateOpen] = useState(false);
+  const [overOpen, setOverOpen] = useState(false);
+  const todayList = listFor(today, today);
+  const list = day === today ? todayList : listFor(day, day);
+  const tab: 'hoy' | 'manana' | 'otro' = day === today ? 'hoy' : day === tomorrow ? 'manana' : 'otro';
+  const dayOpen = list.filter((t) => !isDone(state, t));
+  const who = (u: 'jenni' | 'sergio') => dayOpen.filter((t) => t.assignee === u || t.assignee === 'ambos').length;
+  const WD3 = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  const lateSorted = [...lateWork].sort(byPublish(state));
+  // Días (de hoy a 6 semanas) con más tareas de crear de las que caben
+  const over = overloadedDays(state, today, addDays(today, 42));
   const doneOf = (t: Task) => isDone(state, t) || (isPiece(t) && ['subida', 'programada'].includes(pieceState(t)));
   const todayDone = todayList.filter(doneOf).length;
   const todayOpen = todayList.length - todayDone;
@@ -131,6 +139,7 @@ export default function Home() {
               <b>{todayOpen === 0 ? (todayList.length ? 'Todo hecho por hoy' : 'Hoy no hay nada') : `${todayOpen} ${todayOpen === 1 ? 'cosa' : 'cosas'} por hacer hoy`}</b>
               <span className="muted">{nStories || nPosts ? `${[nStories ? `${nStories} ${nStories === 1 ? 'story' : 'stories'}` : '', nPosts ? `${nPosts} ${nPosts === 1 ? 'post' : 'posts'}` : ''].filter(Boolean).join(' y ')} ${nStories + nPosts === 1 ? 'se sube' : 'se suben'} hoy` : 'Hoy no se sube nada'}</span>
               {(spendRatio(spend) ?? 0) >= 0.95 && <button type="button" className="hm-warn" onClick={() => go({ name: 'ajustes' })}><AlertTriangle />Habéis gastado el {Math.min(100, Math.round((spendRatio(spend) ?? 0) * 100))} % de Banano. Acordaos de recargarlo</button>}
+              {over.length > 0 && <button type="button" className="hm-warn" onClick={() => setOverOpen(true)}><AlertTriangle />{over.length} {over.length === 1 ? 'día con' : 'días con'} más trabajo del que cabe ›</button>}
               {unscheduled.length > 0 && <button type="button" className="hm-warn" onClick={() => setWarnList('sin-programar')}><AlertTriangle />{unscheduled.length} {unscheduled.length === 1 ? 'hecha' : 'hechas'} sin programar ›</button>}
               {missed.length > 0 && <button type="button" className="hm-warn" onClick={() => setWarnList('no-subidas')}><AlertTriangle />{missed.length} {missed.length === 1 ? 'story' : 'stories'} sin marcar esta semana ›</button>}
             </div>
@@ -142,25 +151,51 @@ export default function Home() {
             <span className="hm-go">Adelantar<ArrowRight /></span>
           </button>
 
-          <div className="seg hm-seg" role="tablist">
-            {([['hoy', 'Hoy'], ['manana', 'Mañana'], ['semana', 'Semana']] as const).map(([k, l]) => (
-              <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
-            ))}
-          </div>
-
-          {tab === 'hoy' && movableLate.length >= 2 && (
-            <div className="gd-late">
-              <span>{movableLate.length} tareas atrasadas. Mejor repartirlas que hacerlas todas hoy.</span>
-              <button className="btn sm" onClick={() => setSpread(true)}><Shuffle />Repartir lo atrasado</button>
+          <div className="seg hm-seg hm-days" role="tablist">
+            <button type="button" role="tab" aria-selected={tab === 'hoy'} className={tab === 'hoy' ? 'on' : ''} onClick={() => setDay(today)}>Hoy</button>
+            <button type="button" role="tab" aria-selected={tab === 'manana'} className={tab === 'manana' ? 'on' : ''} onClick={() => setDay(tomorrow)}>Mañana</button>
+            <div className={`hm-step${tab === 'otro' ? ' on' : ''}`}>
+              <button type="button" aria-label="Día anterior" onClick={() => setDay(addDays(day, -1))}><ChevronLeft /></button>
+              <button type="button" className="hm-step-d" aria-label="Ver este día" onClick={() => tab !== 'otro' && setDay(addDays(tomorrow, 1))}>
+                {tab === 'otro' ? `${WD3[weekday(day)]} ${Number(day.slice(8))}` : `${WD3[weekday(addDays(tomorrow, 1))]} ${Number(addDays(tomorrow, 1).slice(8))}`}
+              </button>
+              <button type="button" aria-label="Día siguiente" onClick={() => setDay(addDays(day, 1))}><ChevronRight /></button>
             </div>
-          )}
+          </div>
+          <p className="hm-daysum">
+            {tab === 'otro' && <b>{capitalize(fmtLong(day))} · </b>}
+            {list.length === 0 ? 'Sin tareas' : `${list.length} ${list.length === 1 ? 'tarea' : 'tareas'}${dayOpen.length < list.length ? ` (${dayOpen.length} por hacer)` : ''} · Jenni ${who('jenni')} · Sergio ${who('sergio')}`}
+            {list.length > 0 && <span className="hm-daysum-k"> · el cuadrito de cada tarea es el día que se sube</span>}
+          </p>
+
           {tab === 'hoy' && emptyStory && (
             <button type="button" className="hm-bank" onClick={() => setBankFor(emptyStory)}>💡 Hay una story vacía hoy: usar una story de reserva</button>
           )}
           {list.length === 0 ? (
-            <div className="empty">{tab === 'hoy' ? 'Nada para hoy.' : tab === 'manana' ? 'Nada para mañana.' : 'Nada esta semana.'}</div>
+            <div className="empty">{tab === 'hoy' ? 'Nada para hoy.' : tab === 'manana' ? 'Nada para mañana.' : 'Nada este día.'}</div>
           ) : (
             <div className="list tc-list">{list.map((t) => <CardRow key={t.id} t={t} />)}</div>
+          )}
+
+          {tab === 'hoy' && lateSorted.length > 0 && (
+            <section className="hm-late">
+              <button type="button" className="hm-late-h" aria-expanded={lateOpen} onClick={() => setLateOpen((x) => !x)}>
+                <b>Atrasado</b><span className="hm-late-n">{lateSorted.length}</span>
+                <span className="muted">No cuenta para hoy</span>
+                <ChevronDown className={lateOpen ? 'up' : ''} />
+              </button>
+              {lateOpen && (
+                <>
+                  {movableLate.length >= 2 && (
+                    <div className="gd-late">
+                      <span>Mejor repartirlas en los próximos días, sin pasar de lo que cabe cada día.</span>
+                      <button className="btn sm" onClick={() => setSpread(true)}><Shuffle />Repartir lo atrasado</button>
+                    </div>
+                  )}
+                  <div className="list tc-list">{lateSorted.map((t) => <CardRow key={t.id} t={t} />)}</div>
+                </>
+              )}
+            </section>
           )}
         </div>
 
@@ -216,6 +251,19 @@ export default function Home() {
       </div>
       {spread && <SpreadLateSheet late={movableLate} onClose={() => setSpread(false)} />}
       {bankFor && <StoryBankPicker task={bankFor} onClose={() => setBankFor(null)} />}
+      {overOpen && (
+        <Modal title="Días con más trabajo del que cabe" onClose={() => setOverOpen(false)}>
+          <p className="muted" style={{ marginTop: 0 }}>Cada día caben unos packs de historias y unos posts: lunes a jueves 8 y 3, viernes 4 y 1 (Sergio), domingo por la mañana 4 y 2, y el 24 y el 31 de diciembre media mañana. Estos días se pasan claramente. Tocad uno para verlo en el Calendario y mover lo que sobre.</p>
+          <div className="list">
+            {over.map((o) => (
+              <button key={o.d} type="button" className="hm-over" onClick={() => { setOverOpen(false); openCalendarOn(o.d); go({ name: 'calendario' }); }}>
+                <b>{capitalize(fmtLong(o.d))}</b>
+                <span>{o.stories > o.cap.stories ? <em>{o.stories} packs (caben {o.cap.stories})</em> : `${o.stories} packs`} · {o.posts > o.cap.posts ? <em>{o.posts} posts (caben {o.cap.posts})</em> : `${o.posts} posts`}</span>
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
       {warnList && (
         <Modal title={warnList === 'sin-programar' ? 'Hechas sin programar' : 'Stories sin marcar'} onClose={() => setWarnList(null)}>
           <p className="muted" style={{ marginTop: 0 }}>{warnList === 'sin-programar' ? 'Están terminadas pero falta programarlas en Metricool y marcarlas.' : 'Ni ✓ ni ✕: puede que se os olvidara subirlas o marcarlas.'}</p>

@@ -7,20 +7,6 @@ import { migrateRules } from './engine';
 
 export const SEED_CLIENTS: Client[] = [
   {
-    id: 'big',
-    name: 'BIG',
-    kind: 'Pizzería',
-    swatch: 'peach',
-    owner: 'ambos',
-    closedDays: [],
-    productionDay: 1,
-    instructions:
-      'Contenido: producto, llamadas a la acción, ambiente y experiencia gastronómica.\nDomingos y lunes: prioridad alta.',
-    notes:
-      'Domingos: captar clientes en un día habitualmente más flojo.\nLunes: oportunidad comercial, muchos restaurantes de Onda cierran.\nPróximo rebranding: la identidad visual se actualizará.',
-    createdAt: '2026-12-01',
-  },
-  {
     id: 'cantons',
     name: '4 Cantons',
     kind: 'Gastrobar',
@@ -89,7 +75,6 @@ const ALL = [0, 1, 2, 3, 4, 5, 6];
 
 export const SEED_RULES: Rule[] = [
   // Stories (tarea "subir story"; se puede quitar con la ✕)
-  { id: 'big-story', type: 'story', clientId: 'big', title: 'Story', days: ALL, priorityDays: [0, 1], assignee: 'ambos', active: true },
   { id: 'cantons-story', type: 'story', clientId: 'cantons', title: 'Story', days: [2, 3, 4, 5, 6, 0], time: '11:00', timeMode: 'antes', assignee: 'ambos', active: true },
   { id: 'sultan-story', type: 'story', clientId: 'sultan', title: 'Story', days: [0, 1, 2, 3, 4, 6], assignee: 'ambos', active: true },
   { id: 'sultan-cuscus', type: 'story', clientId: 'sultan', title: 'Story · cuscús tradicional marroquí', days: [5], priorityDays: [5], assignee: 'ambos', active: true },
@@ -98,7 +83,6 @@ export const SEED_RULES: Rule[] = [
   { id: 'equilibri-story', type: 'story', clientId: 'equilibri', title: 'Story', days: [1, 3, 5, 0], assignee: 'ambos', active: true },
   { id: 'yokai-story', type: 'story', clientId: 'yokai', title: 'Story', days: [3, 5, 6], assignee: 'jenni', active: true },
   // Posts (días fijos de subida)
-  { id: 'big-post', type: 'post', clientId: 'big', title: 'Post', days: [1, 3], assignee: 'ambos', active: true },
   { id: 'cantons-post', type: 'post', clientId: 'cantons', title: 'Post', days: [1, 4], assignee: 'ambos', active: true },
   { id: 'sabor-post', type: 'post', clientId: 'sabor', title: 'Post', days: [1, 3], assignee: 'ambos', active: true },
   { id: 'sultan-post', type: 'post', clientId: 'sultan', title: 'Post', days: [2, 5], assignee: 'ambos', active: true },

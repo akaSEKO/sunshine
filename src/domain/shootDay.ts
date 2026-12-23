@@ -2,7 +2,7 @@
 // y repartir lo atrasado sin acumularlo todo en un mismo día.
 import type { AppState, Assignee, ContentPlan, PieceRef, Shoot, Task, UserId } from './types';
 import { ISODate, addDays, fmtDayMonth } from './dates';
-import { isWorkday } from './engine';
+import { capacityOf, isWorkday, loadsByDay } from './engine';
 import { isDone, isPiece } from './selectors';
 import { planAssignment } from './plans';
 import { allPieces, whereIs } from './script';
@@ -206,6 +206,7 @@ export function spreadOverdue(state: AppState, late: Task[], today: ISODate): Mo
   const avoid = shootDays(state);
   const skip = new Set(late.map((t) => t.id));
   const load = new Load(state, skip);
+  const caps = loadsByDay(Object.fromEntries(Object.entries(state.tasks).filter(([id]) => !skip.has(id))));
   const out: MovePlan = { moves: [], stuck: [], kept: [] };
   const sorted = [...late].sort((a, b) => (deadlineOf(state, a) ?? '9').localeCompare(deadlineOf(state, b) ?? '9') || a.date.localeCompare(b.date));
   for (const t of sorted) {
@@ -216,7 +217,11 @@ export function spreadOverdue(state: AppState, late: Task[], today: ISODate): Mo
     const dl = deadlineOf(state, t);
     // Lo que ya va tarde (se publica hoy o antes) se queda para hoy
     const days = dl && dl <= today ? [today] : workdays(state, today, dl ?? addDays(today, 9), avoid, dl ? 10 : 5);
-    const to = lightest(load, t.assignee, days.length ? days : [today]) ?? today;
+    // Las de crear, al primer día que tenga hueco (sin pasar de lo que cabe); si no hay, al menos cargado
+    const kind = t.action === 'crear' ? (t.kind === 'story' ? 'stories' : t.kind === 'post' || t.kind === 'meta_ad' ? 'posts' : null) : null;
+    const roomy = kind ? days.find((d) => (caps.get(d)?.[kind] ?? 0) < capacityOf(d, state.holidays)[kind]) : undefined;
+    const to = roomy ?? lightest(load, t.assignee, days.length ? days : [today]) ?? today;
+    if (kind) caps.set(to, { ...(caps.get(to) ?? { stories: 0, posts: 0, jenni: 0, sergio: 0 }), [kind]: (caps.get(to)?.[kind] ?? 0) + 1 });
     load.add(t.assignee, to);
     out.moves.push({ id: t.id, title: t.title, clientId: t.clientId, assignee: t.assignee, from: t.date, to, why: 'atrasada' });
   }

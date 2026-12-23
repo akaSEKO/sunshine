@@ -62,11 +62,21 @@ function evLabel(state: AppState, t: Task) {
   return { b: t.title, s: [c?.name, kindLabel(t), t.time].filter(Boolean).join(' · ') };
 }
 
+/** Para abrir el Calendario en un día concreto (vista día), p. ej. desde el aviso de días que se pasan. */
+let openOn: ISODate | null = null;
+export function openCalendarOn(d: ISODate) {
+  openOn = d;
+}
+
 export default function Calendar() {
   const { state, api, today } = useStore();
   const mobile = useIsMobile();
-  const [view, setView] = useState<View>('mes');
-  const [cursor, setCursor] = useState<ISODate>(today);
+  const [view, setView] = useState<View>(() => (openOn ? 'dia' : 'mes'));
+  const [cursor, setCursor] = useState<ISODate>(() => {
+    const d = openOn ?? today;
+    openOn = null;
+    return d;
+  });
   const [brand] = useBrandPick();
   const client = brand === 'all' ? '' : brand;
   const [filtersOpen, setFiltersOpen] = useState(false);

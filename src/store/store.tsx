@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { AppState, ThemePref, UserId } from '../domain/types';
 import { isSkin } from '../domain/types';
 import { seedState } from '../domain/seed';
+import { dropClient, hasClient } from '../domain/dropClient';
+import { apiFetch } from '../lib/notify';
 import { migrateRules, syncTasks } from '../domain/engine';
 import { migrateClients } from '../lib/metricool';
 import { resyncPlans } from '../domain/plans';
@@ -68,6 +70,29 @@ function authError(msg?: string): string {
   if (/password/i.test(msg) && /characters|short|weak/i.test(msg)) return 'La contraseña es demasiado corta o débil.';
   if (/fetch|network/i.test(msg)) return 'Sin conexión. Revisa internet e inténtalo de nuevo.';
   return msg;
+}
+
+/**
+ * Marcas que ya no llevamos y que se quitan de toda la app (pedido el 23 dic 2026).
+ * Antes de quitar nada, el servidor guarda una copia completa que no se sobrescribe nunca.
+ * Si la copia falla, no se quita nada (se vuelve a intentar al abrir la app).
+ */
+const RETIRED = [{ clientId: 'big', backup: 'quitar-big-2026-12-23' }];
+async function dropRetired(state: AppState): Promise<AppState> {
+  let out = state;
+  for (const r of RETIRED) {
+    if (!hasClient(out, r.clientId)) continue;
+    const res = await apiFetch('/api/backup/now', { label: r.backup }).catch(() => null);
+    const ok = !!res?.ok && !!(await res.json().catch(() => ({})))?.ok;
+    if (!ok) {
+      console.warn('[sunshine] sin copia: no se quita', r.clientId);
+      continue;
+    }
+    const { state: next, count } = dropClient(out, r.clientId);
+    console.info('[sunshine] marca quitada', r.clientId, count);
+    out = next;
+  }
+  return out;
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -220,7 +245,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const base: AppState = { ...seedState(), currentUser: member.name as UserId, theme: readTheme() };
       const raw = await eng.load(base, seedState());
       if (cancelled) return;
-      const loaded = { ...raw, rules: migrateRules(raw.rules), clients: migrateClients(raw.clients) };
+      let loaded = { ...raw, rules: migrateRules(raw.rules), clients: migrateClients(raw.clients) };
+      loaded = await dropRetired(loaded);
+      if (cancelled) return;
       const withTasks = resyncPlans({ ...loaded, tasks: syncTasks(loaded) });
       commit(withTasks);
       setFromCache(false);

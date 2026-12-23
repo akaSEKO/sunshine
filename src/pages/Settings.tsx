@@ -230,14 +230,23 @@ function UiSoundToggle() {
   );
 }
 
-/** Las copias semanales que hace el servidor (almacén privado). */
+/** «2026-12-21.json» → «21 dic 2026»; «antes-quitar-marca-2026-12-23.json» → «Antes de quitar marca (23 dic)». */
+function backupLabel(n: string): string {
+  const fmt = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+  if (/^\d{4}-\d{2}-\d{2}\.json$/.test(n)) return fmt(n.slice(0, 10));
+  const d = n.match(/(\d{4}-\d{2}-\d{2})\.json$/)?.[1];
+  const what = n.replace(/^antes-/, '').replace(/-?\d{4}-\d{2}-\d{2}\.json$/, '').replace(/\.json$/, '').replace(/-/g, ' ');
+  return `Antes de ${what}${d ? ` (${fmt(d)})` : ''}`;
+}
+
+/** Las copias que hace el servidor (almacén privado): las de los lunes y las de antes de cada cambio. */
 function WeeklyBackups() {
   const [list, setList] = useState<string[] | null>(null);
   useEffect(() => {
     void supabase?.storage
       .from('media')
       .list('backups', { limit: 20, sortBy: { column: 'name', order: 'desc' } })
-      .then(({ data }) => setList((data ?? []).map((f) => f.name).filter((n) => /^\d{4}-\d{2}-\d{2}\.json$/.test(n))));
+      .then(({ data }) => setList((data ?? []).map((f) => f.name).filter((n) => /^(\d{4}-\d{2}-\d{2}|antes-[a-z0-9-]+)\.json$/.test(n))));
   }, []);
   const open = async (name: string) => {
     const { data } = (await supabase?.storage.from('media').createSignedUrl(`backups/${name}`, 600, { download: `sunshine-${name}` })) ?? {};
@@ -246,7 +255,7 @@ function WeeklyBackups() {
   };
   return (
     <div style={{ marginTop: 14 }}>
-      <div className="label">Copias de los lunes</div>
+      <div className="label">Copias de los lunes y de antes de cada cambio</div>
       {list === null ? (
         <p className="muted" style={{ fontSize: 13 }}>Cargando…</p>
       ) : list.length === 0 ? (
@@ -254,7 +263,7 @@ function WeeklyBackups() {
       ) : (
         <div className="chips-row" style={{ marginTop: 6 }}>
           {list.map((n) => (
-            <button key={n} className="chip-btn" onClick={() => void open(n)}><Download />{new Date(n.slice(0, 10) + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}</button>
+            <button key={n} className="chip-btn" onClick={() => void open(n)}><Download />{backupLabel(n)}</button>
           ))}
         </div>
       )}

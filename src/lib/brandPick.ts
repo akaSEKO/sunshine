@@ -1,4 +1,4 @@
-// Marca elegida con los botones «Todas · BIG · Equilibri…». Es la misma en todas las páginas
+// Marca elegida con los botones «Todas · 4 Cantons · Equilibri…». Es la misma en todas las páginas
 // mientras la app está abierta; al abrirla de nuevo vuelve a «Todas».
 import { useSyncExternalStore } from 'react';
 

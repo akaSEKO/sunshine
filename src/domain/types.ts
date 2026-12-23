@@ -314,6 +314,8 @@ export interface ContentPlan {
   id: string;
   clientId: string;
   month: string; // 'YYYY-MM'
+  /** Nombre propio (p. ej. «Campaña Navidad»). Sin poner: «Plan de diciembre 2026». */
+  name?: string;
   status: 'borrador' | 'aprobado';
   items: PlanItem[];
   hints?: string;
@@ -538,7 +540,7 @@ export interface Project {
  * Nota de una tarea.
  * - temporal: mensaje en el hilo de esa tarea concreta ("Sergio, hazlo en rosa", un enlace de Pinterest…)
  * - permanente: etiqueta fija del hueco recurrente (misma regla y mismo día de la semana):
- *   aparece en todas las semanas, p. ej. el post de BIG de los lunes = "Plato de pasta".
+ *   aparece en todas las semanas, p. ej. el post de una marca de los lunes = "Plato del día".
  */
 export interface Note {
   id: string;

@@ -107,7 +107,7 @@ const VERB: Record<Kind, string> = { terminado: 'Has terminado', programado: 'Ha
 const EMOJI: Record<Kind, string> = { terminado: '✅', programado: '🗓️', subido: '🚀', hecha: '✨' };
 
 
-/** Llamar cuando algo se completa. `label` = lo que se ha completado («Story · BIG»). */
+/** Llamar cuando algo se completa. `label` = lo que se ha completado («Story · Sultán»). */
 export function celebrate(kind: Kind, label: string) {
   const cfg = loadCelebrate();
   if (cfg.sound) playSfx(kind);

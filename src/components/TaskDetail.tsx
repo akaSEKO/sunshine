@@ -23,7 +23,7 @@ import type { PostCard, Task } from '../domain/types';
 import { claimOf, customTitle, isBatch, isPiece, itemsOf, kindLabel, notesOf, pieceState, taskLabel, actionOf, publishDate, ACT_LABEL, pieceType } from '../domain/selectors';
 import { addDays, capitalize, fmtLong, monthName } from '../domain/dates';
 import { withDays } from '../domain/plans';
-import { marksOf, toggleMark, type Mark } from '../lib/marks';
+import { marksOf, notifyDone, toggleMark, type Mark } from '../lib/marks';
 import { openCopys } from './CopySheet';
 import { notifyPartner } from '../lib/notify';
 import { openPublisher } from './Publisher';
@@ -134,7 +134,7 @@ function StatusSteps({ d, big }: { d: D; big?: boolean }) {
     const done = t.status === 'hecha';
     return (
       <div className={`td-steps${big ? ' big' : ''}`}>
-        <button className={`td-step${done ? ' on' : ''}`} data-k="terminado" onClick={() => api.setStatus(t.id, done ? 'pendiente' : 'hecha')}>
+        <button className={`td-step${done ? ' on' : ''}`} data-k="terminado" onClick={() => { api.setStatus(t.id, done ? 'pendiente' : 'hecha'); if (!done) notifyDone(state, t); }}>
           <span className="ic"><Check /></span>
           <b>{done ? 'Hecha' : 'Marcar como hecha'}</b>
         </button>

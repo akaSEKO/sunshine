@@ -17,7 +17,7 @@ import { brands, removePost, schedule, scheduleBody, type McEnv } from './metric
 import { connectFinish, connectStart, connected as mcpConnected, disconnect as mcpDisconnect, mcpBestHour, mcpBrands, mcpCapabilities, mcpDelete, mcpInstagram, mcpScheduled, mcpSchedule } from './mcp';
 import { inbox, shortcutToken } from './public';
 import { igInfo, imageDataUrl } from './instagram';
-import { weeklyBackup } from './backup';
+import { snapshotBackup, weeklyBackup } from './backup';
 import { weeklyStats } from './stats';
 
 interface Env extends McEnv, CanvaEnv, R2Env {
@@ -151,6 +151,9 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (r2) return r2;
   const r2Sign = env.MEDIA ? (key: string) => r2SignedUrl(sb, env.SITE_URL || new URL(req.url).origin, key, 7 * 86400) : undefined;
 
+  if (path === '/api/backup/now' && req.method === 'POST') {
+    return json({ ok: true, ...(await snapshotBackup(sb, String(body.label ?? ''))) });
+  }
   if (path === '/api/push/subscribe') {
     const sub = body.subscription as PushSubscriptionJSON | undefined;
     if (!sub?.endpoint || !sub.keys?.p256dh || !sub.keys?.auth) return json({ error: 'Suscripción no válida' }, 400);
@@ -208,7 +211,8 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
           ? items.slice(0, 5).map(line).join('\n') + (items.length > 5 ? `\n… y ${items.length - 5} más` : '')
           : marks.map((m) => `${VERB[m] ?? m}: ${items.filter((i) => i.mark === m).length}`).join(' · ');
       const icon = marks.length === 1 ? ({ terminado: '✅', programado: '🗓️', subido: '🚀' } as Record<string, string>)[marks[0]] ?? '' : '✨';
-      p = { title: `${icon} ${head}`, body: bodyText, url: items.length === 1 ? `/#tarea-${encodeURIComponent(items[0].id)}` : '/#inicio', tag: `estado-${me}` };
+      // Etiqueta distinta cada vez: en el iPhone, un aviso con la misma etiqueta sustituía al anterior sin sonar
+      p = { title: `${icon} ${head}`, body: bodyText, url: items.length === 1 ? `/#tarea-${encodeURIComponent(items[0].id)}` : '/#inicio', tag: `estado-${me}-${Date.now()}` };
     }
     // Algo ya programado en Metricool se ha cambiado en Sunshine: aviso a los dos con el detalle
     if (body.type === 'mc-cambio') {
@@ -236,7 +240,7 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
         audio,
         language: 'es',
         vad_filter: true,
-        initial_prompt: 'Jenni, Sergio, Banano, Sunshine, Equilibri, Yokai, BIG, Sultán, 4 Cantons, Sabor a Colombia, Onda, Vila-real, Castellón, carrusel, reel, story, copy, Metricool, Canva, podología.',
+        initial_prompt: 'Jenni, Sergio, Banano, Sunshine, Equilibri, Yokai, Sultán, 4 Cantons, Sabor a Colombia, Onda, Vila-real, Castellón, carrusel, reel, story, copy, Metricool, Canva, podología.',
       });
       return json({ text: String(r?.text ?? '').trim() });
     } catch (e) {
@@ -425,6 +429,11 @@ async function health(env: Env) {
       db: 'ok',
       members: checks[0].count,
       devices: checks[2].count,
+      devicesBy: await sb.from('push_subscriptions').select('member').then((r) => {
+        const by: Record<string, number> = {};
+        for (const x of (r.data ?? []) as { member: string }[]) by[x.member] = (by[x.member] ?? 0) + 1;
+        return by;
+      }),
       lastCron: (checks[3].data ?? []).find((r: any) => r.key === 'last_cron')?.value ?? null,
     };
   } catch (e) {

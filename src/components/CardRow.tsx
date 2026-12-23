@@ -14,6 +14,7 @@ import { BatchRow, Swipe, openTask, timeLabel, usePieceSwipe } from './tasks';
 import { celebrate } from '../lib/celebrate';
 import { anim, POP, sparks } from '../lib/motion';
 import { ui } from '../lib/uisound';
+import { notifyDone } from '../lib/marks';
 
 const WD = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const ACT_ICON: Record<ActVerb, LucideIcon> = { crear: Pencil, subir: Upload, programar: CalendarCheck, revisar: Eye, grabar: Video };
@@ -64,6 +65,7 @@ export function CardRow({ t }: { t: Task }) {
     if (!done) {
       sparks(btn.current, '#2fbf8a');
       celebrate('hecha', `«${t.title}»`);
+      notifyDone(state, t);
     }
   };
   const swipe = simple ? { onRight: toggleDone, rightLabel: done ? 'Pendiente' : 'Hecha' } : sw;

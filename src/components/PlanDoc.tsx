@@ -218,7 +218,7 @@ function Steps({ how, save, fs, color, from = 0, to, last = true }: { how?: stri
   );
 }
 
-/** Rótulo de arriba de cada página («FEED DE REDES · 1 DE 9 · [BIG]»): se edita o se borra para todas las páginas de ese tipo.
+/** Rótulo de arriba de cada página («FEED DE REDES · 1 DE 9 · [MARCA]»): se edita o se borra para todas las páginas de ese tipo.
  * Se guarda como plantilla: {n}, {total} y {marca} se rellenan en cada página. */
 function fillLine(t: string, n: number, total: number, name: string) {
   return t.replace(/\{n\}/g, String(n)).replace(/\{total\}/g, String(total)).replace(/\{marca\}/g, name);

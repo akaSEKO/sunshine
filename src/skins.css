@@ -509,3 +509,5 @@
 :root[data-skin='siete-nodos'] .hub-big b { font-family: var(--display); font-weight: 600; letter-spacing: 0; color: #1c2f5c; }
 :root[data-skin='siete-nodos'] .hub-big small { color: #3a4a6e; }
 :root[data-skin='siete-nodos'] .hub-all { color: #f6dfa2; text-shadow: 0 1px 8px rgba(10, 20, 60, 0.7); }
+/* 1.28: la barra «Atrasado» de Inicio es una tarjeta: su texto gris en tinta */
+:root[data-skin='siete-nodos'] .main .hm-late-h .muted { color: color-mix(in srgb, var(--ink) 58%, transparent); text-shadow: none; }

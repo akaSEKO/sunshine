@@ -5,6 +5,21 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.28',
+    date: '2026-12-23',
+    title: 'Vuestra organización, protegida',
+    items: [
+      { e: '🔒', t: 'Nada se mueve solo', d: 'Sunshine ya no cambia de día ni de persona ninguna tarea que ya exista. Lo que reorganicéis se queda como lo dejáis.' },
+      { e: '📆', t: 'Día a día en Inicio', d: 'Hoy, Mañana y unas flechas para ir viendo cualquier día (25, 26, 27…) con cuántas tareas hay y de quién. Cada día enseña solo lo suyo: lo que quede pendiente de hoy no se suma a otros días.' },
+      { e: '🗂️', t: 'Planes con nombre y hasta 4 por mes', d: 'Dentro de un plan, el lápiz cambia su nombre, mes y año. En la cuadrícula de la marca, mantened pulsado un plan y arrastradlo a otro mes. Lo que ya está en el calendario no se mueve. Cada mes puede tener hasta 4 planes (el de contenido, una campaña, anuncios…).' },
+      { e: '⏳', t: 'Lo atrasado, aparte', d: 'En Inicio, lo atrasado sale plegado debajo y no cuenta para hoy. Antes, algunas tareas atrasadas se pasaban solas a hoy.' },
+      { e: '📏', t: 'Lo que cabe cada día', d: 'Las tareas nuevas (las de los planes que vienen) se colocan en el primer día con hueco: lunes a jueves 8 packs y 3 posts, viernes 4 y 1 (Sergio), domingo por la mañana 4 y 2. Completar tareas no hace que entren más. Si un día se pasa, sale un aviso en Inicio.' },
+      { e: '🔔', t: 'Avisos entre vosotros', d: 'Cuando uno termina o programa algo, al otro le llega el aviso aunque se cierre la app enseguida, y cada aviso suena.' },
+      { e: '🗓️', t: 'Programadas de verdad', d: 'Lo programado en Metricool desde Sunshine ya no sale como «hecha sin programar».' },
+      { e: '🧹', t: 'Adiós a BIG', d: 'BIG se ha quitado de toda la app. Antes se guardó una copia completa: está en Ajustes → Copias.' },
+    ],
+  },
+  {
     v: '1.27',
     date: '2026-12-21',
     title: 'Solo lo que hay que crear',
@@ -19,7 +34,7 @@ export const RELEASES: Release[] = [
     title: 'Toda la app con el estilo nuevo',
     items: [
       { e: '🚪', t: 'Directos a Inicio', d: 'Al abrir ya no sale la pantalla de botones: entráis directos. Tocando «sunshine» arriba siguen estando.' },
-      { e: '🏷️', t: 'La marca os acompaña', d: 'Si elegís una marca (BIG, Equilibri…), se queda elegida al cambiar de página: Inicio, Tareas, Calendario, Plan, Creador y Biblioteca. Al abrir la app vuelve a «Todas».' },
+      { e: '🏷️', t: 'La marca os acompaña', d: 'Si elegís una marca (Equilibri, Sultán…), se queda elegida al cambiar de página: Inicio, Tareas, Calendario, Plan, Creador y Biblioteca. Al abrir la app vuelve a «Todas».' },
       { e: '✅', t: 'Tareas con buscador', d: 'Tareas enseña todo lo pendiente de los dos, por días y en las tarjetas nuevas, con un buscador (marca, título, reel, rodaje…).' },
       { e: '📅', t: 'Calendario más limpio', d: 'Quién y qué tipo de tarea, dentro de un botón «Filtros». La lista del día, con las tarjetas nuevas.' },
       { e: '🗓️', t: 'Planes por marca, año y mes', d: 'Elegís la marca, el año y veis los 12 meses: verde aprobado, naranja en marcha y «+» para pedir el que falta.' },
@@ -212,7 +227,7 @@ export const RELEASES: Release[] = [
     title: 'Programar en Metricool, arreglado',
     items: [
       { e: '✅', t: 'Programar funciona', d: 'Sunshine usaba la herramienta de Metricool «para revisión» (la que pide revisores). Ahora usa la de programar.' },
-      { e: '🔄', t: 'Marcas sincronizadas con Metricool', d: 'Si una marca ya no está en Metricool (como BIG), sale sola como «sin Metricool».' },
+      { e: '🔄', t: 'Marcas sincronizadas con Metricool', d: 'Si una marca ya no está en Metricool (como una que ya no llevéis), sale sola como «sin Metricool».' },
       { e: '🗓️', t: 'Rodajes y reuniones dentro del Calendario', d: 'Con sus botones de nuevo rodaje, nueva reunión y «Hoy toca grabación».' },
       { e: '🪄', t: 'Editar foto dentro de «Crear post»', d: 'Un botón abre la conversación de ChatGPT de la marca; ya no es una sección aparte.' },
       { e: '🧹', t: 'Inicio más corto', d: 'Fuera «Progreso» y «Clientes». Banano saluda una vez al día.' },

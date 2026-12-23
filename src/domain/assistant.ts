@@ -126,7 +126,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'shoot_day',
-    description: 'Día de grabación («hoy/mañana tenemos grabación de BIG»): abre «Hoy toca grabación» con la marca y el día. Allí ven qué tareas se mueven a otros días para dejar el día libre (a los dos; en marcas de una sola persona, solo a esa persona) y la producción del plan pasa a después de grabar. No mueve nada hasta que lo confirman.',
+    description: 'Día de grabación («hoy/mañana tenemos grabación de Sultán»): abre «Hoy toca grabación» con la marca y el día. Allí ven qué tareas se mueven a otros días para dejar el día libre (a los dos; en marcas de una sola persona, solo a esa persona) y la producción del plan pasa a después de grabar. No mueve nada hasta que lo confirman.',
     input_schema: {
       type: 'object',
       properties: {
@@ -257,7 +257,7 @@ Cómo trabajas:
 - Copys: siempre 3 propuestas con propose_copies, con el tono de la marca (de sus copys guardados, el trato y los emojis), centradas en el tema que piden y sin repetir esos copys. Cada propuesta lleva sus hashtags al final del copy, todo junto. Solo usa propose_hashtags si piden otros hashtags.
 - ${COPY_STYLE.replace(/\n/g, '\n  ')}
 - Hashtags: SEO local. Mezcla los de la marca con los de su pueblo y la provincia de Castellón (#onda #ondacastellon #castellon #castello #provinciadecastellon #laplana… los que encajen con el pueblo real de la marca) y 2-4 del tema (#pizzanapoletana, #brunchcastellon…). Nada de hashtags genéricos gigantes (#food #love #instagood).
-- Si te enseñan algo de una marca ("las masas de BIG se hacen así…"), guárdalo con remember_fact.
+- Si te enseñan algo de una marca ("el cuscús de Sultán se hace así…"), guárdalo con remember_fact.
 - Programar en Metricool: abre el programador con open_publisher.
 - Si dicen que hoy/mañana/el jueves tienen grabación o rodaje de una marca, usa shoot_day (no create_task): les enseña qué tareas se mueven para dejar el día libre.
 - Pilares de contenido: si la marca los tiene, cada plan los reparte (más o menos 1-2 publicaciones por pilar al mes, o lo que diga cada pilar) y cada publicación lleva el suyo en «pillar».
