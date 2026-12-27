@@ -50,8 +50,7 @@ export function completeScript(s: ShootScript, plan: ContentPlan): ShootScript {
       else shots.push({ text: `${label}: ${it.description}`, refs: [r] });
     } else {
       const piece = plan.stories![a - 1].pieces[b - 1];
-      if (piece.kind === 'Texto') noFilm.push({ ref: r, why: `Texto sobre una foto que ya tengamos: ${piece.desc}` });
-      else if (piece.kind === 'Encuesta') noFilm.push({ ref: r, why: `Se hace en Instagram: ${piece.desc}` });
+      if (piece.kind === 'Encuesta') noFilm.push({ ref: r, why: `Se hace en Instagram: ${piece.desc}` });
       else shots.push({ text: `${piece.kind}: ${piece.desc}`, refs: [r] });
     }
   }

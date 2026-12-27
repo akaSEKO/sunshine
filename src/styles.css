@@ -3549,3 +3549,8 @@ html.zs-lock, html.zs-lock body { overflow: hidden !important; overscroll-behavi
 html.pl-dragging, html.pl-dragging * { cursor: grabbing !important; }
 .hm-daysum-k { opacity: .8; }
 .hm-over.static { cursor: default; }
+/* Ficha: plan aún sin exportar */
+.td-from.pending { flex-wrap: wrap; }
+.td-from small { flex-basis: 100%; font-weight: 500; color: #b86d0e; }
+[data-theme="dark"] .td-from small { color: #f0a040; }
+.td-ptitle { margin: 8px 0 0; font-weight: 800; font-size: 15px; color: var(--ink); }

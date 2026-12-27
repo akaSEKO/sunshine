@@ -88,12 +88,45 @@ export function packColor(c: Client, p: { color?: string }, n: number): string {
   const i = n - 1;
   return pal[(Math.floor(i / 4) * 3 + (i % 4)) % pal.length];
 }
+/**
+ * Título del plan para piezas de planes aún sin exportar (para la lista: «Tajine de cerca» en vez del nombre de la regla).
+ * Se calcula una vez por estado (caché).
+ */
+const pendingCache = new WeakMap<object, Map<string, string>>();
+export function pendingPlanTitles(state: AppState): Map<string, string> {
+  const key = state.plans as object;
+  const hit = pendingCache.get(key);
+  if (hit && (hit as any).__tasks === state.tasks) return hit;
+  const out = new Map<string, string>();
+  for (const plan of state.plans) {
+    if (plan.status === 'aprobado') continue;
+    planAssignment(state, plan, 'post').forEach((t, i) => t && plan.items[i]?.concept && !out.has(t.id) && out.set(t.id, plan.items[i].concept));
+    if (plan.stories?.length) planAssignment(state, plan, 'story').forEach((t, i) => t && plan.stories![i]?.concept && !out.has(t.id) && out.set(t.id, plan.stories![i].concept));
+  }
+  (out as any).__tasks = state.tasks;
+  pendingCache.set(key, out);
+  return out;
+}
+
+/** Los packs antiguos tenían historias de «Texto»: ahora son «Foto» (las fotos llevan texto o no). */
+export function migrateStoryKinds(plans: ContentPlan[]): ContentPlan[] {
+  const fix = (packs?: StoryPack[]) => packs?.some((p) => p.pieces?.some((x) => (x.kind as string) === 'Texto'))
+    ? packs.map((p) => ({ ...p, pieces: (p.pieces ?? []).map((x) => ((x.kind as string) === 'Texto' ? { ...x, kind: 'Foto' as const } : x)) }))
+    : packs;
+  return plans.map((p) => {
+    const stories = fix(p.stories);
+    const dstories = fix(p.draft?.stories);
+    if (stories === p.stories && dstories === p.draft?.stories) return p;
+    return { ...p, ...(p.stories ? { stories } : {}), ...(p.draft ? { draft: { ...p.draft, stories: dstories } } : {}) };
+  });
+}
+
 /** «2 vídeos + 1 foto» */
 export function packSummary(pieces: { kind: string }[]): string {
-  const order = ['Vídeo', 'Foto', 'Texto', 'Encuesta'];
-  const plural: Record<string, string> = { Vídeo: 'vídeos', Foto: 'fotos', Texto: 'textos', Encuesta: 'encuestas' };
+  const order = ['Vídeo', 'Foto', 'Encuesta'];
+  const plural: Record<string, string> = { Vídeo: 'vídeos', Foto: 'fotos', Encuesta: 'encuestas' };
   const n = new Map<string, number>();
-  pieces.forEach((p) => n.set(p.kind, (n.get(p.kind) ?? 0) + 1));
+  pieces.forEach((p) => { const k = p.kind === 'Texto' ? 'Foto' : p.kind; n.set(k, (n.get(k) ?? 0) + 1); });
   return order.filter((k) => n.get(k)).map((k) => `${n.get(k)} ${n.get(k) === 1 ? k.toLowerCase() : plural[k]}`).join(' + ');
 }
 

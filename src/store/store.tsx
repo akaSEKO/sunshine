@@ -6,7 +6,7 @@ import { dropClient, hasClient } from '../domain/dropClient';
 import { apiFetch } from '../lib/notify';
 import { migrateRules, syncTasks } from '../domain/engine';
 import { migrateClients } from '../lib/metricool';
-import { resyncPlans } from '../domain/plans';
+import { migrateStoryKinds, resyncPlans } from '../domain/plans';
 import { todayISO, type ISODate } from '../domain/dates';
 import { supabase } from '../lib/supabase';
 import { CloudSync, type SyncStatus } from './cloud';
@@ -29,7 +29,7 @@ function load(): AppState {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw) as AppState;
-      if (s && s.version === 1) return { ...s, notes: s.notes ?? [], personal: s.personal ?? [], finance: s.finance ?? [], plans: s.plans ?? [], library: s.library ?? [], rules: migrateRules(s.rules), clients: migrateClients(s.clients) };
+      if (s && s.version === 1) return { ...s, notes: s.notes ?? [], personal: s.personal ?? [], finance: s.finance ?? [], plans: migrateStoryKinds(s.plans ?? []), library: s.library ?? [], rules: migrateRules(s.rules), clients: migrateClients(s.clients) };
     }
   } catch {
     /* sin almacenamiento: se trabaja en memoria */
@@ -245,7 +245,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const base: AppState = { ...seedState(), currentUser: member.name as UserId, theme: readTheme() };
       const raw = await eng.load(base, seedState());
       if (cancelled) return;
-      let loaded = { ...raw, rules: migrateRules(raw.rules), clients: migrateClients(raw.clients) };
+      let loaded = { ...raw, rules: migrateRules(raw.rules), clients: migrateClients(raw.clients), plans: migrateStoryKinds(raw.plans) };
       loaded = await dropRetired(loaded);
       if (cancelled) return;
       const withTasks = resyncPlans({ ...loaded, tasks: syncTasks(loaded) });

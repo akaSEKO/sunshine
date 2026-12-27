@@ -10,7 +10,7 @@ import { howLines } from '../domain/scriptSync';
 import { shotOf } from '../domain/script';
 import { ideasForPlan } from '../domain/ideas';
 import { dayLabel, draftAsPlan, itemColor, monthUpper, packColor, packSummary, planAssignment, planImgRefs, planMain, planPalette, planSlotsAll, planStart, transferDraft, withDays } from '../domain/plans';
-import { addMonths, capitalize, fmtShort } from '../domain/dates';
+import { addDays, addMonths, capitalize, fmtShort } from '../domain/dates';
 import { quickPlan, shootingScript } from '../lib/assistant';
 import { exportScriptPdf, planSig, ScriptEditor, ScriptViewer } from '../components/ScriptDoc';
 import type { ShootScript } from '../domain/types';
@@ -33,7 +33,7 @@ import { uploadMedia, useMedia } from '../lib/media';
 import { ideaTitle } from '../domain/ideas';
 
 const FORMATS: PlanItem['format'][] = ['Reel', 'Carrusel', 'Carrusel mixto', 'Estático'];
-const KINDS: StoryPiece['kind'][] = ['Vídeo', 'Foto', 'Texto', 'Encuesta'];
+const KINDS: StoryPiece['kind'][] = ['Vídeo', 'Foto', 'Encuesta'];
 const blankPack = (): StoryPack => ({ concept: '', pillar: '', description: '', pieces: [{ kind: 'Vídeo', desc: '' }, { kind: 'Foto', desc: '' }], how: '' });
 const AUTO_KEY = 'sunshine.plan.auto';
 type PlanTab = 'plan' | 'refs' | 'guion' | 'copys' | 'montajes' | 'calendario';
@@ -941,6 +941,12 @@ export function PlanEditor({ id, tab: tabIn }: { id: string; tab?: string }) {
             <button className="btn primary" disabled={!hasPlan} onClick={exportCal}><CalendarCheck />Exportar a partir del {fmtShort(planStart(plan))}</button>
           )}
         </div>
+        {plan.status !== 'aprobado' && planStart(plan) < today && (
+          <div className="note warn" style={{ marginTop: 10, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ flex: 1, minWidth: 200 }}>Ese día ya ha pasado: los posts y las historias irían a días que ya están hechos. Mejor empezar desde mañana.</span>
+            <button className="btn sm" onClick={() => up({ startFrom: addDays(today, 1) })}><CalendarDays />Desde mañana</button>
+          </div>
+        )}
         <p className="muted" style={{ fontSize: 12.5, margin: '8px 0 0' }}>
           {plan.status === 'aprobado'
             ? `En el calendario${dates.length ? ` del ${fmtShort(dates[0])} al ${fmtShort(dates[dates.length - 1])}` : ''}. Lo que cambiéis en el plan (o un nuevo traspaso) se aplica al momento; «Quitar del calendario» lo deshace todo.`

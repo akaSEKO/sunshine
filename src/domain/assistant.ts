@@ -207,7 +207,7 @@ export const TOOLS: ToolDef[] = [
                 type: 'array', minItems: 1, maxItems: 5,
                 items: {
                   type: 'object',
-                  properties: { kind: { type: 'string', enum: ['Vídeo', 'Foto', 'Texto', 'Encuesta'] }, desc: { type: 'string', description: 'qué se ve en esa historia (1 frase)' } },
+                  properties: { kind: { type: 'string', enum: ['Vídeo', 'Foto', 'Encuesta'], description: 'Vídeo, Foto (con o sin texto encima: una frase o un dato va en una foto) o Encuesta' }, desc: { type: 'string', description: 'qué se ve en esa historia (1 frase); si la foto lleva texto, el texto' } },
                   required: ['kind', 'desc'],
                 },
               },

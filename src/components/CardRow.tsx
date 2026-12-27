@@ -14,6 +14,7 @@ import { BatchRow, Swipe, openTask, timeLabel, usePieceSwipe } from './tasks';
 import { celebrate } from '../lib/celebrate';
 import { anim, POP, sparks } from '../lib/motion';
 import { ui } from '../lib/uisound';
+import { pendingPlanTitles } from '../domain/plans';
 import { notifyDone } from '../lib/marks';
 
 const WD = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -52,8 +53,10 @@ export function CardRow({ t }: { t: Task }) {
   const act = actionOf(t);
   const AIcon = act ? ACT_ICON[act] : undefined;
   const name = client?.name ?? (t.kind === 'otra' || t.kind === 'proyecto' ? t.title : OTHER[t.kind] ?? t.title);
-  const extra = isPiece(t) ? customTitle(t) ?? (state.posts[t.id]?.title || undefined)
-    : it ? customTitle(t) ?? customTitle(it) ?? (state.posts[it.id]?.title || undefined)
+  const pend = piece && !state.posts[piece.id]?.title ? pendingPlanTitles(state).get(piece.id) : undefined;
+  // Un título puesto a mano manda; si no, el de la ficha, el del plan (aunque no esté exportado) y por último el de la regla
+  const extra = isPiece(t) ? (t.modified && customTitle(t)) || state.posts[t.id]?.title || pend || customTitle(t)
+    : it ? customTitle(t) ?? ((it.modified && customTitle(it)) || state.posts[it.id]?.title || pend || customTitle(it))
     : name === t.title ? undefined : t.title;
   const tl = timeLabel(piece ?? t);
 

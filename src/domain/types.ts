@@ -267,7 +267,8 @@ export interface PlanItem {
 
 /** Una historia dentro de un pack */
 export interface StoryPiece {
-  kind: 'Vídeo' | 'Foto' | 'Texto' | 'Encuesta';
+  /** Solo vídeo, foto (con o sin texto encima) o encuesta. Los antiguos «Texto» pasan a «Foto» al abrir la app. */
+  kind: 'Vídeo' | 'Foto' | 'Encuesta';
   desc: string;
 }
 /** Pack de historias (p. ej. el del lunes: 2 vídeos y una foto) */

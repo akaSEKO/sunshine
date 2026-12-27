@@ -1,6 +1,6 @@
 // Ficha de una tarea o pieza (post, story, rodaje…): lo de dentro primero, bonito y con botones.
 // Cabecera de color, estado con botones y tres pestañas: Contenido, Notas y Detalles.
-import { Suspense, lazy, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useMemo, useState, type ReactNode } from 'react';
 import type { Client, ContentPlan } from '../domain/types';
 
 /** La hoja del plan (el editor del PDF pesa: se carga solo al abrirla) */
@@ -22,7 +22,7 @@ import { useStore } from '../store/store';
 import type { PostCard, Task } from '../domain/types';
 import { claimOf, customTitle, isBatch, isPiece, itemsOf, kindLabel, notesOf, pieceState, taskLabel, actionOf, publishDate, ACT_LABEL, pieceType } from '../domain/selectors';
 import { addDays, capitalize, fmtLong, monthName } from '../domain/dates';
-import { withDays } from '../domain/plans';
+import { planAssignment, withDays } from '../domain/plans';
 import { marksOf, notifyDone, toggleMark, type Mark } from '../lib/marks';
 import { openCopys } from './CopySheet';
 import { notifyPartner } from '../lib/notify';
@@ -44,6 +44,27 @@ import { resolveMedia } from '../lib/media';
 import { ui } from '../lib/uisound';
 
 const WHO: Record<string, string> = { jenni: 'Jenni', sergio: 'Sergio', ambos: 'Los dos' };
+
+/**
+ * Plan de una pieza: si su ficha ya viene del plan (exportado), ese. Si no, busca entre los planes de la marca
+ * sin exportar cuál la ocuparía (así la story enseña su pack: vídeo, foto, encuesta… aunque falte exportar).
+ */
+function planLinkOf(state: ReturnType<typeof useStore>['state'], piece?: Task, card?: PostCard): { plan: ContentPlan; idx: number; story: boolean; pending: boolean } | undefined {
+  if (!piece) return undefined;
+  if (card?.fromPlan) {
+    const plan = state.plans.find((p) => p.id === card.fromPlan!.planId);
+    return plan ? { plan, idx: card.fromPlan.idx, story: !!card.fromPlan.story, pending: false } : undefined;
+  }
+  if (piece.kind !== 'story' && piece.kind !== 'post') return undefined;
+  const story = piece.kind === 'story';
+  for (const plan of state.plans) {
+    if (plan.clientId !== piece.clientId || plan.status === 'aprobado') continue;
+    if (story ? !plan.stories?.length : !plan.items.length) continue;
+    const idx = planAssignment(state, plan, story ? 'story' : 'post').findIndex((t) => t?.id === piece.id);
+    if (idx >= 0) return { plan, idx, story, pending: true };
+  }
+  return undefined;
+}
 
 /** La pieza que hay «dentro»: la propia (si es post/story) o la que prepara una tarea de crear. */
 function innerPiece(state: ReturnType<typeof useStore>['state'], t: Task): Task | undefined {
@@ -73,9 +94,11 @@ function useDetail(id: string, onClose: () => void) {
   const client = t ? state.clients.find((c) => c.id === t.clientId) : undefined;
   const piece = t ? innerPiece(state, t) : undefined;
   const card = piece ? state.posts[piece.id] : undefined;
-  const plan = card?.fromPlan ? state.plans.find((p) => p.id === card.fromPlan!.planId) : undefined;
-  const planItem = plan && card?.fromPlan && !card.fromPlan.story ? plan.items[card.fromPlan.idx] : undefined;
-  const planPack = plan && card?.fromPlan?.story ? plan.stories?.[card.fromPlan.idx] : undefined;
+  // El plan que toca a esta pieza: el que ya está en el calendario o, si aún no se ha exportado, el que le tocaría
+  const link = useMemo(() => planLinkOf(state, piece, card), [state, piece, card]);
+  const plan = link?.plan;
+  const planItem = plan && link && !link.story ? plan.items[link.idx] : undefined;
+  const planPack = plan && link?.story ? plan.stories?.[link.idx] : undefined;
   const color = planItem?.color || planPack?.color || (client ? `var(--dot-${client.swatch})` : '#7a6a55');
   const dirty = !!t && !!draft && ['title', 'date', 'time', 'assignee', 'note', 'priority'].some((k) => (draft as any)[k] !== (t as any)[k]);
   const save = () => {
@@ -96,7 +119,7 @@ function useDetail(id: string, onClose: () => void) {
     toast('Tarea eliminada', () => api.addTask({ ...snapshot }));
     onClose();
   };
-  return { state, api, today, t, draft, setDraft, client, piece, card, plan, planItem, planPack, color, dirty, save, del };
+  return { state, api, today, t, draft, setDraft, client, piece, card, plan, link, planItem, planPack, color, dirty, save, del };
 }
 type D = ReturnType<typeof useDetail>;
 
@@ -168,20 +191,23 @@ function StatusSteps({ d, big }: { d: D; big?: boolean }) {
 
 /** Lo que hay dentro del post: título, formato, pilar, idea, copy… y la hoja del plan. */
 function Inside({ d, onClose, flat }: { d: D; onClose: () => void; flat?: boolean }) {
-  const { card, plan, planItem, planPack, client, state, t, piece } = d;
+  const { card, plan, link, planItem, planPack, client, state, t, piece } = d;
   const [sheet, setSheet] = useState(false);
   const [bank, setBank] = useState(false);
   if (!t) return null;
   const idea = planItem?.description || planPack?.description || card?.idea;
-  const how = planItem?.how;
+  const how = planItem?.how || planPack?.how;
   const pieces = planPack?.pieces;
-  const empty = !card?.title && !idea && !card?.copy && !card?.script && !t.note;
+  // Sin exportar, la ficha aún no tiene el título del plan: se enseña aquí
+  const planTitle = link?.pending ? planItem?.concept || planPack?.concept : undefined;
+  const empty = !card?.title && !idea && !pieces?.length && !card?.copy && !card?.script && !t.note;
   return (
     <div className={`td-inside${flat ? ' flat' : ''}`}>
-      {plan && card?.fromPlan && (
-        <div className="td-from">
+      {plan && link && (
+        <div className={`td-from${link.pending ? ' pending' : ''}`}>
           <FileText />
-          Plan de {monthName(Number(plan.month.slice(5, 7)) - 1)} · {card.fromPlan.story ? `pack ${card.fromPlan.idx + 1}` : `publicación ${card.fromPlan.idx + 1}`}
+          {plan.name || `Plan de ${monthName(Number(plan.month.slice(5, 7)) - 1)}`} · {link.story ? `pack ${link.idx + 1}` : `publicación ${link.idx + 1}`}
+          {link.pending && <small>Aún no está en el calendario: exportad el plan para que se quede en este día.</small>}
         </div>
       )}
       {(card?.format || card?.pillar) && (
@@ -191,6 +217,7 @@ function Inside({ d, onClose, flat }: { d: D; onClose: () => void; flat?: boolea
           {card?.state && card.state !== 'Idea' && <span className="td-tag soft">{card.state}</span>}
         </div>
       )}
+      {planTitle && <p className="td-ptitle">{planItem?.format ? `${planItem.format} · ` : ''}{planTitle}</p>}
       {idea && <p className="td-idea">{idea}</p>}
       {how && (
         <ol className="td-how">
@@ -202,7 +229,7 @@ function Inside({ d, onClose, flat }: { d: D; onClose: () => void; flat?: boolea
           {pieces.map((p, i) => (
             <div className="td-packp" key={i}>
               <span>{i + 1}</span>
-              <div><b>{p.kind}</b>{p.desc ? ` · ${p.desc}` : ''}</div>
+              <div><b>{(p.kind as string) === 'Texto' ? 'Foto' : p.kind}</b>{p.desc ? ` · ${p.desc}` : ''}</div>
             </div>
           ))}
         </div>
@@ -225,16 +252,16 @@ function Inside({ d, onClose, flat }: { d: D; onClose: () => void; flat?: boolea
         </div>
       )}
       {bank && piece && <StoryBankPicker task={piece} onClose={() => setBank(false)} />}
-      {plan && card?.fromPlan && client && (
+      {plan && link && client && (
         <div className="td-row">
           <button className="btn sm" onClick={() => setSheet((v) => !v)}><FileText />{sheet ? 'Ocultar la hoja' : 'Ver la hoja del plan'}</button>
           <button className="btn sm ghost" onClick={() => { onClose(); go({ name: 'plan', id: plan.id }); }}>Abrir el plan</button>
         </div>
       )}
-      {sheet && plan && card?.fromPlan && client && (
+      {sheet && plan && link && client && (
         <div style={{ marginTop: 12 }}>
           <Suspense fallback={<p className="muted">Cargando la hoja…</p>}>
-            <PlanSheet plan={withDays(state, plan)} client={client} idx={card.fromPlan.idx} story={card.fromPlan.story} />
+            <PlanSheet plan={withDays(state, plan)} client={client} idx={link.idx} story={link.story} />
           </Suspense>
         </div>
       )}

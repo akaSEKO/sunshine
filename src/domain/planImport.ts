@@ -32,7 +32,6 @@ function format(v: unknown): PlanItem['format'] {
 function pieceKind(v: unknown): StoryPiece['kind'] {
   const n = norm(str(v));
   if (n.includes('encuesta') || n.includes('pregunta') || n.includes('quiz')) return 'Encuesta';
-  if (n.includes('texto')) return 'Texto';
   if (n.includes('foto') || n.includes('imagen')) return 'Foto';
   return 'Vídeo';
 }

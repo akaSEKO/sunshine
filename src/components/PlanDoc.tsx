@@ -26,7 +26,7 @@ export const MAX_POSTS = 15;
 export const MAX_PACKS = 20;
 export const MAX_PIECES = 5;
 export const FORMATS: PlanItem['format'][] = ['Reel', 'Carrusel', 'Carrusel mixto', 'Estático'];
-export const KINDS: StoryPiece['kind'][] = ['Vídeo', 'Foto', 'Texto', 'Encuesta'];
+export const KINDS: StoryPiece['kind'][] = ['Vídeo', 'Foto', 'Encuesta'];
 export const newPost = (): PlanItem => ({ format: 'Reel', concept: 'Nueva publicación', pillar: 'Pilar', description: 'Escribe aquí la idea.', how: '' });
 export const newPack = (): StoryPack => ({ concept: 'Nuevo pack', pillar: '', description: 'Resumen del pack.', pieces: [{ kind: 'Vídeo', desc: 'Qué se ve en esta historia' }], how: '' });
 

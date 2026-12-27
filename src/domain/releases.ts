@@ -5,6 +5,16 @@ export interface Release { v: string; date: string; title: string; items: { e: s
 
 export const RELEASES: Release[] = [
   {
+    v: '1.29',
+    date: '2026-12-27',
+    title: 'Las historias, con su plan',
+    items: [
+      { e: '📱', t: 'El pack dentro de la story', d: 'Al abrir una story desde Inicio o Tareas sale su pack del plan: título, cada historia en orden (vídeo, foto, encuesta…) y cómo hacerlo. También si el plan aún no está exportado; entonces avisa de que falta exportarlo.' },
+      { e: '🎞️', t: 'Vídeo, foto y encuesta', d: 'Fuera el tipo «Texto»: las fotos llevan texto o no. Las historias que eran «Texto» pasan a «Foto».' },
+      { e: '🗓️', t: 'Exportar sin pisar días pasados', d: 'Si la fecha desde la que se exporta un plan ya ha pasado, lo avisa y deja empezar desde mañana con un toque.' },
+    ],
+  },
+  {
     v: '1.28',
     date: '2026-12-23',
     title: 'Vuestra organización, protegida',
